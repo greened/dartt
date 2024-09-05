@@ -29,21 +29,12 @@ import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 
-class MockRipper:
-    class MockProcess:
-        def wait(self):
-            pass
-
-    def __init__(self, CD: audiocd.AudioCD, RipPath: Path):
-        self.CD  = CD
-        self.RipPath = RipPath
-
-    def __call__(self, *Args, **KWArgs):
-        for Track in self.CD.getTrackInfo():
-            File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
-            print(f'Ripping to {File}')
-            File.touch()
-        return MockRipper.MockProcess()
+def mockCDParanoiaRipper(CDTracks, Args):
+    assert Args[1] == '--batch'
+    for Track in CDTracks:
+        File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
+        print(f'Ripping to {File}')
+        File.touch()
 
 def test_rip(
         tmp_path,
@@ -86,9 +77,9 @@ def test_rip(
         RipPath = Path(Config.getAudioArchiveDir())
 
         M.setattr(
-            'sh.Command',
-            lambda Name: (MockRipper(CD, RipPath)
-                          if Name == '/usr/bin/cdparanoia' else
+            'subprocess.run',
+            lambda Args: (mockCDParanoiaRipper(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
                           commandFactory(Name, 'password')))
 
         RippedTracks = ripper.rip(CD)

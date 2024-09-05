@@ -24,6 +24,7 @@ from contextlib import chdir
 import logging
 from pathlib import Path
 import sh
+import subprocess
 from tempfile import  TemporaryDirectory
 from typing import List
 
@@ -69,7 +70,7 @@ class CDParanoiaRipper(AudioRipper):
         super().__init__(Config)
         self.CDParanoia = Config.getAudioRipperCommand()
         self.ArchivePath = Path(Config.getAudioArchiveDir())
-        self.Args = [ '--batch', '--stderr-progress' ]
+        self.Args = [ '--batch' ]
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
         # TODO: Make this configurable.
@@ -84,11 +85,7 @@ class CDParanoiaRipper(AudioRipper):
                 for TrackInfo in Disc.getTrackInfo():
                     print(f'Track {TrackInfo.Number:>02}: {TrackInfo.Title}')
 
-                cmd = sh.Command(self.CDParanoia)
-                running = cmd(self.Args, _bg=True, _out=utils.printOutputCallback,
-                              _out_bufsize=0, _err=utils.printOutputCallback,
-                              _err_bufsize=0)
-                running.wait()
+                subprocess.run([self.CDParanoia] + self.Args)
 
             Tracks = []
             for TrackInfo in Disc.getTrackInfo():
