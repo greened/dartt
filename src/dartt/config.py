@@ -276,6 +276,9 @@ class Config:
     def getAudioArchiveDir(self) -> str:
         return self._items['audio']['archive_output_dir']
 
+    def getAudioTranscodeDir(self) -> str:
+        return self._items['audio']['transcode_output_dir']
+
     def getVideoRipperType(self) -> str:
         return Path(self._items['video']['ripper']).name
 
@@ -290,6 +293,9 @@ class Config:
 
     def getVideoArchiveDir(self) -> str:
         return self._items['video']['archive_output_dir']
+
+    def getVideoTranscodeDir(self) -> str:
+        return self._items['video']['transcode_output_dir']
 
     def _update(self, ConfigPath):
         """Update the config file in the user's home directory.

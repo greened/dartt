@@ -29,6 +29,7 @@ import dartt.config as config
 class TrackInfo:
     def __init__(
             self,
+            Disc,
             Info: dict
     ):
         self._Number = Info['number']
@@ -38,6 +39,11 @@ class TrackInfo:
             self._Length = Recording.get('length', None)
         self._Title = Recording['title']
         self._Artist = Recording['artist-credit-phrase']
+        self._Disc = Disc
+
+    @property
+    def Disc(self):
+        return self._Disc
 
     @property
     def Number(self):
@@ -91,7 +97,7 @@ class DiscInfo:
             TrackList = []
             for Medium in Mediums:
                 for Track in Medium['track-list']:
-                    TrackList.append(TrackInfo(Track))
+                    TrackList.append(TrackInfo(self, Track))
 
             if TrackList:
                 self._Tracks = TrackList

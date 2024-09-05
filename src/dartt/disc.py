@@ -41,6 +41,10 @@ class AudioTrack(Track):
         self._TrackInfo = TrackInfo
 
     @property
+    def Disc(self):
+        return self._TrackInfo.Disc
+
+    @property
     def Number(self):
         return self._TrackInfo.Number
 
@@ -51,6 +55,10 @@ class AudioTrack(Track):
     @property
     def Artist(self):
         return self._TrackInfo.Artist
+
+    def transcode(self, Config: config.Config) -> Path:
+        Transcoder = transcoder.createAudioTranscoder(Config)
+        return Transcoder.transcode(self)
 
     def __repr__(self) -> str:
         return f'{self._Archive}: {self.Number}. {self.Title} - {self.Artist}'
