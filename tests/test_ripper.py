@@ -29,13 +29,6 @@ import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 
-def mockCDParanoiaRipper(CDTracks, Args):
-    assert Args[1] == '--batch'
-    for Track in CDTracks:
-        File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
-        print(f'Ripping to {File}')
-        File.touch()
-
 def test_rip(
         tmp_path,
         monkeypatch,
@@ -44,10 +37,12 @@ def test_rip(
         devicesFactory: Callable,
         DiscIDFactory: Callable,
         commandFactory: Callable,
+        CDParanoiaCommandFactory: Callable,
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
     MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
 
     with monkeypatch.context() as M:
         M.setattr(
@@ -78,7 +73,7 @@ def test_rip(
 
         M.setattr(
             'subprocess.run',
-            lambda Args: (mockCDParanoiaRipper(CDTracks, Args)
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
                           if Args[0] == '/usr/bin/cdparanoia' else
                           commandFactory(Name, 'password')))
 
@@ -94,4 +89,3 @@ def test_rip(
             assert RippedTrack.Number == CDTrack.Number
             assert RippedTrack.Title ==  CDTrack.Title
             assert RippedTrack.Artist == CDTrack.Artist
-

@@ -20,6 +20,9 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+from dataclasses import dataclass
+import functools
+from pathlib import Path
 from typing import Callable, Dict, Iterable, Sequence, Type
 import pytest
 
@@ -345,18 +348,75 @@ def MBFactory(
 
     return makeMB
 
+@dataclass
+class MockDiscIDTrack:
+    number: int
+    offset: int
+    sectors: int
+    seconds: int
+    isrc: str
+
+    @property
+    def length(self):
+        return self.sectors
+
 class MockDiscID:
     def __init__(self):
         self._ID = 'frobnitz'
+        self._FreeDBID = 'freefrobnitz'
+        self._URL = 'file:///some/bogus/file'
         self._TOC = 'weevoo'
+        self._MCN = 'XBAZQUUX'
+        self._Tracks = [
+            MockDiscIDTrack(Number, Offset, Sectors, Seconds, ISrc)
+            for Number, Offset, Sectors, Seconds, ISrc in zip(
+                range(1, 13),
+                [0, 10, 20, 450, 3342, 3389, 5834, 8449, 10234, 13948, 18003,
+                 20349],
+                [323, 342, 3394, 2230, 3304, 39885, 8943, 349, 8944, 7544,
+                 66854, 3382],
+                [23, 449, 594, 54, 339, 684, 342, 154, 285, 684, 899, 342],
+                ['foo', 'bar', 'baz', 'quux', 'swiple', 'urgh', 'hmn', 'yeurgh',
+                 'toc', 'daz', 'frob', 'nitz']
+            )
+        ]
 
     @property
     def id(self):
         return self._ID
 
     @property
+    def freedb_id(self):
+        return self._FreeDBID
+
+    @property
+    def submission_url(self):
+        return self._URL
+
+    @property
     def toc_string(self):
         return self._TOC
+
+    @property
+    def first_track_num(self):
+        return 1
+
+    @property
+    def last_track_num(self):
+        return 12
+
+    @property
+    def sectors(self):
+        return functools.reduce(lambda x, y: x + y,
+                                map(lambda Track: Track.sectors, self.tracks))
+
+    @property
+    def mcn(self):
+        return self._MCN
+
+    @property
+    def tracks(self):
+        return self._Tracks
 
 @pytest.fixture
 def DiscIDFactory(
@@ -509,5 +569,22 @@ def commandFactory(
                 return self._Output
 
         return MockCommand
+
+    return makeCommand
+
+class MockCDParanoiaCommand:
+    def run(self, CDTracks, Args):
+        assert Args[1] == '--batch'
+        for Track in CDTracks:
+            File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
+            print(f'Ripping to {File}')
+            File.touch()
+
+@pytest.fixture
+def CDParanoiaCommandFactory(
+        request
+) -> Callable[[], MockDiscID]:
+    def makeCommand() -> MockCDParanoiaCommand:
+        return MockCDParanoiaCommand()
 
     return makeCommand

@@ -20,6 +20,9 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+import discid
+from pathlib import Path
+import tomllib
 from typing import Callable
 
 import dartt.audiocd  as audiocd
@@ -68,3 +71,124 @@ def test_audiocd(
             assert Track.Number == MBTrack['number']
             assert Track.Title == MBTrack['title']
             assert Track.Artist == MBTrack['artist']
+
+def test_disc_id_to_dict(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory()
+
+    Expected = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': DiscID.mcn,
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': Track.isrc
+            }
+            for Track in DiscID.tracks
+        ]
+    }
+
+    Result = audiocd.discIDToDict(DiscID)
+    assert Result == Expected
+
+
+def test_get_disc_id_from_dict(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory()
+
+    Dict = audiocd.discIDToDict(DiscID)
+
+    Expected = discid.put(
+        Dict['first_track_num'],
+        Dict['last_track_num'],
+        Dict['sectors'],
+        [Track['offset'] for Track in Dict['tracks']]
+    )
+
+    NewDiscID = audiocd.getDiscIDFromDict(Dict)
+    assert audiocd.isDiscIDEqual(NewDiscID, Expected)
+
+
+def test_audiocd_rip(
+        tmp_path,
+        monkeypatch,
+        configFactory: Callable,
+        MBFactory: Callable,
+        devicesFactory: Callable,
+        DiscIDFactory: Callable,
+        commandFactory: Callable,
+        CDParanoiaCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    DiscIDDict = audiocd.discIDToDict(DiscID)
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: devicesFactory(
+                ('sr0', '/dev/sr0'),
+                ('sr0', '/dev/sr0'),
+                'CD'
+            )
+        )
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        Drive = optical.detectOpticalDrives(Config)[0]
+        CD = audiocd.AudioCD(Drive, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        RipPath = Path(Config.getAudioArchiveDir())
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          commandFactory(Name, 'password')))
+
+        RippedTracks = CD.rip(Config)
+
+        assert len(RippedTracks) == len(CDTracks)
+
+        # Convert mock DiscID to real DiscID.
+        ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
+
+        DiscIDPath = (
+            RipPath /  f'{CD.getArtists()[0]}' / f'{CD.getTitle()}' /
+            'discid.toml'
+        )
+        assert DiscIDPath.exists()
+        with open(DiscIDPath, 'rb') as InFile:
+            ReadDiscIDDict = tomllib.load(InFile)
+
+        ReadDiscID = audiocd.getDiscIDFromDict(ReadDiscIDDict)
+        assert audiocd.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
+
+        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = (RipPath / f'{CD.getArtists()[0]}' /
+                            f'{CD.getTitle()}' /
+                            f'{CDTrack.Number:02}. {CDTrack.Title}.wav')
+            assert RippedTrack.RippedPath == ExpectedPath
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist

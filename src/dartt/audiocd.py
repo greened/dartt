@@ -21,6 +21,8 @@
 from abc import ABC, abstractmethod
 import discid
 import logging
+from pathlib import Path
+import tomli_w
 from typing import List
 
 import dartt.config as config
@@ -28,6 +30,36 @@ import dartt.device as device
 import dartt.musicbrainz as mb
 import dartt.disc as disc
 import dartt.ripper as ripper
+
+def discIDToDict(DiscID: discid.Disc):
+    DiscIDDict = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': DiscID.mcn,
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': Track.isrc,
+            } for Track in DiscID.tracks
+        ],
+    }
+    return DiscIDDict
+
+def getDiscIDFromDict(Info: dict):
+    return discid.put(
+        Info['first_track_num'],
+        Info['last_track_num'],
+        Info['sectors'],
+        [Track['offset'] for Track in Info['tracks']]
+    )
 
 class AudioCD(disc.AudioDisc):
     def __init__(self, Dev: device.Device, Musicbrainz: mb.MusicBrainz):
@@ -51,5 +83,52 @@ class AudioCD(disc.AudioDisc):
         return self._DiscInfo.Tracks
 
     def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
+        # Write save discid to archive directory.
+        DiscIDDir = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{self._DiscInfo.Artists[0]}' /
+            f'{self._DiscInfo.Title}'
+        )
+        DiscIDPath = DiscIDDir / 'discid.toml'
+
+        DiscIDDir.mkdir(parents=True, exist_ok=True)
+
+        DiscIDDict = discIDToDict(self._DiscIDInfo)
+
+        with open(DiscIDPath, 'wb') as OutFile:
+            tomli_w.dump(DiscIDDict, OutFile)
+
         Ripper = ripper.createAudioRipper(Config)
         return Ripper.rip(self)
+
+def isDiscIDEqual(A: discid.Disc, B: discid.Disc):
+    if A.id != B.id:
+        return False
+    if A.freedb_id != B.freedb_id:
+        return False
+    if A.submission_url != B.submission_url:
+        return False
+    if A.toc_string != B.toc_string:
+        return False
+    if A.first_track_num != B.first_track_num:
+        return False
+    if A.last_track_num != B.last_track_num:
+        return False
+    if A.sectors != B.sectors:
+        return False
+    if A.mcn != B.mcn:
+        return False
+    if len(A.tracks) != len(B.tracks):
+        return False
+    for NewTrack, BTrack in zip(A.tracks, B.tracks):
+        if NewTrack.number != BTrack.number:
+            return False
+        if NewTrack.offset != BTrack.offset:
+            return False
+        if NewTrack.sectors != BTrack.sectors:
+            return False
+        if NewTrack.seconds != BTrack.seconds:
+            return False
+        if NewTrack.isrc != BTrack.isrc:
+            return False
+    return True
