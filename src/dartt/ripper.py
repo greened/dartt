@@ -70,7 +70,6 @@ class CDParanoiaRipper(AudioRipper):
         super().__init__(Config)
         self.CDParanoia = Config.getAudioRipperCommand()
         self.ArchivePath = Path(Config.getAudioArchiveDir())
-        self.Args = [ '--batch' ]
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
         # TODO: Make this configurable.
@@ -79,21 +78,49 @@ class CDParanoiaRipper(AudioRipper):
 
         ArchivePath.mkdir(parents=True, exist_ok=True)
 
+        def getRippedPath(TempDir: TemporaryDirectory, TrackInfo: AudioTrack):
+            return Path(TempDir) / f'track{TrackInfo.Number:>02}.cdda.wav'
+
+        def getArchivedPath(ArchivePath: Path, TrackInfo: AudioTrack):
+            return (
+                ArchivePath / f'{TrackInfo.Number:>02}. {TrackInfo.Title}.wav'
+            )
+
         with TemporaryDirectory() as TempDir:
+            TracksToRip = []
             with chdir(TempDir):
                 print(f'Ripping audio disc "{Disc.getTitle()}"')
+                RipAll = True
                 for TrackInfo in Disc.getTrackInfo():
                     print(f'Track {TrackInfo.Number:>02}: {TrackInfo.Title}')
+                    ArchivedPath = getArchivedPath(ArchivePath, TrackInfo)
+                    if (not ArchivedPath.exists() or
+                        utils.yesno('Track already ripped, rip again')):
+                        TracksToRip.append(TrackInfo)
+                    else:
+                        RipAll = False
 
-                subprocess.run([self.CDParanoia] + self.Args)
+                if RipAll:
+                    print('Ripping all tracks')
+                    subprocess.run([self.CDParanoia, '--batch'])
+                else:
+                    for TrackInfo in TracksToRip:
+                        print(f'Ripping {TrackInfo.Number:>02}: {TrackInfo.Title}')
+                        RippedPath = getRippedPath(TempDir, TrackInfo)
+                        subprocess.run(
+                            [
+                                self.CDParanoia,
+                                str(TrackInfo.Number),
+                                str(RippedPath)
+                            ]
+                        )
+
 
             Tracks = []
             for TrackInfo in Disc.getTrackInfo():
                 # TODO: Make this configurable.
-                RippedPath = (Path(TempDir) /
-                              f'track{TrackInfo.Number:>02}.cdda.wav')
-                TrackPath = (ArchivePath /
-                             f'{TrackInfo.Number:>02}. {TrackInfo.Title}.wav')
+                RippedPath = getRippedPath(TempDir, TrackInfo)
+                TrackPath = getArchivedPath(ArchivePath, TrackInfo)
 
                 logging.debug(
                     f'RippedPath: {RippedPath} Exists: {RippedPath.exists()}'

@@ -284,6 +284,18 @@ class MockMB:
                 'length': 30,
                 'title': 'Track 1',
                 'artist': 'AGA & Her Band',
+            },
+            {
+                'number': 2,
+                'length': 40,
+                'title': 'Track 2',
+                'artist': 'AGA & Her Band',
+            },
+            {
+                'number': 3,
+                'length': 50,
+                'title': 'Track 3',
+                'artist': 'AGA & Her Band',
             }
         ]
 
@@ -574,11 +586,22 @@ def commandFactory(
 
 class MockCDParanoiaCommand:
     def run(self, CDTracks, Args):
-        assert Args[1] == '--batch'
+        if Args[1] == '--batch':
+            for Track in CDTracks:
+                File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
+                print(f'Ripping to {File}')
+                File.touch()
+            return
+
+        TrackNum = Args[1]
+        OutFileName = Args[2]
+
         for Track in CDTracks:
-            File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
-            print(f'Ripping to {File}')
-            File.touch()
+            if str(Track.Number) == str(TrackNum):
+                File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
+                print(f'Ripping to {File}')
+                File.touch()
+
 
 @pytest.fixture
 def CDParanoiaCommandFactory(
