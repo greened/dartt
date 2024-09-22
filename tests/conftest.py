@@ -223,7 +223,7 @@ def configFactory(
 
             # Use a fake home directory.
             HomeDir = tmp_path / 'home'
-            HomeDir.mkdir()
+            HomeDir.mkdir(exist_ok=True)
             M.setattr('pathlib.Path.home', lambda: HomeDir)
 
             # Do not prompt for config values.
@@ -232,7 +232,6 @@ def configFactory(
             NewConfig = Config()
 
         NewConfig._items.update(ConfigDict)
-
         return NewConfig
 
     return makeConfig
@@ -609,5 +608,28 @@ def CDParanoiaCommandFactory(
 ) -> Callable[[], MockDiscID]:
     def makeCommand() -> MockCDParanoiaCommand:
         return MockCDParanoiaCommand()
+
+    return makeCommand
+
+
+class MockFlacCommand:
+    def run(self, Args):
+        assert Args[1] == '--best'
+        InputFile = Path(Args[2])
+        assert Args[3] == '-o'
+        OutputFile = Path(Args[4])
+        print(f'Transcoding {InputFile} -> {OutputFile}')
+        InputFile.parent.mkdir(parents=True, exist_ok=True)
+        OutputFile.parent.mkdir(parents=True, exist_ok=True)
+        InputFile.touch()
+        OutputFile.touch()
+
+
+@pytest.fixture
+def FlacCommandFactory(
+        request
+) -> Callable[[], MockDiscID]:
+    def makeCommand() -> MockFlacCommand:
+        return MockFlacCommand()
 
     return makeCommand

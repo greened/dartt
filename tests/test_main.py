@@ -4,22 +4,87 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-from dartt.main import main
 import logging
+from pathlib import Path
 import pytest
 import sys
+from typing import Callable, Dict, Iterable, Sequence
+
+import dartt.audiocd as audiocd
+import dartt.disc as disc
+from dartt.main import main
+import dartt.musicbrainz as mb
+import dartt.ripper as ripper
+import dartt.transcoder as transcoder
 
 def test_main_no_args(
-        monkeypatch
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    FlacCommandFactory: Callable,
 ):
     with monkeypatch.context() as M:
-        # Disable things that need user input or might generate errors.
-        M.setattr('dartt.config.readConfig', lambda: None)
-        M.setattr('dartt.optical.OpticalDrive.open', lambda _: None)
-        M.setattr('dartt.optical.detectOpticalDrives', lambda _: [])
+        # Find all tools.
+        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
+
+        # Skip password prompt.
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        DiscID = DiscIDFactory()
+        MB = MBFactory()
+        CDParanoiaCommand = CDParanoiaCommandFactory()
+        FlacCommand = FlacCommandFactory()
+        Config = configFactory()
+
+        M.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+        )
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('dartt.config.readConfig', lambda: Config)
         M.setattr('sys.argv', [ sys.argv[0] ])
 
         main()
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          FlacCommand.run(Args)
+                          if Args[0] == '/usr/bin/flac'
+                          else commandFactory(Name, 'password')))
+
+        AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+        DiscIDPath = CD.getDiscIDPath(Config)
+        assert DiscIDPath.exists()
+
+        Ripper = ripper.CDParanoiaRipper(Config)
+        Transcoder = transcoder.FlacTranscoder(Config)
+
+        for Track in AudioTracks:
+            RippedPath = Ripper.getArchivedPath(Track)
+            TranscodedPath = Transcoder.transcode(RippedPath, Track)
+            ExpectedInput = Ripper.getArchivedPath(Track)
+            ExpectedOutput = Transcoder.getTranscodedPath(Track)
+            assert ExpectedInput.exists()
+            assert ExpectedOutput.exists()
 
 @pytest.mark.parametrize(
     'MsgLevel,Expected,Unexpected',
@@ -29,13 +94,24 @@ def test_main_no_args(
       ('error', [ 'ERROR' ], [ 'DEBUG', 'INFO', 'WARNING' ]) ]
 )
 def test_main_msg_level(
-        monkeypatch,
-        caplog,
-        MsgLevel,
-        Expected,
-        Unexpected
+    monkeypatch,
+    devicesFactory,
+    configFactory,
+    MBFactory: Callable,
+    DiscIDFactory: Callable,
+    caplog,
+    MsgLevel,
+    Expected,
+    Unexpected
 ):
     with monkeypatch.context() as M:
+        Config = configFactory()
+        DiscID = DiscIDFactory()
+        MB = MBFactory()
+
+        # Skip password prompt.
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
         # Make main set the caplog level.
         M.setattr(
             'logging.basicConfig',
@@ -51,15 +127,24 @@ def test_main_msg_level(
             logging.info('info')
             logging.warning('warning')
             logging.error('error')
+            return Config
 
         M.setattr('dartt.config.readConfig', genOutput)
 
-        # Disable things that need user input or might generate errors.
-        M.setattr('dartt.optical.OpticalDrive.open', lambda _: None)
-        M.setattr('dartt.optical.detectOpticalDrives', lambda _: [])
+        M.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+        )
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
 
         # Set the message level.
-        M.setattr('sys.argv', [ sys.argv[0], '--msg-level', MsgLevel])
+        M.setattr('sys.argv', [ sys.argv[0], '--msg-level', MsgLevel ])
 
         main()
 

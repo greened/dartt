@@ -159,7 +159,71 @@ def test_audiocd_rip(
         ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
 
         DiscIDPath = CD.getDiscIDPath(Config)
+        assert DiscIDPath.exists()
+        with open(DiscIDPath, 'rb') as InFile:
+            ReadDiscIDDict = tomllib.load(InFile)
 
+        ReadDiscID = audiocd.getDiscIDFromDict(ReadDiscIDDict)
+        assert audiocd.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
+
+        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+            assert ExpectedPath.exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
+
+
+def test_audiocd_transcode(
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    FlacCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    DiscIDDict = audiocd.discIDToDict(DiscID)
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        Ripper = CDParanoiaRipper(Config)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          FlacCommand.run(Args)
+                          if Args[0] == '/usr/bin/flac'
+                          else commandFactory(Name, 'password')))
+
+        RippedTracks = CD.rip(Config)
+
+        assert len(RippedTracks) == len(CDTracks)
+
+        # Convert mock DiscID to real DiscID.
+        ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
+
+        DiscIDPath = CD.getDiscIDPath(Config)
         assert DiscIDPath.exists()
         with open(DiscIDPath, 'rb') as InFile:
             ReadDiscIDDict = tomllib.load(InFile)

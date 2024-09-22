@@ -104,6 +104,22 @@ class AudioCD(disc.AudioDisc):
         Ripper = ripper.createAudioRipper(Config)
         return Ripper.rip(self)
 
+    def transcode(self, Config: config.Config) -> List[disc.AudioTrack]:
+        from dartt.transcoder import createAudioTranscoder
+
+        Ripper = ripper.createAudioRipper(Config)
+        Transcoder = createAudioTranscoder(Config)
+
+        for Track in self.getTrackInfo():
+            RippedPath = Ripper.getArchivedPath(Track)
+            if not RippedPath.exists():
+                continue
+
+            TranscodedPath = Transcoder.getTranscodedPath(Track)
+            if not TranscodedPath.exists():
+                Result = Transcoder.transcode(RippedPath, Track)
+                assert Result.exists()
+
 def isDiscIDEqual(A: discid.Disc, B: discid.Disc):
     if A.id != B.id:
         return False

@@ -59,6 +59,7 @@ def main():
 
     from dartt.config import readConfig
     Config = readConfig()
+    assert Config is not None
 
     if ParsedArgs.config:
         Config.reconfig()
@@ -77,3 +78,17 @@ def main():
 
         Tracks = Media.rip(Config)
         logging.debug(f'Ripped tracks: {Tracks}')
+
+    from dartt.collection import Collection
+
+    Coll = Collection(Config)
+
+    from dartt.musicbrainz import MusicBrainz
+
+    MBrainz = MusicBrainz(Config)
+
+    from dartt.audiocd import AudioCD
+
+    for DiscID in Coll.getAudioDiscs():
+        Disc = AudioCD(DiscID, MBrainz)
+        Disc.transcode(Config)

@@ -31,17 +31,6 @@ import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 from dartt.transcoder import FlacTranscoder
 
-def mockFlacTranscoder(Args):
-    assert Args[1] == '--best'
-    InputFile = Path(Args[2])
-    assert Args[3] == '-o'
-    OutputFile = Path(Args[4])
-    print(f'Transcoding {InputFile} -> {OutputFile}')
-    InputFile.parent.mkdir(parents=True, exist_ok=True)
-    OutputFile.parent.mkdir(parents=True, exist_ok=True)
-    InputFile.touch()
-    OutputFile.touch()
-
 def test_transcode(
         tmp_path,
         monkeypatch,
@@ -50,10 +39,12 @@ def test_transcode(
         devicesFactory: Callable,
         DiscIDFactory: Callable,
         commandFactory: Callable,
+        FlacCommandFactory: Callable,
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
     MB = MBFactory()
+    FlacCommand = FlacCommandFactory()
 
     with monkeypatch.context() as M:
         M.setattr(
@@ -75,7 +66,7 @@ def test_transcode(
 
         M.setattr(
             'subprocess.run',
-            lambda Args: (mockFlacTranscoder(Args)
+            lambda Args: (FlacCommand.run(Args)
                           if Args[0] == '/usr/bin/flac' else
                           commandFactory(Args, 'password')))
 
