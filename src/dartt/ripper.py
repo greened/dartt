@@ -37,7 +37,7 @@ class Ripper(ABC):
             self,
             Config: config.Config
     ):
-        pass
+        self._Config = Config
 
     @abstractmethod
     def rip(self, Disc):
@@ -50,6 +50,14 @@ class AudioRipper(Ripper):
     ):
         super().__init__(Config)
         self._ArchivePath = Path(Config.getAudioArchiveDir())
+
+    @abstractmethod
+    def getRippedPath(self, TempDir: Path, Track: AudioTrack):
+        pass
+
+    @abstractmethod
+    def getArchivedPath(self, Track: AudioTrack):
+        pass
 
     def rip(self, Disc:  AudioDisc) -> List[AudioTrack]:
         pass
@@ -71,21 +79,19 @@ class CDParanoiaRipper(AudioRipper):
         self.CDParanoia = Config.getAudioRipperCommand()
         self.ArchivePath = Path(Config.getAudioArchiveDir())
 
+    def getRippedPath(self, TempDir: Path, Track: AudioTrack):
+        return TempDir / f'track{Track.Number:>02}.cdda.wav'
+
+    def getArchivedPath(self, Track: AudioTrack):
+        # TODO: Make configurable.
+        return (
+            Path(self._Config.getAudioArchiveDir()) /
+            f'{Track.Disc.Artists[0]}' /
+            f'{Track.Disc.Title}' /
+            f'{Track.Number:02}. {Track.Title}.wav'
+        )
+
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
-        # TODO: Make this configurable.
-        ArchivePath = (self.ArchivePath / f'{Disc.getArtists()[0]}' /
-                       f'{Disc.getTitle()}')
-
-        ArchivePath.mkdir(parents=True, exist_ok=True)
-
-        def getRippedPath(TempDir: TemporaryDirectory, TrackInfo: AudioTrack):
-            return Path(TempDir) / f'track{TrackInfo.Number:>02}.cdda.wav'
-
-        def getArchivedPath(ArchivePath: Path, TrackInfo: AudioTrack):
-            return (
-                ArchivePath / f'{TrackInfo.Number:>02}. {TrackInfo.Title}.wav'
-            )
-
         with TemporaryDirectory() as TempDir:
             TracksToRip = []
             with chdir(TempDir):
@@ -93,7 +99,7 @@ class CDParanoiaRipper(AudioRipper):
                 RipAll = True
                 for TrackInfo in Disc.getTrackInfo():
                     print(f'Track {TrackInfo.Number:>02}: {TrackInfo.Title}')
-                    ArchivedPath = getArchivedPath(ArchivePath, TrackInfo)
+                    ArchivedPath = self.getArchivedPath(TrackInfo)
                     if (not ArchivedPath.exists() or
                         utils.yesno('Track already ripped, rip again')):
                         TracksToRip.append(TrackInfo)
@@ -105,8 +111,12 @@ class CDParanoiaRipper(AudioRipper):
                     subprocess.run([self.CDParanoia, '--batch'])
                 else:
                     for TrackInfo in TracksToRip:
-                        print(f'Ripping {TrackInfo.Number:>02}: {TrackInfo.Title}')
-                        RippedPath = getRippedPath(TempDir, TrackInfo)
+                        print(
+                            f'Ripping {TrackInfo.Number:>02}: {TrackInfo.Title}'
+                        )
+                        RippedPath = self.getRippedPath(
+                            Path(TempDir), TrackInfo
+                        )
                         subprocess.run(
                             [
                                 self.CDParanoia,
@@ -119,8 +129,9 @@ class CDParanoiaRipper(AudioRipper):
             Tracks = []
             for TrackInfo in Disc.getTrackInfo():
                 # TODO: Make this configurable.
-                RippedPath = getRippedPath(TempDir, TrackInfo)
-                TrackPath = getArchivedPath(ArchivePath, TrackInfo)
+                RippedPath = self.getRippedPath(Path(TempDir), TrackInfo)
+                TrackPath = self.getArchivedPath(TrackInfo)
+                TrackPath.parent.mkdir(parents=True, exist_ok=True)
 
                 logging.debug(
                     f'RippedPath: {RippedPath} Exists: {RippedPath.exists()}'
@@ -132,7 +143,7 @@ class CDParanoiaRipper(AudioRipper):
                         f'TrackPath: {TrackPath} Exists: {TrackPath.exists()}'
                     )
                     print(f'Ripped {TrackPath}')
-                    Tracks.append(AudioTrack(TrackPath, TrackInfo))
+                    Tracks.append(AudioTrack(TrackInfo))
 
         return Tracks
 

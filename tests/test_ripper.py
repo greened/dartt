@@ -31,14 +31,6 @@ import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 
-def getArchivedPath(
-    RipPath: Path, CD: disc.AudioDisc, CDTrack: disc.AudioTrack
-):
-    return (
-        RipPath / f'{CD.getArtists()[0]}' / f'{CD.getTitle()}' /
-        f'{CDTrack.Number:02}. {CDTrack.Title}.wav'
-    )
-
 def test_rip(
     tmp_path,
     monkeypatch,
@@ -77,7 +69,7 @@ def test_rip(
         CD = audiocd.AudioCD(Drive, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
-        ripper = CDParanoiaRipper(Config)
+        Ripper = CDParanoiaRipper(Config)
 
         RipPath = Path(Config.getAudioArchiveDir())
 
@@ -88,14 +80,14 @@ def test_rip(
                           commandFactory(Name, 'password')))
 
 
-        RippedTracks = ripper.rip(CD)
+        RippedTracks = Ripper.rip(CD)
 
         assert len(RippedTracks) == len(CDTracks)
 
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-            ExpectedPath = getArchivedPath(RipPath, CD, CDTrack)
-            assert RippedTrack.RippedPath == ExpectedPath
-            assert RippedTrack.RippedPath.exists()
+            ExpectedPath = Ripper.getArchivedPath(CDTrack)
+            assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
+            assert Ripper.getArchivedPath(RippedTrack).exists()
             assert RippedTrack.Number == CDTrack.Number
             assert RippedTrack.Title ==  CDTrack.Title
             assert RippedTrack.Artist == CDTrack.Artist
@@ -140,7 +132,7 @@ def test_rerip(
         CD = audiocd.AudioCD(Drive, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
-        ripper = CDParanoiaRipper(Config)
+        Ripper = CDParanoiaRipper(Config)
 
         RipPath = Path(Config.getAudioArchiveDir())
 
@@ -153,7 +145,7 @@ def test_rerip(
         # Make some ripped tracks exist.
         for Track in CDTracks:
             if Track.Number % 2 == 0:
-                RippedPath = getArchivedPath(RipPath, CD, Track)
+                RippedPath = Ripper.getArchivedPath(Track)
                 RippedPath.parent.mkdir(parents=True, exist_ok=True)
                 RippedPath.touch()
 
@@ -168,14 +160,13 @@ def test_rerip(
 
         M.setattr('builtins.input', genInput)
 
-        RippedTracks = ripper.rip(CD)
+        RippedTracks = Ripper.rip(CD)
 
         assert len(RippedTracks) == len(CDTracks) // 2
 
         for RippedTrack in RippedTracks:
-            ExpectedPath = getArchivedPath(RipPath, CD, RippedTrack)
-            assert RippedTrack.RippedPath == ExpectedPath
-            assert RippedTrack.RippedPath.exists()
+            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+            assert ExpectedPath.exists()
 
 
 def test_rerip_none(
@@ -217,7 +208,7 @@ def test_rerip_none(
         CD = audiocd.AudioCD(Drive, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
-        ripper = CDParanoiaRipper(Config)
+        Ripper = CDParanoiaRipper(Config)
 
         RipPath = Path(Config.getAudioArchiveDir())
 
@@ -229,7 +220,7 @@ def test_rerip_none(
 
         # Make some ripped tracks exist.
         for Track in CDTracks:
-            RippedPath = getArchivedPath(RipPath, CD, Track)
+            RippedPath = Ripper.getArchivedPath(Track)
             RippedPath.parent.mkdir(parents=True, exist_ok=True)
             RippedPath.touch()
 
@@ -244,6 +235,6 @@ def test_rerip_none(
 
         M.setattr('builtins.input', genInput)
 
-        RippedTracks = ripper.rip(CD)
+        RippedTracks = Ripper.rip(CD)
 
         assert len(RippedTracks) == 0

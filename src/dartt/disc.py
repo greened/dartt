@@ -28,16 +28,12 @@ import dartt.musicbrainz as mb
 import dartt.device as device
 
 class Track:
-    def __init__(self, Archive: Path):
-        self._Archive = Archive
-
-    @property
-    def RippedPath(self):
-        return self._Archive
+    def __init__(self):
+        pass
 
 class AudioTrack(Track):
-    def __init__(self, ArchivePath: str, TrackInfo: mb.TrackInfo):
-        super().__init__(ArchivePath)
+    def __init__(self, TrackInfo: mb.TrackInfo):
+        super().__init__()
         self._TrackInfo = TrackInfo
 
     @property
@@ -61,7 +57,7 @@ class AudioTrack(Track):
         return Transcoder.transcode(self)
 
     def __repr__(self) -> str:
-        return f'{self._Archive}: {self.Number}. {self.Title} - {self.Artist}'
+        return f'{self.Number}. {self.Title} - {self.Artist}'
 
 class VideoTrack(Track):
     def __init__(self, Config):

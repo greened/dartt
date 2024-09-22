@@ -77,14 +77,9 @@ def test_transcode(
         Drive = optical.detectOpticalDrives(Config)[0]
         CD = audiocd.AudioCD(Drive, MBrainz)
         CDTracks =  CD.getTrackInfo()
-        ArchiveDir = Path(Config.getAudioArchiveDir())
         Ripper = CDParanoiaRipper(Config)
         TranscodeDir = Path(Config.getAudioTranscodeDir())
-        AudioTracks = map(lambda CDTrack: disc.AudioTrack(ArchiveDir /
-                                                          f'{CDTrack.Disc.Artists[0]}' /
-                                                          f'{CDTrack.Disc.Title}',
-                                                          CDTrack),
-                          CDTracks)
+        AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
         Transcoder = FlacTranscoder(Config)
 
         M.setattr(
@@ -95,12 +90,9 @@ def test_transcode(
 
         Ripper.rip(CD)
         for Track in AudioTracks:
-            ExpectedInput = (ArchiveDir / f'{Track.Disc.Artists[0]}' /
-                             f'{Track.Disc.Title}' /
-                             f'{Track.Number:>02}. {Track.Title}.wav')
-            TranscodedPath = Transcoder.transcode(ExpectedInput, Track)
-            ExpectedOutput = (TranscodeDir / f'{Track.Disc.Artists[0]}' /
-                              f'{Track.Disc.Title}' /
-                              f'{Track.Number:>02}. {Track.Title}.flac')
+            RippedPath = Ripper.getArchivedPath(Track)
+            TranscodedPath = Transcoder.transcode(RippedPath, Track)
+            ExpectedInput = Ripper.getArchivedPath(Track)
+            ExpectedOutput = Transcoder.getTranscodedPath(Track)
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()

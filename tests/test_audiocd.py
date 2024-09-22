@@ -29,15 +29,16 @@ import dartt.audiocd  as audiocd
 import dartt.config as config
 import dartt.musicbrainz as mb
 import dartt.optical as optical
+from dartt.ripper import CDParanoiaRipper
 
 def test_audiocd(
-        tmp_path,
-        monkeypatch,
-        configFactory: Callable,
-        MBFactory: Callable,
-        devicesFactory: Callable,
-        DiscIDFactory: Callable,
-        commandFactory: Callable,
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
@@ -121,14 +122,14 @@ def test_get_disc_id_from_dict(
 
 
 def test_audiocd_rip(
-        tmp_path,
-        monkeypatch,
-        configFactory: Callable,
-        MBFactory: Callable,
-        devicesFactory: Callable,
-        DiscIDFactory: Callable,
-        commandFactory: Callable,
-        CDParanoiaCommandFactory: Callable,
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
@@ -159,6 +160,8 @@ def test_audiocd_rip(
         CD = audiocd.AudioCD(Drive, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
+        Ripper = CDParanoiaRipper(Config)
+
         RipPath = Path(Config.getAudioArchiveDir())
         M.setattr(
             'subprocess.run',
@@ -185,10 +188,8 @@ def test_audiocd_rip(
         assert audiocd.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
 
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-            ExpectedPath = (RipPath / f'{CD.getArtists()[0]}' /
-                            f'{CD.getTitle()}' /
-                            f'{CDTrack.Number:02}. {CDTrack.Title}.wav')
-            assert RippedTrack.RippedPath == ExpectedPath
+            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+            assert ExpectedPath.exists()
             assert RippedTrack.Number == CDTrack.Number
             assert RippedTrack.Title ==  CDTrack.Title
             assert RippedTrack.Artist == CDTrack.Artist
