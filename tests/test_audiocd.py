@@ -158,10 +158,8 @@ def test_audiocd_rip(
         # Convert mock DiscID to real DiscID.
         ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
 
-        DiscIDPath = (
-            RipPath /  f'{CD.getArtists()[0]}' / f'{CD.getTitle()}' /
-            'discid.toml'
-        )
+        DiscIDPath = CD.getDiscIDPath(Config)
+
         assert DiscIDPath.exists()
         with open(DiscIDPath, 'rb') as InFile:
             ReadDiscIDDict = tomllib.load(InFile)

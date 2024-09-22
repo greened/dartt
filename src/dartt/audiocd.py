@@ -82,16 +82,19 @@ class AudioCD(disc.AudioDisc):
     def getTrackInfo(self) -> List[mb.TrackInfo]:
         return self._DiscInfo.Tracks
 
-    def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
-        # Write save discid to archive directory.
+    def getDiscIDPath(self, Config: config.Config) -> Path:
         DiscIDDir = (
             Path(Config.getAudioArchiveDir()) /
             f'{self._DiscInfo.Artists[0]}' /
             f'{self._DiscInfo.Title}'
         )
-        DiscIDPath = DiscIDDir / 'discid.toml'
+        return DiscIDDir / 'discid.toml'
 
-        DiscIDDir.mkdir(parents=True, exist_ok=True)
+    def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
+        # Write save discid to archive directory.
+        DiscIDPath = self.getDiscIDPath(Config)
+
+        DiscIDPath.parent.mkdir(parents=True, exist_ok=True)
 
         DiscIDDict = discIDToDict(self._DiscIDInfo)
 
