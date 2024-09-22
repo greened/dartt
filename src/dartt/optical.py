@@ -19,6 +19,7 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 from abc import ABC, abstractmethod
+import discid
 import logging
 from pathlib import Path
 import pyudev
@@ -52,13 +53,14 @@ class OpticalDrive(Device):
     def open(self) -> Disc:
         if 'ID_CDROM_MEDIA_CD' in self._Device.keys():
             from dartt.audiocd import AudioCD
-            return AudioCD(self, self._Musicbrainz)
+            DiscID = discid.read(self.path)
+            return AudioCD(DiscID, self._Musicbrainz)
         if 'ID_CDROM_MEDIA_DVD' in self._Device.keys():
             from dartt.dvd import DVD
-            return DVD(self)
+            return DVD()
         if 'ID_CDROM_MEDIA_BD' in self._Device.keys():
             from dartt.bluray import BluRay
-            return BluRay(self)
+            return BluRay()
 
         raise DeviceNotReadyError(self.path)
 

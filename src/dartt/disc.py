@@ -64,15 +64,15 @@ class VideoTrack(Track):
         pass
 
 class Disc(ABC):
-    def __init__(self, Dev: device.Device):
-        self._Device = Dev
+    def __init__(self):
+        pass
 
     def rip(self, Config):
         return []
 
 class AudioDisc(Disc):
-    def __init__(self, Dev: device.Device):
-        super().__init__(Dev)
+    def __init__(self):
+        super().__init__()
 
     @abstractmethod
     def getTitle(self):
@@ -87,5 +87,5 @@ class AudioDisc(Disc):
         pass
 
 class VideoDisc(Disc):
-    def __init__(self, Dev: device.Device):
-        super().__init__(Dev)
+    def __init__(self):
+        super().__init__()

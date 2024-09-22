@@ -50,14 +50,6 @@ def test_collection(
 
     with monkeypatch.context() as M:
         M.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: devicesFactory(
-                ('sr0', '/dev/sr0'),
-                ('sr0', '/dev/sr0'),
-                'CD'
-            )
-        )
-        M.setattr(
             'musicbrainzngs.get_releases_by_discid',
             lambda *args, **kwargs: MB.info
         )
@@ -67,8 +59,7 @@ def test_collection(
         M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
 
         MBrainz = mb.MusicBrainz(Config)
-        Drive = optical.detectOpticalDrives(Config)[0]
-        CD = audiocd.AudioCD(Drive, MBrainz)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
         Ripper = CDParanoiaRipper(Config)

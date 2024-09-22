@@ -62,12 +62,12 @@ def getDiscIDFromDict(Info: dict):
     )
 
 class AudioCD(disc.AudioDisc):
-    def __init__(self, Dev: device.Device, Musicbrainz: mb.MusicBrainz):
-        super().__init__(Dev)
+    def __init__(self, DiscID: discid.Disc, Musicbrainz: mb.MusicBrainz):
+        super().__init__()
         self._Musicbrainz = Musicbrainz
 
         logging.debug('Reading disc ID')
-        self._DiscIDInfo = discid.read(self._Device.path)
+        self._DiscIDInfo = DiscID
         logging.debug(f'Done reading disc ID: {self._DiscIDInfo}')
 
         self._DiscInfo = self._Musicbrainz.getDiscInfo(self._DiscIDInfo)
