@@ -153,3 +153,43 @@ def test_main_msg_level(
 
     for Text in Unexpected:
         assert Text not in caplog.text
+
+def test_main_no_disc(
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    FlacCommandFactory: Callable,
+):
+    with monkeypatch.context() as M:
+        # Find all tools.
+        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
+
+        # Skip password prompt.
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        DiscID = DiscIDFactory()
+        MB = MBFactory()
+        CDParanoiaCommand = CDParanoiaCommandFactory()
+        FlacCommand = FlacCommandFactory()
+        Config = configFactory()
+
+        M.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], '')
+        )
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+
+        main()

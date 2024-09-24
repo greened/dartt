@@ -74,7 +74,7 @@ def main():
             Media = Drive.open()
         except DeviceNotReadyError as RE:
             print(str(RE))
-            return ExitCode.DeviceNotReady.value
+            break
 
         Tracks = Media.rip(Config)
         logging.debug(f'Ripped tracks: {Tracks}')
