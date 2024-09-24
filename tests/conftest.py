@@ -372,12 +372,12 @@ class MockDiscIDTrack:
         return self.sectors
 
 class MockDiscID:
-    def __init__(self):
+    def __init__(self, IncludeOptional=True):
         self._ID = 'frobnitz'
         self._FreeDBID = 'freefrobnitz'
         self._URL = 'file:///some/bogus/file'
         self._TOC = 'weevoo'
-        self._MCN = 'XBAZQUUX'
+        self._MCN = 'XBAZQUUX' if IncludeOptional else None
         self._Tracks = [
             MockDiscIDTrack(Number, Offset, Sectors, Seconds, ISrc)
             for Number, Offset, Sectors, Seconds, ISrc in zip(
@@ -387,8 +387,18 @@ class MockDiscID:
                 [323, 342, 3394, 2230, 3304, 39885, 8943, 349, 8944, 7544,
                  66854, 3382],
                 [23, 449, 594, 54, 339, 684, 342, 154, 285, 684, 899, 342],
-                ['foo', 'bar', 'baz', 'quux', 'swiple', 'urgh', 'hmn', 'yeurgh',
-                 'toc', 'daz', 'frob', 'nitz']
+                ['foo' if IncludeOptional else None,
+                 'bar' if IncludeOptional else None,
+                 'baz' if IncludeOptional else None,
+                 'quux' if IncludeOptional else None,
+                 'swiple' if IncludeOptional else None,
+                 'urgh' if IncludeOptional else None,
+                 'hmn' if IncludeOptional else None,
+                 'yeurgh' if IncludeOptional else None,
+                 'toc' if IncludeOptional else None,
+                 'daz' if IncludeOptional else None,
+                 'frob' if IncludeOptional else None,
+                 'nitz' if IncludeOptional else None]
             )
         ]
 
@@ -433,8 +443,8 @@ class MockDiscID:
 def DiscIDFactory(
         request
 ) -> Callable[[], MockDiscID]:
-    def makeDiscID() -> MockDiscID:
-        return MockDiscID()
+    def makeDiscID(IncludeOptional=True) -> MockDiscID:
+        return MockDiscID(IncludeOptional)
 
     return makeDiscID
 

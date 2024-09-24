@@ -40,14 +40,14 @@ def discIDToDict(DiscID: discid.Disc):
         'first_track_num': DiscID.first_track_num,
         'last_track_num': DiscID.last_track_num,
         'sectors': DiscID.sectors,
-        'mcn': DiscID.mcn,
+        'mcn': DiscID.mcn or '',
         'tracks': [
             {
                 'number': Track.number,
                 'offset': Track.offset,
                 'sectors': Track.sectors,
                 'seconds': Track.seconds,
-                'isrc': Track.isrc,
+                'isrc': Track.isrc or '',
             } for Track in DiscID.tracks
         ],
     }

@@ -94,6 +94,36 @@ def test_disc_id_to_dict(
     assert Result == Expected
 
 
+def test_disc_id_to_dict_no_mcn_no_isrc(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory(IncludeOptional=False)
+
+    Expected = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': '',
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': ''
+            }
+            for Track in DiscID.tracks
+        ]
+    }
+
+    Result = audiocd.discIDToDict(DiscID)
+    assert Result == Expected
+
+
 def test_get_disc_id_from_dict(
     DiscIDFactory: Callable,
 ):
