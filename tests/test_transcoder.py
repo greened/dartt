@@ -74,7 +74,8 @@ def test_transcode(
         for Track in AudioTracks:
             RippedPath = Ripper.getArchivedPath(Track)
             TranscodedPath = Transcoder.transcode(RippedPath, Track)
-            ExpectedInput = Ripper.getArchivedPath(Track)
+            ExpectedInput = RippedPath
             ExpectedOutput = Transcoder.getTranscodedPath(Track)
+            assert ExpectedInput.parent != ExpectedOutput.parent
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()

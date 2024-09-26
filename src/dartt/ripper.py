@@ -24,6 +24,7 @@ from contextlib import chdir
 import logging
 from pathlib import Path
 import sh
+import shutil
 import subprocess
 from tempfile import  TemporaryDirectory
 from typing import List
@@ -138,7 +139,7 @@ class CDParanoiaRipper(AudioRipper):
                 )
 
                 if RippedPath.exists():
-                    RippedPath.rename(TrackPath)
+                    shutil.move(RippedPath, TrackPath)
                     logging.debug(
                         f'TrackPath: {TrackPath} Exists: {TrackPath.exists()}'
                     )
