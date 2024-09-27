@@ -312,7 +312,13 @@ class MockMB:
                         'artist': {
                             'name': self.releaseArtistName(),
                         },
-                    }
+                    },
+                    'and',
+                    {
+                        'artist': {
+                            'name': 'Her Band',
+                        },
+                    },
                 ],
                 'medium-list': [
                     {

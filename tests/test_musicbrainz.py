@@ -51,7 +51,7 @@ def test_lookup(
         assert str(Info) == (f'Disc ID: {MB.releaseID()} '
                              f'Title: {MB.releaseTitle()} '
                              f'Barcode: {MB.releaseBarcode()} - '
-                             f'[\'{MB.releaseArtistName()}\'] - '
+                             f'[\'{MB.releaseArtistName()}\', \'Her Band\'] - '
                              f'[{", ".join(TrackInfo)}]')
 
 def test_disc_info(
@@ -76,7 +76,7 @@ def test_disc_info(
         assert Info.ID == MB.releaseID()
         assert Info.Title ==  MB.releaseTitle()
         assert Info.Barcode ==  MB.releaseBarcode()
-        assert Info.Artists == [ MB.releaseArtistName() ]
+        assert Info.Artists == [ MB.releaseArtistName(), 'Her Band' ]
 
 def test_track_info(
         monkeypatch,

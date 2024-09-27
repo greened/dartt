@@ -58,7 +58,7 @@ def test_audiocd(
         CD = audiocd.AudioCD(DiscID, MBrainz)
 
         assert CD.getTitle() == MB.releaseTitle()
-        assert CD.getArtists() == [ MB.releaseArtistName() ]
+        assert CD.getArtists() == [ MB.releaseArtistName(), 'Her Band' ]
         for Track, MBTrack in zip(CD.getTrackInfo(), MB.releaseTracks()):
             assert Track.Number == MBTrack['number']
             assert Track.Title == MBTrack['title']

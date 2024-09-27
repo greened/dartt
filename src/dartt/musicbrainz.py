@@ -85,6 +85,8 @@ class DiscInfo:
             self._Date = Releases[0]['date']
             ArtistCredits = Releases[0]['artist-credit']
             for Artist in ArtistCredits:
+                if isinstance(Artist, str):
+                    continue
                 self._Artists.append(Artist['artist']['name'])
 
             Barcode = Releases[0].get('barcode', None)
