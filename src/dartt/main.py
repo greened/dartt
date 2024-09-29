@@ -23,7 +23,15 @@ from collections.abc import Iterable
 from enum import Enum
 import logging
 from pathlib import Path
+import pyudev
 import sys
+from typing import List
+
+import dartt.collection as collection
+import dartt.config as config
+import dartt.device as device
+import dartt.disc as disc
+import dartt.musicbrainz as mb
 
 def parseArgs(
         Args: Iterable
@@ -46,6 +54,23 @@ def parseArgs(
 
     return Parser.parse_args(Args)
 
+def processCollection(
+    Config: config.Config,
+    Coll: collection.Collection,
+):
+    for Disc in Coll.getAudioDiscs():
+        Disc.transcode(Config)
+
+def processDevice(Config: config.Config, Device: device.Device):
+    try:
+        Media = Device.open()
+    except device.DeviceNotReadyError as RE:
+        print(str(RE))
+        return
+
+    Tracks = Media.rip(Config)
+    logging.debug(f'Ripped tracks: {Tracks}')
+
 def main():
     class ExitCode(Enum):
         DeviceNotReady = 1
@@ -57,38 +82,20 @@ def main():
 
     logging.basicConfig(level=NumericLogLevel)
 
-    from dartt.config import readConfig
-    Config = readConfig()
+    Config = config.readConfig()
     assert Config is not None
 
     if ParsedArgs.config:
         Config.reconfig()
 
+    MBrainz = mb.MusicBrainz(Config)
+
+    Coll = collection.Collection(Config, MBrainz)
+
     from dartt.optical import detectOpticalDrives
     OpticalDrives = detectOpticalDrives(Config)
 
-    from dartt.optical import DeviceNotReadyError
-
     for Drive in OpticalDrives:
-        try:
-            Media = Drive.open()
-        except DeviceNotReadyError as RE:
-            print(str(RE))
-            break
+        processDevice(Config, Drive)
+        processCollection(Config, Coll)
 
-        Tracks = Media.rip(Config)
-        logging.debug(f'Ripped tracks: {Tracks}')
-
-    from dartt.collection import Collection
-
-    Coll = Collection(Config)
-
-    from dartt.musicbrainz import MusicBrainz
-
-    MBrainz = MusicBrainz(Config)
-
-    from dartt.audiocd import AudioCD
-
-    for DiscID in Coll.getAudioDiscs():
-        Disc = AudioCD(DiscID, MBrainz)
-        Disc.transcode(Config)

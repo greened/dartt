@@ -25,10 +25,16 @@ import tomllib
 import dartt.audiocd as audiocd
 import dartt.config as config
 import dartt.disc as disc
+import dartt.musicbrainz as mb
 
 class Collection:
-    def __init__(self, Config: config.Config):
+    def __init__(self, Config: config.Config, MBrainz: mb.MusicBrainz):
         self._Config = Config
+        self._MB = MBrainz
+        self._DiscIDPaths = [DiscIDPath
+                             for DiscIDPath in self._getAudioDiscIDPaths()]
+        self._AudioDiscIDs = [DiscID for DiscID in self._getAudioDiscIDs()]
+        self._AudioDiscs = [Disc for Disc in self._getAudioDiscs()]
 
     def _getAudioDiscIDPaths(self):
         AudioArchiveDir = Path(self._Config.getAudioArchiveDir())
@@ -37,9 +43,16 @@ class Collection:
                 if File == "discid.toml":
                     yield Root / File
 
-    def getAudioDiscs(self):
-        for DiscIDPath in self._getAudioDiscIDPaths():
+    def _getAudioDiscIDs(self):
+        for DiscIDPath in self._DiscIDPaths:
             with open(DiscIDPath, 'rb') as DiscIDFile:
                 DiscIDMap = tomllib.load(DiscIDFile)
             DiscID = audiocd.getDiscIDFromDict(DiscIDMap)
             yield DiscID
+
+    def _getAudioDiscs(self):
+        for DiscID in self._AudioDiscIDs:
+            yield audiocd.AudioCD(DiscID, self._MB)
+
+    def getAudioDiscs(self):
+        return self._AudioDiscs

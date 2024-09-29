@@ -73,6 +73,9 @@ class AudioCD(disc.AudioDisc):
         self._DiscInfo = self._Musicbrainz.getDiscInfo(self._DiscIDInfo)
         logging.debug(f'Disc info: {self._DiscInfo}')
 
+    def getDiscID(self) -> discid.Disc:
+        return self._DiscIDInfo
+
     def getTitle(self) -> str:
         return self._DiscInfo.Title
 

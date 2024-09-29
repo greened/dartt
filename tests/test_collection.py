@@ -77,9 +77,10 @@ def test_collection(
         # Convert mock DiscID to real DiscID.
         ExpectedDiscIDs = [audiocd.getDiscIDFromDict(DiscIDDict)]
 
-        Coll = Collection(Config)
+        Coll = Collection(Config, MBrainz)
 
-        for DiscID, ExpectedID in zip(Coll.getAudioDiscs(), ExpectedDiscIDs):
+        for AudioCD, ExpectedID in zip(Coll.getAudioDiscs(), ExpectedDiscIDs):
             assert (
-                audiocd.discIDToDict(DiscID) == audiocd.discIDToDict(ExpectedID)
+                audiocd.discIDToDict(AudioCD.getDiscID()) ==
+                audiocd.discIDToDict(ExpectedID)
             )
