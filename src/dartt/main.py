@@ -32,6 +32,8 @@ import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
 import dartt.musicbrainz as mb
+import dartt.optical as optical
+
 
 def parseArgs(
         Args: Iterable
@@ -52,7 +54,13 @@ def parseArgs(
         action='store_true'
     )
 
+    Parser.add_argument(
+        '--batch',
+        action='store_true'
+    )
+
     return Parser.parse_args(Args)
+
 
 def processCollection(
     Config: config.Config,
@@ -61,15 +69,32 @@ def processCollection(
     for Disc in Coll.getAudioDiscs():
         Disc.transcode(Config)
 
-def processDevice(Config: config.Config, Device: device.Device):
+
+def processDevice(
+    Config: config.Config,
+    Device: optical.OpticalDrive,
+    Coll: collection.Collection
+):
     try:
+        print('Device open')
         Media = Device.open()
     except device.DeviceNotReadyError as RE:
         print(str(RE))
         return
 
+    print('Media rip')
     Tracks = Media.rip(Config)
     logging.debug(f'Ripped tracks: {Tracks}')
+    Coll.addDisc(Media)
+    print('Device eject')
+    Device.eject()
+
+
+def startObserver(Observer: pyudev.MonitorObserver):
+    Observer.start()
+
+def joinObserver(Observer: pyudev.MonitorObserver):
+    Observer.join()
 
 def main():
     class ExitCode(Enum):
@@ -95,7 +120,57 @@ def main():
     from dartt.optical import detectOpticalDrives
     OpticalDrives = detectOpticalDrives(Config)
 
-    for Drive in OpticalDrives:
-        processDevice(Config, Drive)
+    if not ParsedArgs.batch:
+        from dartt.optical import detectOpticalDrives
+        OpticalDrives = detectOpticalDrives(Config)
+
+        for Drive in OpticalDrives:
+            processDevice(Config, Drive, Coll)
+
+        processCollection(Config, Coll)
+        return
+
+    def processUDevDevice(Device: pyudev.Device):
+        logging.debug(f'Action: {Device.action}')
+        logging.debug(f'Device: {Device.device_node} {Device.device_path} {Device.sys_path}')
+        logging.debug(f'Device type: {Device.subsystem} {Device.device_type}')
+        logging.debug(f'Properties: {list(Device.properties)}')
+        logging.debug(f'Tags: {list(Device.tags)}')
+
+        if Device.subsystem != 'block':
+            logging.debug('Non-block device')
+            return
+
+        if Device.device_type != 'disk':
+            logging.debug('Non-disk device')
+            return
+
+        if 'ID_CDROM' not in set(Device.properties):
+            logging.debug('Not an optical drive')
+            return
+
+        if Device.action != 'change':
+            logging.debug('Not a change event')
+            return
+
+        logging.debug(f'Changed device: {Device.sys_name}')
+
+        Drive = optical.OpticalDrive(Device, Config)
+
+        processDevice(Config, Drive, Coll)
         processCollection(Config, Coll)
 
+        print('Waiting for drive', flush=True)
+
+    Context = pyudev.Context()
+    Monitor = pyudev.Monitor.from_netlink(Context)
+    #Monitor.filter_by(subsystem='block', device_type='disk')
+    Observer = pyudev.MonitorObserver(
+        Monitor, callback=processUDevDevice, name='monitor-observer'
+    )
+
+    print('Waiting for drive', flush=True)
+
+    #Observer.daemon = False
+    startObserver(Observer)
+    joinObserver(Observer)

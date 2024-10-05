@@ -56,3 +56,7 @@ class Collection:
 
     def getAudioDiscs(self):
         return self._AudioDiscs
+
+    def addDisc(self, Disc: disc.Disc):
+        if isinstance(Disc, audiocd.AudioCD):
+            self._AudioDiscIDs.append(Disc.getDiscID)

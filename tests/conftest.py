@@ -541,6 +541,23 @@ class MockDevice:
     ) ->str:
         return self._DeviceNode
 
+    @property
+    def action(
+            self
+    ) -> str:
+        return 'change'
+
+    @property
+    def subsystem(
+            self
+    ) -> str:
+        return 'block'
+
+    def device_type(
+            self
+    ) -> str:
+        return 'block'
+
 @pytest.fixture
 def deviceFactory(
         request

@@ -64,6 +64,10 @@ class OpticalDrive(Device):
 
         raise DeviceNotReadyError(self.path)
 
+    def eject(self):
+        eject = sh.Command('eject')
+        eject(self.path)
+
 def detectOpticalDrives(Config: config.Config) -> Iterable[OpticalDrive]:
     Context = pyudev.Context()
     Devices = Context.list_devices(subsystem='block', DEVTYPE='disk')
