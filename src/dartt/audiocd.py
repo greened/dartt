@@ -22,7 +22,6 @@ from abc import ABC, abstractmethod
 import discid
 import logging
 from pathlib import Path
-import tomli_w
 from typing import List
 
 import dartt.config as config
@@ -31,38 +30,13 @@ import dartt.musicbrainz as mb
 import dartt.disc as disc
 import dartt.ripper as ripper
 
-def discIDToDict(DiscID: discid.Disc):
-    DiscIDDict = {
-        'id': DiscID.id,
-        'freedb_id': DiscID.freedb_id,
-        'submission_url': DiscID.submission_url,
-        'toc_string': DiscID.toc_string,
-        'first_track_num': DiscID.first_track_num,
-        'last_track_num': DiscID.last_track_num,
-        'sectors': DiscID.sectors,
-        'mcn': DiscID.mcn or '',
-        'tracks': [
-            {
-                'number': Track.number,
-                'offset': Track.offset,
-                'sectors': Track.sectors,
-                'seconds': Track.seconds,
-                'isrc': Track.isrc or '',
-            } for Track in DiscID.tracks
-        ],
-    }
-    return DiscIDDict
-
-def getDiscIDFromDict(Info: dict):
-    return discid.put(
-        Info['first_track_num'],
-        Info['last_track_num'],
-        Info['sectors'],
-        [Track['offset'] for Track in Info['tracks']]
-    )
-
 class AudioCD(disc.AudioDisc):
-    def __init__(self, DiscID: discid.Disc, Musicbrainz: mb.MusicBrainz):
+    def __init__(
+            self,
+            DiscID: discid.Disc,
+            Musicbrainz: mb.MusicBrainz,
+            DiscInfo: mb.DiscInfo = None
+    ):
         super().__init__()
         self._Musicbrainz = Musicbrainz
 
@@ -70,11 +44,16 @@ class AudioCD(disc.AudioDisc):
         self._DiscIDInfo = DiscID
         logging.debug(f'Done reading disc ID: {self._DiscIDInfo}')
 
-        self._DiscInfo = self._Musicbrainz.getDiscInfo(self._DiscIDInfo)
+        self._DiscInfo = DiscInfo
+        if not self._DiscInfo:
+            self._DiscInfo = self._Musicbrainz.getDiscInfo(self._DiscIDInfo)
         logging.debug(f'Disc info: {self._DiscInfo}')
 
     def getDiscID(self) -> discid.Disc:
         return self._DiscIDInfo
+
+    def getDiscInfo(self) -> mb.DiscInfo:
+        return self._DiscInfo
 
     def getTitle(self) -> str:
         return self._DiscInfo.Title
@@ -93,17 +72,15 @@ class AudioCD(disc.AudioDisc):
         )
         return DiscIDDir / 'discid.toml'
 
+    def getDiscInfoPath(self, Config: config.Config) -> Path:
+        DiscIDDir = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{self._DiscInfo.Artists[0]}' /
+            f'{self._DiscInfo.Title}'
+        )
+        return DiscIDDir / 'discinfo.toml'
+
     def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
-        # Write save discid to archive directory.
-        DiscIDPath = self.getDiscIDPath(Config)
-
-        DiscIDPath.parent.mkdir(parents=True, exist_ok=True)
-
-        DiscIDDict = discIDToDict(self._DiscIDInfo)
-
-        with open(DiscIDPath, 'wb') as OutFile:
-            tomli_w.dump(DiscIDDict, OutFile)
-
         Ripper = ripper.createAudioRipper(Config)
         return Ripper.rip(self)
 
@@ -123,34 +100,9 @@ class AudioCD(disc.AudioDisc):
                 Result = Transcoder.transcode(RippedPath, Track)
                 assert Result.exists()
 
-def isDiscIDEqual(A: discid.Disc, B: discid.Disc):
-    if A.id != B.id:
-        return False
-    if A.freedb_id != B.freedb_id:
-        return False
-    if A.submission_url != B.submission_url:
-        return False
-    if A.toc_string != B.toc_string:
-        return False
-    if A.first_track_num != B.first_track_num:
-        return False
-    if A.last_track_num != B.last_track_num:
-        return False
-    if A.sectors != B.sectors:
-        return False
-    if A.mcn != B.mcn:
-        return False
-    if len(A.tracks) != len(B.tracks):
-        return False
-    for NewTrack, BTrack in zip(A.tracks, B.tracks):
-        if NewTrack.number != BTrack.number:
-            return False
-        if NewTrack.offset != BTrack.offset:
-            return False
-        if NewTrack.sectors != BTrack.sectors:
-            return False
-        if NewTrack.seconds != BTrack.seconds:
-            return False
-        if NewTrack.isrc != BTrack.isrc:
-            return False
-    return True
+    def __repr__(self):
+        return (
+            f'ID: {self.getDiscID()}\nInfo: {self.getDiscInfo()}\n'
+            f'Title: {self.getTitle()}\nArtists: {self.getArtists()}\n'
+            f'Tracks: {self.getTrackInfo()}'
+        )

@@ -262,10 +262,22 @@ class MockMB:
         return 'ba7c0de'
 
     @classmethod
-    def releaseArtistName(
+    def releaseSectors(
             cls
     ):
-        return 'A. Great Artist'
+        return 132
+
+    @classmethod
+    def releaseOffsets(
+            cls
+    ):
+        return [0, 12]
+
+    @classmethod
+    def releaseArtists(
+            cls
+    ):
+        return ['A. Great Artist', 'Her Band']
 
     @classmethod
     def releaseTracks(
@@ -275,26 +287,38 @@ class MockMB:
             {
                 'number': 0,
                 'length': 20,
-                'title': 'Track 0',
-                'artist': 'AGA & Her Band',
+                'recording': {
+                    'length': 20,
+                    'title': 'Track 0',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
             },
             {
                 'number': 1,
                 'length': 30,
-                'title': 'Track 1',
-                'artist': 'AGA & Her Band',
+                'recording': {
+                    'length': 30,
+                    'title': 'Track 1',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
             },
             {
                 'number': 2,
                 'length': 40,
-                'title': 'Track 2',
-                'artist': 'AGA & Her Band',
+                'recording': {
+                    'length': 40,
+                    'title': 'Track 2',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
             },
             {
                 'number': 3,
                 'length': 50,
-                'title': 'Track 3',
-                'artist': 'AGA & Her Band',
+                'recording': {
+                    'length': 50,
+                    'title': 'Track 3',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
             }
         ]
 
@@ -310,41 +334,28 @@ class MockMB:
                 'artist-credit': [
                     {
                         'artist': {
-                            'name': self.releaseArtistName(),
+                            'name': self.releaseArtists()[0],
                         },
                     },
                     'and',
                     {
                         'artist': {
-                            'name': 'Her Band',
+                            'name': self.releaseArtists()[1],
                         },
                     },
                 ],
                 'medium-list': [
                     {
-                        'track-list': [
-                        ]
+                        'track-list': self.releaseTracks(),
                     }
                 ],
             }
         ]
-        for Track in self.releaseTracks():
-            self._Releases[0]['medium-list'][0]['track-list'].append(
-                {
-                    'number': Track['number'],
-                    'length': Track['length'],
-                    'recording': {
-                        'length': Track['length'],
-                        'title': Track['title'],
-                        'artist-credit-phrase': Track['artist']
-                    }
-                }
-            )
 
         self._Disc = {
             'disc': {
-                'sectors': 132,
-                'offset-list': [0, 12],
+                'sectors': self.releaseSectors(),
+                'offset-list': self.releaseOffsets(),
                 'offset-count': 2,
                 'release-list': self._Releases
             }

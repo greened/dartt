@@ -58,88 +58,11 @@ def test_audiocd(
         CD = audiocd.AudioCD(DiscID, MBrainz)
 
         assert CD.getTitle() == MB.releaseTitle()
-        assert CD.getArtists() == [ MB.releaseArtistName(), 'Her Band' ]
+        assert CD.getArtists() == MB.releaseArtists()
         for Track, MBTrack in zip(CD.getTrackInfo(), MB.releaseTracks()):
             assert Track.Number == MBTrack['number']
-            assert Track.Title == MBTrack['title']
-            assert Track.Artist == MBTrack['artist']
-
-def test_disc_id_to_dict(
-    DiscIDFactory: Callable,
-):
-    DiscID = DiscIDFactory()
-
-    Expected = {
-        'id': DiscID.id,
-        'freedb_id': DiscID.freedb_id,
-        'submission_url': DiscID.submission_url,
-        'toc_string': DiscID.toc_string,
-        'first_track_num': DiscID.first_track_num,
-        'last_track_num': DiscID.last_track_num,
-        'sectors': DiscID.sectors,
-        'mcn': DiscID.mcn,
-        'tracks': [
-            {
-                'number': Track.number,
-                'offset': Track.offset,
-                'sectors': Track.sectors,
-                'seconds': Track.seconds,
-                'isrc': Track.isrc
-            }
-            for Track in DiscID.tracks
-        ]
-    }
-
-    Result = audiocd.discIDToDict(DiscID)
-    assert Result == Expected
-
-
-def test_disc_id_to_dict_no_mcn_no_isrc(
-    DiscIDFactory: Callable,
-):
-    DiscID = DiscIDFactory(IncludeOptional=False)
-
-    Expected = {
-        'id': DiscID.id,
-        'freedb_id': DiscID.freedb_id,
-        'submission_url': DiscID.submission_url,
-        'toc_string': DiscID.toc_string,
-        'first_track_num': DiscID.first_track_num,
-        'last_track_num': DiscID.last_track_num,
-        'sectors': DiscID.sectors,
-        'mcn': '',
-        'tracks': [
-            {
-                'number': Track.number,
-                'offset': Track.offset,
-                'sectors': Track.sectors,
-                'seconds': Track.seconds,
-                'isrc': ''
-            }
-            for Track in DiscID.tracks
-        ]
-    }
-
-    Result = audiocd.discIDToDict(DiscID)
-    assert Result == Expected
-
-
-def test_get_disc_id_from_dict(
-    DiscIDFactory: Callable,
-):
-    DiscID = DiscIDFactory()
-
-    Dict = audiocd.discIDToDict(DiscID)
-
-    Expected = discid.put(
-        Dict['first_track_num'],
-        Dict['last_track_num'],
-        Dict['sectors'],
-        [Track['offset'] for Track in Dict['tracks']]
-    )
-
-    NewDiscID = audiocd.getDiscIDFromDict(Dict)
-    assert audiocd.isDiscIDEqual(NewDiscID, Expected)
+            assert Track.Title == MBTrack['recording']['title']
+            assert Track.Artist == MBTrack['recording']['artist-credit-phrase']
 
 
 def test_audiocd_rip(
@@ -154,7 +77,6 @@ def test_audiocd_rip(
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
-    DiscIDDict = audiocd.discIDToDict(DiscID)
     MB = MBFactory()
     CDParanoiaCommand = CDParanoiaCommandFactory()
 
@@ -185,17 +107,6 @@ def test_audiocd_rip(
 
         assert len(RippedTracks) == len(CDTracks)
 
-        # Convert mock DiscID to real DiscID.
-        ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
-
-        DiscIDPath = CD.getDiscIDPath(Config)
-        assert DiscIDPath.exists()
-        with open(DiscIDPath, 'rb') as InFile:
-            ReadDiscIDDict = tomllib.load(InFile)
-
-        ReadDiscID = audiocd.getDiscIDFromDict(ReadDiscIDDict)
-        assert audiocd.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
-
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
             ExpectedPath = Ripper.getArchivedPath(RippedTrack)
             assert ExpectedPath.exists()
@@ -217,7 +128,6 @@ def test_audiocd_transcode(
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
-    DiscIDDict = audiocd.discIDToDict(DiscID)
     MB = MBFactory()
     CDParanoiaCommand = CDParanoiaCommandFactory()
 
@@ -249,17 +159,6 @@ def test_audiocd_transcode(
         RippedTracks = CD.rip(Config)
 
         assert len(RippedTracks) == len(CDTracks)
-
-        # Convert mock DiscID to real DiscID.
-        ExpectedDiscID = audiocd.getDiscIDFromDict(DiscIDDict)
-
-        DiscIDPath = CD.getDiscIDPath(Config)
-        assert DiscIDPath.exists()
-        with open(DiscIDPath, 'rb') as InFile:
-            ReadDiscIDDict = tomllib.load(InFile)
-
-        ReadDiscID = audiocd.getDiscIDFromDict(ReadDiscIDDict)
-        assert audiocd.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
 
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
             ExpectedPath = Ripper.getArchivedPath(RippedTrack)

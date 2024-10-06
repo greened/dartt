@@ -23,6 +23,7 @@
 import itertools
 from pathlib import Path
 import sh
+import tomllib
 from typing import Callable, Dict, Iterable, Sequence
 
 import dartt.audiocd as audiocd
@@ -44,7 +45,7 @@ def test_collection(
 ):
     Config = configFactory()
     DiscID = DiscIDFactory()
-    DiscIDDict = audiocd.discIDToDict(DiscID)
+    DiscIDDict = mb.discIDToDict(DiscID)
     MB = MBFactory()
     CDParanoiaCommand = CDParanoiaCommandFactory()
 
@@ -75,12 +76,51 @@ def test_collection(
         RippedTracks = CD.rip(Config)
 
         # Convert mock DiscID to real DiscID.
-        ExpectedDiscIDs = [audiocd.getDiscIDFromDict(DiscIDDict)]
+        ExpectedDiscIDs = [mb.getDiscIDFromDict(DiscIDDict)]
+        ExpectedDiscInfos = [CD.getDiscInfo()]
+
+        def checkCollection(Coll, ExpectedDiscIDs, ExpectedDiscInfos):
+            for AudioCD, ExpectedID, ExpectedInfo in zip(
+                    Coll.getAudioDiscs(), ExpectedDiscIDs, ExpectedDiscInfos
+            ):
+                # Convert to a "real" discID with hash of tracks, etc.
+                AudioCDDiscIDDict = mb.discIDToDict(AudioCD.getDiscID())
+                AudioCDDiscID = mb.getDiscIDFromDict(AudioCDDiscIDDict)
+
+                assert (
+                    mb.discIDToDict(AudioCDDiscID) ==
+                    mb.discIDToDict(ExpectedID)
+                )
+                assert AudioCD.getDiscInfo() == ExpectedInfo
+
+                IDPath = AudioCD.getDiscIDPath(Config)
+                InfoPath = AudioCD.getDiscInfoPath(Config)
+
+                assert IDPath.exists()
+                assert InfoPath.exists()
+
+                with open(IDPath, 'rb') as DiscIDFile:
+                    DiscIDMap = tomllib.load(DiscIDFile)
+                with open(InfoPath, 'rb') as DiscInfoFile:
+                    DiscInfoMap = tomllib.load(DiscInfoFile)
+
+                print(f'DiscIDMap: {DiscIDMap}')
+                print(f'DiscInfoMap: {DiscInfoMap}')
+
+                DiscID = mb.getDiscIDFromDict(DiscIDMap) if DiscIDMap else None
+                DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap) if DiscInfoMap else None
+                assert DiscID
+                assert DiscInfo
+                assert (
+                    mb.discIDToDict(DiscID) ==
+                    mb.discIDToDict(ExpectedID)
+                )
+                assert DiscInfo == ExpectedInfo
 
         Coll = Collection(Config, MBrainz)
+        Coll.addDisc(CD)
+        checkCollection(Coll, ExpectedDiscIDs, ExpectedDiscInfos)
 
-        for AudioCD, ExpectedID in zip(Coll.getAudioDiscs(), ExpectedDiscIDs):
-            assert (
-                audiocd.discIDToDict(AudioCD.getDiscID()) ==
-                audiocd.discIDToDict(ExpectedID)
-            )
+        # See if we read the cache properly.
+        Coll2 = Collection(Config, MBrainz)
+        checkCollection(Coll, ExpectedDiscIDs, ExpectedDiscInfos)

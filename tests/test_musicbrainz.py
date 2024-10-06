@@ -20,6 +20,7 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+import discid
 import pytest
 from typing import Callable, Dict, Iterable, Sequence
 
@@ -44,15 +45,22 @@ def test_lookup(
 
         Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
 
-        TrackInfo = [f'Track {Track["number"]}: {Track["title"]} - '
-                     f'{Track["artist"]}'
-                     for Track in MB.releaseTracks()]
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID(),
+                'sectors': MB.releaseSectors(),
+                'offsets': MB.releaseOffsets(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle(),
+                'barcode': MB.releaseBarcode(),
+                'tracks': MB.releaseTracks(),
+            }
+        )
 
-        assert str(Info) == (f'Disc ID: {MB.releaseID()} '
-                             f'Title: {MB.releaseTitle()} '
-                             f'Barcode: {MB.releaseBarcode()} - '
-                             f'[\'{MB.releaseArtistName()}\', \'Her Band\'] - '
-                             f'[{", ".join(TrackInfo)}]')
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
 
 def test_disc_info(
         monkeypatch,
@@ -76,7 +84,7 @@ def test_disc_info(
         assert Info.ID == MB.releaseID()
         assert Info.Title ==  MB.releaseTitle()
         assert Info.Barcode ==  MB.releaseBarcode()
-        assert Info.Artists == [ MB.releaseArtistName(), 'Her Band' ]
+        assert Info.Artists == MB.releaseArtists()
 
 def test_track_info(
         monkeypatch,
@@ -101,5 +109,154 @@ def test_track_info(
 
         for Track, MBTrack in zip(Info.Tracks, MB.releaseTracks()):
             assert Track.Number == MBTrack['number']
-            assert Track.Title == MBTrack['title']
-            assert Track.Artist == MBTrack['artist']
+            assert Track.Title == MBTrack['recording']['title']
+            assert Track.Artist == MBTrack['recording']['artist-credit-phrase']
+
+
+def test_disc_info_to_dict(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = {
+            'id': Info.ID,
+            'title': Info.Title,
+            'barcode': Info.Barcode,
+            'artists': Info.Artists,
+            'date': Info.Date,
+            'sectors': Info.Sectors,
+            'offsets': Info.Offsets,
+            'tracks': [
+                {
+                    'number': Track.Number,
+                    'length': Track.Length,
+                    'recording': {
+                        'title': Track.Title,
+                        'artist-credit-phrase': Track.Artist,
+                        'length': Track.Length,
+                    },
+                } for Track in Info.Tracks
+            ],
+        }
+
+    Result = mb.discInfoToDict(Info)
+    assert Result == Expected
+
+
+def test_get_disc_info_from_dict(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        Expected = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+    InfoDict = mb.discInfoToDict(Expected)
+    NewInfo = mb.getDiscInfoFromDict(InfoDict)
+
+    print(f'NewInfo: {NewInfo}')
+    print(f'Expected: {Expected}')
+    assert NewInfo == Expected
+
+
+def test_disc_id_to_dict(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory()
+
+    Expected = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': DiscID.mcn,
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': Track.isrc
+            }
+            for Track in DiscID.tracks
+        ]
+    }
+
+    Result = mb.discIDToDict(DiscID)
+    assert Result == Expected
+
+
+def test_disc_id_to_dict_no_mcn_no_isrc(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory(IncludeOptional=False)
+
+    Expected = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': '',
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': ''
+            }
+            for Track in DiscID.tracks
+        ]
+    }
+
+    Result = mb.discIDToDict(DiscID)
+    assert Result == Expected
+
+
+def test_get_disc_id_from_dict(
+    DiscIDFactory: Callable,
+):
+    DiscID = DiscIDFactory()
+
+    Dict = mb.discIDToDict(DiscID)
+
+    Expected = discid.put(
+        Dict['first_track_num'],
+        Dict['last_track_num'],
+        Dict['sectors'],
+        [Track['offset'] for Track in Dict['tracks']]
+    )
+
+    NewDiscID = mb.getDiscIDFromDict(Dict)
+    assert mb.isDiscIDEqual(NewDiscID, Expected)

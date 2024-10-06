@@ -1,4 +1,4 @@
-# SPDX-FileCopyrightText: 2023-present David A. Greene <dag@obbligato.org>
+# FileCopyrightText: 2023-present David A. Greene <dag@obbligato.org>
 
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
@@ -57,8 +57,23 @@ class TrackInfo:
     def Artist(self):
         return self._Artist
 
+    @property
+    def Length(self):
+        return self._Length
+
     def __repr__(self):
-        return f'Track {self.Number}: {self.Title} - {self.Artist}'
+        return (
+            f'Track {self.Number}: {self.Title} - {self.Artist} '
+            f'Length: {self.Length}'
+        )
+
+    def __eq__(self, Other):
+        return (
+            self.Number ==  Other.Number and
+            self.Title ==  Other.Title and
+            self.Artist ==  Other.Artist and
+            self.Length ==  Other.Length
+        )
 
 class DiscInfo:
     def __init__(
@@ -67,7 +82,6 @@ class DiscInfo:
     ):
         self._Sectors = None
         self._Offsets = None
-        self._TrackCount = None
         self._ID = None
         self._Date = None
         self._Artists = []
@@ -107,16 +121,16 @@ class DiscInfo:
         Disc = Info.get('disc', None)
 
         if Disc:
+            # This is a MusicBrainz entry.
             self._Sectors = Disc['sectors']
             self._Offsets = Disc.get('offset-list', [])
-            self._Offsets = Disc.get('offset-count', None)
-
             self._Releases = Disc['release-list']
             processReleases(self._Releases)
             return
 
         CDStub = Info.get('cdstub', None)
         if CDStub:
+            # This is a MusicBrainz CD stub.
             logging.debug(f'CD stub: {CDStub}')
             self._Artist = CDStub['artist']
             self._Title = CDStub['title']
@@ -127,14 +141,34 @@ class DiscInfo:
 
         ReleaseList = Info.get('release-list', None)
         if ReleaseList:
+            # This is a MusicBrainz release list.
             logging.debug(f'Release list: {ReleaseList}')
             self._Releases = ReleaseList
             processReleases(self._Releases)
             return
 
+        ID = Info.get('id', None)
+        if ID:
+            # This is a disc info cache entry.
+            self._ID = ID
+            self._Sectors = Info.get('sectors')
+            self._Offsets = Info.get('offsets')
+            self._Date = Info.get('date')
+            self._Artists = Info.get('artists')
+            self._Title = Info.get('title')
+            self._Barcode = Info.get('barcode')
+            self._Tracks = [
+                TrackInfo(self, Track) for Track in Info.get('tracks')
+            ]
+            return
+
     @property
     def ID(self) -> str:
         return self._ID
+
+    @property
+    def Date(self) -> str:
+        return self._Date
 
     @property
     def Title(self) -> str:
@@ -152,9 +186,33 @@ class DiscInfo:
     def Tracks(self) -> List[TrackInfo]:
         return self._Tracks
 
+    @property
+    def Sectors(self) -> str:
+        return self._Sectors
+
+    @property
+    def Offsets(self) -> List[str]:
+        return self._Offsets
+
     def __repr__(self) -> str:
-        return (f'Disc ID: {self.ID} Title: {self.Title} '
-                f'Barcode: {self.Barcode} - {self.Artists} - {self.Tracks}')
+        return (
+            f'Disc ID: {self.ID} Title: {self.Title} '
+            f'Barcode: {self.Barcode} Date: {self.Date} Sectors: '
+            f'{self.Sectors} - {self.Artists} - {self.Tracks} '
+            f'Offsets: {self.Offsets}'
+        )
+
+    def __eq__(self, Other):
+        return (
+            self.ID == Other.ID and
+            self.Date == Other.Date and
+            self.Title == Other.Title and
+            self.Barcode == Other.Barcode and
+            self.Artists == Other.Artists and
+            self.Tracks == Other.Tracks and
+            self.Sectors == Other.Sectors and
+            self.Offsets == Other.Offsets
+        )
 
 class MusicBrainz:
     def __init__(
@@ -198,5 +256,99 @@ class MusicBrainz:
             )
             return DiscInfo(Releases)
         except mb.WebServiceError as Error:
-            logging.error(f'Musicbainz error: {Error}')
+            logging.error(f'Musicbrainz error: {Error}')
             return DiscInfo(dict())
+
+
+def discInfoToDict(DiscInf: DiscInfo):
+    DiscInfoDict = {
+        'id': DiscInf.ID,
+        'title': DiscInf.Title,
+        'barcode': DiscInf.Barcode,
+        'artists': DiscInf.Artists,
+        'date': DiscInf.Date,
+        'sectors': DiscInf.Sectors,
+        'offsets': DiscInf.Offsets,
+        'tracks': [
+            {
+                'number': Track.Number,
+                'length': Track.Length,
+                'recording': {
+                    'title': Track.Title,
+                    'artist-credit-phrase': Track.Artist,
+                    'length': Track.Length,
+                },
+            } for Track in DiscInf.Tracks
+        ],
+    }
+    return DiscInfoDict
+
+
+def getDiscInfoFromDict(Info: dict):
+    assert Info, 'No dict for disc info'
+    return DiscInfo(Info)
+
+
+def discIDToDict(DiscID: discid.Disc):
+    DiscIDDict = {
+        'id': DiscID.id,
+        'freedb_id': DiscID.freedb_id,
+        'submission_url': DiscID.submission_url,
+        'toc_string': DiscID.toc_string,
+        'first_track_num': DiscID.first_track_num,
+        'last_track_num': DiscID.last_track_num,
+        'sectors': DiscID.sectors,
+        'mcn': DiscID.mcn or '',
+        'tracks': [
+            {
+                'number': Track.number,
+                'offset': Track.offset,
+                'sectors': Track.sectors,
+                'seconds': Track.seconds,
+                'isrc': Track.isrc or '',
+            } for Track in DiscID.tracks
+        ],
+    }
+    return DiscIDDict
+
+
+def getDiscIDFromDict(Info: dict):
+    return discid.put(
+        Info['first_track_num'],
+        Info['last_track_num'],
+        Info['sectors'],
+        [Track['offset'] for Track in Info['tracks']]
+    )
+
+
+def isDiscIDEqual(A: discid.Disc, B: discid.Disc):
+    if A.id != B.id:
+        return False
+    if A.freedb_id != B.freedb_id:
+        return False
+    if A.submission_url != B.submission_url:
+        return False
+    if A.toc_string != B.toc_string:
+        return False
+    if A.first_track_num != B.first_track_num:
+        return False
+    if A.last_track_num != B.last_track_num:
+        return False
+    if A.sectors != B.sectors:
+        return False
+    if A.mcn != B.mcn:
+        return False
+    if len(A.tracks) != len(B.tracks):
+        return False
+    for NewTrack, BTrack in zip(A.tracks, B.tracks):
+        if NewTrack.number != BTrack.number:
+            return False
+        if NewTrack.offset != BTrack.offset:
+            return False
+        if NewTrack.sectors != BTrack.sectors:
+            return False
+        if NewTrack.seconds != BTrack.seconds:
+            return False
+        if NewTrack.isrc != BTrack.isrc:
+            return False
+    return True

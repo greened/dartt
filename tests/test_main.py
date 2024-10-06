@@ -6,6 +6,7 @@
 
 import logging
 from pathlib import Path
+import  tomllib
 import pytest
 import pyudev
 import sys
@@ -39,6 +40,7 @@ def test_main_no_args(
         M.setattr('sh.Command', lambda name: lambda *args: 'password')
 
         DiscID = DiscIDFactory()
+        DiscIDDict = mb.discIDToDict(DiscID)
         MB = MBFactory()
         CDParanoiaCommand = CDParanoiaCommandFactory()
         FlacCommand = FlacCommandFactory()
@@ -75,11 +77,30 @@ def test_main_no_args(
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 
         RipPath = Path(Config.getAudioArchiveDir())
+
+        # Convert mock DiscID to real DiscID.
+        ExpectedDiscID = mb.getDiscIDFromDict(DiscIDDict)
+
         DiscIDPath = CD.getDiscIDPath(Config)
         assert DiscIDPath.exists()
+        with open(DiscIDPath, 'rb') as InFile:
+            ReadDiscIDDict = tomllib.load(InFile)
+
+        ReadDiscID = mb.getDiscIDFromDict(ReadDiscIDDict)
+        assert mb.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
 
         Ripper = ripper.CDParanoiaRipper(Config)
         Transcoder = transcoder.FlacTranscoder(Config)
+
+        ExpectedDiscInfo = CD.getDiscInfo()
+
+        DiscInfoPath = CD.getDiscInfoPath(Config)
+        assert DiscInfoPath.exists()
+        with open(DiscInfoPath, 'rb') as InFile:
+            ReadDiscInfoDict = tomllib.load(InFile)
+
+        ReadDiscInfo = mb.getDiscInfoFromDict(ReadDiscInfoDict)
+        assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:
             RippedPath = Ripper.getArchivedPath(Track)

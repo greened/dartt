@@ -19,7 +19,9 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 from abc import ABC, abstractmethod
+import logging
 from pathlib import Path
+import tomli_w
 import tomllib
 
 import dartt.audiocd as audiocd
@@ -31,32 +33,120 @@ class Collection:
     def __init__(self, Config: config.Config, MBrainz: mb.MusicBrainz):
         self._Config = Config
         self._MB = MBrainz
-        self._DiscIDPaths = [DiscIDPath
-                             for DiscIDPath in self._getAudioDiscIDPaths()]
-        self._AudioDiscIDs = [DiscID for DiscID in self._getAudioDiscIDs()]
+        self._DiscCachePaths = [
+            [DiscIDPath, DiscInfoPath]
+            for DiscIDPath, DiscInfoPath in self._getAudioDiscCachePaths()
+        ]
+        self._AudioDiscCacheEntries = [
+            [DiscID, DiscInfo]
+            for DiscID, DiscInfo in self._getAudioDiscCacheEntries()
+        ]
         self._AudioDiscs = [Disc for Disc in self._getAudioDiscs()]
 
-    def _getAudioDiscIDPaths(self):
+    def _getAudioDiscCachePaths(self):
         AudioArchiveDir = Path(self._Config.getAudioArchiveDir())
         for Root, Dirs, Files in AudioArchiveDir.walk():
+            DiscIDFile = None
+            DiscInfoFile = None
             for File in Files:
                 if File == "discid.toml":
-                    yield Root / File
+                    assert not DiscIDFile, "Multiple discid files"
+                    DiscIDFile = File
+                elif File == "discinfo.toml":
+                    assert not DiscInfoFile, "Multiple discinfo files"
+                    DiscInfoFile = File
 
-    def _getAudioDiscIDs(self):
-        for DiscIDPath in self._DiscIDPaths:
-            with open(DiscIDPath, 'rb') as DiscIDFile:
-                DiscIDMap = tomllib.load(DiscIDFile)
-            DiscID = audiocd.getDiscIDFromDict(DiscIDMap)
-            yield DiscID
+            DiscIDFile = Root / DiscIDFile if DiscIDFile else None
+            DiscInfoFile = Root / DiscInfoFile if DiscInfoFile else None
+
+            if DiscIDFile:
+                logging.debug(f'Found discid cache file: {DiscIDFile}')
+            if DiscInfoFile:
+                logging.debug(f'Found discinfo cache file: {DiscInfoFile}')
+
+            if DiscIDFile or DiscInfoFile:
+                yield DiscIDFile, DiscInfoFile
+
+    def _getAudioDiscCacheEntries(self):
+        for DiscIDPath, DiscInfoPath in self._DiscCachePaths:
+            DiscIDMap = None
+            DiscInfoMap = None
+            if DiscIDPath:
+                with open(DiscIDPath, 'rb') as DiscIDFile:
+                    DiscIDMap = tomllib.load(DiscIDFile)
+            if DiscInfoPath:
+                with open(DiscInfoPath, 'rb') as DiscInfoFile:
+                    DiscInfoMap = tomllib.load(DiscInfoFile)
+
+            DiscID = None
+            DiscInfo = None
+            if DiscIDMap:
+                DiscID = mb.getDiscIDFromDict(DiscIDMap)
+            if DiscInfoMap:
+                DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap)
+
+            if DiscID or DiscInfo:
+                yield DiscID, DiscInfo
+
+    def _writeCacheEntry(self, DiscID, DiscIDPath, DiscInfo, DiscInfoPath):
+        if DiscID and not DiscIDPath.exists():
+            DiscIDPath.parent.mkdir(parents=True, exist_ok=True)
+            DiscIDDict = mb.discIDToDict(DiscID)
+            with open(DiscIDPath, 'wb') as OutFile:
+                try:
+                    tomli_w.dump(DiscIDDict, OutFile)
+                except:
+                    logging.error(f'{E}')
+                    DiscIDPath.unlink(missing_ok=True)
+
+        if DiscInfo and not DiscInfoPath.exists():
+            DiscInfoPath.parent.mkdir(parents=True, exist_ok=True)
+            DiscInfoDict = mb.discInfoToDict(DiscInfo)
+            with open(DiscInfoPath, 'wb') as OutFile:
+                try:
+                    tomli_w.dump(DiscInfoDict, OutFile)
+                except Exception as E:
+                    logging.error(f'{E}')
+                    DiscInfoPath.unlink(missing_ok=True)
 
     def _getAudioDiscs(self):
-        for DiscID in self._AudioDiscIDs:
-            yield audiocd.AudioCD(DiscID, self._MB)
+        for DiscID, DiscInfo in self._AudioDiscCacheEntries:
+            assert DiscID, "Missing disc id"
+            AudioCD = audiocd.AudioCD(DiscID, self._MB, DiscInfo)
+
+            self._writeCacheEntry(
+                AudioCD.getDiscID(), AudioCD.getDiscIDPath(self._Config),
+                AudioCD.getDiscInfo(), AudioCD.getDiscInfoPath(self._Config)
+            )
+
+            yield AudioCD
 
     def getAudioDiscs(self):
         return self._AudioDiscs
 
     def addDisc(self, Disc: disc.Disc):
         if isinstance(Disc, audiocd.AudioCD):
-            self._AudioDiscIDs.append(Disc.getDiscID)
+            self._AudioDiscCacheEntries.append(
+                [Disc.getDiscID(), Disc.getDiscInfo()]
+            )
+            self._AudioDiscs.append(Disc)
+            self._DiscCachePaths.append(
+                [
+                    Disc.getDiscIDPath(self._Config),
+                    Disc.getDiscInfoPath(self._Config)
+                ]
+            )
+
+            DiscIDPath = Disc.getDiscIDPath(self._Config)
+            DiscInfoPath = Disc.getDiscInfoPath(self._Config)
+
+            self._writeCacheEntry(
+                Disc.getDiscID(), DiscIDPath, Disc.getDiscInfo(), DiscInfoPath
+            )
+
+            assert DiscIDPath.exists()
+            assert DiscInfoPath.exists()
+
+            self._DiscCachePaths.append(
+                [DiscIDPath, DiscInfoPath]
+            )
