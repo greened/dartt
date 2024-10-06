@@ -75,7 +75,13 @@ def test_transcode(
             RippedPath = Ripper.getArchivedPath(Track)
             TranscodedPath = Transcoder.transcode(RippedPath, Track)
             ExpectedInput = RippedPath
-            ExpectedOutput = Transcoder.getTranscodedPath(Track)
+            ExpectedOutput = (
+                Path(Config.getAudioTranscodeDir()) /
+                f'{Track.Disc.Artists[0]}' /
+                f'{Track.Disc.Title}' /
+                f'{Track.Number:>02}. {Track.Title}.flac'
+            )
+
             assert ExpectedInput.parent != ExpectedOutput.parent
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()

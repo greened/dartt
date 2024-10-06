@@ -76,7 +76,13 @@ def test_rip(
         assert len(RippedTracks) == len(CDTracks)
 
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-            ExpectedPath = Ripper.getArchivedPath(CDTrack)
+            ExpectedPath = (
+                Path(Config.getAudioArchiveDir()) /
+                f'{CDTrack.Disc.Artists[0]}' /
+                f'{CDTrack.Disc.Title}' /
+                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+            )
+
             assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
             assert Ripper.getArchivedPath(RippedTrack).exists()
             assert RippedTrack.Number == CDTrack.Number

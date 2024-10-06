@@ -89,7 +89,7 @@ class CDParanoiaRipper(AudioRipper):
             Path(self._Config.getAudioArchiveDir()) /
             f'{Track.Disc.Artists[0]}' /
             f'{Track.Disc.Title}' /
-            f'{Track.Number:02}. {Track.Title}.wav'
+            f'{Track.Number:>02}. {Track.Title}.wav'
         )
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
