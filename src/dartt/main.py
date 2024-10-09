@@ -20,6 +20,7 @@
 
 import argparse
 from collections.abc import Iterable
+import discid
 from enum import Enum
 import logging
 from pathlib import Path
@@ -59,6 +60,12 @@ def parseArgs(
         action='store_true'
     )
 
+    Parser.add_argument(
+        '--id',
+        action='store_true',
+        default=False
+    )
+
     return Parser.parse_args(Args)
 
 
@@ -73,19 +80,25 @@ def processCollection(
 def processDevice(
     Config: config.Config,
     Device: optical.OpticalDrive,
-    Coll: collection.Collection
+    Coll: collection.Collection,
+    Args: argparse.Namespace,
 ):
-    try:
-        print('Device open')
-        Media = Device.open()
-    except device.DeviceNotReadyError as RE:
-        print(str(RE))
-        return
+    if Args.id:
+        DiscID = discid.read(Device.path)
+        print(f'Disc ID: {DiscID.id}')
+    else:
+        try:
+            print('Device open')
+            Media = Device.open()
+        except device.DeviceNotReadyError as RE:
+            print(str(RE))
+            return
 
-    print('Media rip')
-    Tracks = Media.rip(Config)
-    logging.debug(f'Ripped tracks: {Tracks}')
-    Coll.addDisc(Media)
+        print('Media rip')
+        Tracks = Media.rip(Config)
+        logging.debug(f'Ripped tracks: {Tracks}')
+        Coll.addDisc(Media)
+
     print('Device eject')
     Device.eject()
 
@@ -125,7 +138,7 @@ def main():
         OpticalDrives = detectOpticalDrives(Config)
 
         for Drive in OpticalDrives:
-            processDevice(Config, Drive, Coll)
+            processDevice(Config, Drive, Coll, ParsedArgs)
 
         processCollection(Config, Coll)
         return
@@ -157,7 +170,7 @@ def main():
 
         Drive = optical.OpticalDrive(Device, Config)
 
-        processDevice(Config, Drive, Coll)
+        processDevice(Config, Drive, Coll, ParsedArgs)
         processCollection(Config, Coll)
 
         print('Waiting for drive', flush=True)

@@ -325,3 +325,37 @@ def test_main_monitor(
             ExpectedOutput = Transcoder.getTranscodedPath(Track)
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
+
+def test_main_id(
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    capsys,
+):
+    with monkeypatch.context() as M:
+        # Find all tools.
+        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
+
+        # Skip password prompt.
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        DiscID = DiscIDFactory()
+        Config = configFactory()
+
+        M.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('sys.argv', [ sys.argv[0], '--id' ])
+
+        main()
+
+        Captured = capsys.readouterr()
+
+        assert DiscID.id in Captured.out
