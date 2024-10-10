@@ -360,7 +360,7 @@ class Config:
                     'Default audio ripper',
                     AudioRippers,
                     self.getAudioRipperType() or DefaultAudioRipper
-                )
+                )[1]
             )).strip()
 
             DefaultAudioArchiveOutputDirectory = (
@@ -387,7 +387,7 @@ class Config:
                     'Default audio transcoder',
                     AudioTranscoders,
                     self.getAudioTranscoderType() or DefaultTranscoder
-                )
+                )[1]
             )).strip()
 
             self._items['audio']['quality'] = (
@@ -395,7 +395,7 @@ class Config:
                     'Default audio quality',
                     self.qualities(),
                     self._items['audio']['quality'] or self.defaultQuality()
-                )
+                )[1]
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
@@ -418,7 +418,7 @@ class Config:
                     'Default video ripper',
                     VideoRippers,
                     self.getVideoRipperType() or DefaultVideoRipper
-                )
+                )[1]
             )).strip()
 
             DefaultVideoArchiveOutputDirectory = (
@@ -444,7 +444,7 @@ class Config:
                     'Default video transcoder',
                     VideoTranscoders,
                     self.getVideoTranscoderType() or DefaultTranscoder
-                )
+                )[1]
             )).strip()
 
             self._items['video']['quality'] = (
@@ -452,7 +452,7 @@ class Config:
                     'Default video quality',
                     self.qualities(),
                     self._items['video']['quality'] or self.defaultQuality()
-                )
+                )[1]
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
@@ -490,7 +490,7 @@ class Config:
             [ str(Path.home() / Subpath)
               for Subpath in self.userConfigSearchSubpaths() ],
             str(Path.home() / self.defaultUserConfigSubpath())
-        ))
+        )[1])
 
         ConfigDict = {
             'musicbrainz': {

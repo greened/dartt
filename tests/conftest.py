@@ -20,6 +20,7 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+import copy
 from dataclasses import dataclass
 import functools
 from pathlib import Path
@@ -322,6 +323,49 @@ class MockMB:
             }
         ]
 
+    @classmethod
+    def releaseID2(
+            cls
+    ):
+        return cls.releaseID() + '-2'
+
+    @classmethod
+    def releaseTitle2(
+            cls
+    ):
+        return cls.releaseTitle() + ' Part 2'
+
+    @classmethod
+    def releaseBarcode2(
+            cls
+    ):
+        return cls.releaseBarcode() + '2'
+
+    @classmethod
+    def releaseTracks2(
+            cls
+    ):
+        return copy.deepcopy(cls.releaseTracks()) + [
+            {
+                'number': 4,
+                'length': 80,
+                'recording': {
+                    'length': 80,
+                    'title': 'Track 4',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
+            },
+            {
+                'number': 5,
+                'length': 100,
+                'recording': {
+                    'length': 100,
+                    'title': 'Track 5',
+                    'artist-credit-phrase': 'AGA & Her Band',
+                },
+            },
+        ]
+
     def __init__(
             self
     ):
@@ -346,6 +390,7 @@ class MockMB:
                 ],
                 'medium-list': [
                     {
+                        'format': 'CD',
                         'track-list': self.releaseTracks(),
                     }
                 ],
@@ -361,11 +406,61 @@ class MockMB:
             }
         }
 
+        self._ReleaseList = {
+            'release-list': copy.deepcopy(self._Releases)
+        }
+        self._ReleaseList['release-list'].append(
+            {
+                'id': self.releaseID2(),
+                'title': self.releaseTitle2(),
+                'date': self.releaseDate(),
+                'barcode': self.releaseBarcode2(),
+                'artist-credit': [
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[0],
+                        },
+                    },
+                    'and',
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[1],
+                        },
+                    },
+                ],
+                'medium-list': [
+                    {
+                        'format': 'CD',
+                        'track-list': self.releaseTracks2()
+                    }
+                ],
+            }
+        )
+
+        self._ReleaseListMultiMedia = {
+            'release-list': copy.deepcopy(self._Releases)
+        }
+        self._ReleaseListMultiMedia['release-list'][0]['medium-list'] += (
+            copy.deepcopy(self._ReleaseList['release-list'][1]['medium-list'])
+        )
+
     @property
     def info(
             self
     ) -> dict:
         return self._Disc
+
+    @property
+    def multiinfo(
+            self
+    ) -> dict:
+        return self._ReleaseList
+
+    @property
+    def multimedia(
+            self
+    ) -> dict:
+        return self._ReleaseListMultiMedia
 
 @pytest.fixture
 def MBFactory(

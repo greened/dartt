@@ -90,7 +90,7 @@ def menu(
         except:
             print(f'Invalid choice "{Choice}"')
             continue
-        return Value
+        return int(Choice), Value
 
 def printOutputCallback(data: str):
     print(data, end='', flush=True)

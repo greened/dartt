@@ -55,7 +55,8 @@ def test_lookup(
                 'title': MB.releaseTitle(),
                 'barcode': MB.releaseBarcode(),
                 'tracks': MB.releaseTracks(),
-            }
+            },
+            DiscID
         )
 
         print(f'Info: {Info}')
@@ -260,3 +261,179 @@ def test_get_disc_id_from_dict(
 
     NewDiscID = mb.getDiscIDFromDict(Dict)
     assert mb.isDiscIDEqual(NewDiscID, Expected)
+
+
+def test_multiple_releases(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+        inputSequenceFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    Input = inputSequenceFactory(['1', 'y'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.multiinfo
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+        M.setattr('builtins.input', genInput)
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID2(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle2(),
+                'barcode': MB.releaseBarcode2(),
+                'tracks': MB.releaseTracks2(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
+
+
+def test_multiple_releases_retry(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+        inputSequenceFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    Input = inputSequenceFactory(['0', 'n', '1', 'y'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.multiinfo
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+        M.setattr('builtins.input', genInput)
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID2(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle2(),
+                'barcode': MB.releaseBarcode2(),
+                'tracks': MB.releaseTracks2(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
+
+
+def test_multiple_media(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+        inputSequenceFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    Input = inputSequenceFactory(['1', 'y'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.multimedia
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+        M.setattr('builtins.input', genInput)
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle(),
+                'barcode': MB.releaseBarcode(),
+                'tracks': MB.releaseTracks2(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
+
+
+def test_multiple_media_retry(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+        inputSequenceFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    Input = inputSequenceFactory(['0', 'n', '1', 'y'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.multimedia
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+        M.setattr('builtins.input', genInput)
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle(),
+                'barcode': MB.releaseBarcode(),
+                'tracks': MB.releaseTracks2(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected

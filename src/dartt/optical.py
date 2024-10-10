@@ -54,6 +54,7 @@ class OpticalDrive(Device):
         if 'ID_CDROM_MEDIA_CD' in self._Device.keys():
             from dartt.audiocd import AudioCD
             DiscID = discid.read(self.path)
+            logging.debug(f'DiscID read: {DiscID.id}')
             return AudioCD(DiscID, self._Musicbrainz)
         if 'ID_CDROM_MEDIA_DVD' in self._Device.keys():
             from dartt.dvd import DVD

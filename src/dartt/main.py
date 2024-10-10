@@ -95,9 +95,11 @@ def processDevice(
             return
 
         print('Media rip')
+
         Tracks = Media.rip(Config)
-        logging.debug(f'Ripped tracks: {Tracks}')
-        Coll.addDisc(Media)
+        if Tracks:
+            logging.debug(f'Ripped tracks: {Tracks}')
+            Coll.addDisc(Media)
 
     print('Device eject')
     Device.eject()

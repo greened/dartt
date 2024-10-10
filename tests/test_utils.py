@@ -107,10 +107,11 @@ def test_menu(
         Expected
 ):
     monkeypatch.setattr('builtins.input', lambda _: Value)
-    Result = utils.menu(f'{Value}', ['one', 'two', 'three'])
+    Choice, Result = utils.menu(f'{Value}', ['one', 'two', 'three'])
     Captured = capsys.readouterr()
     assert Captured.out == f'[0] one\n[1] two\n[2] three\n'
     assert Result == Expected
+    assert Choice == int(Value)
 
 @pytest.mark.parametrize(
     'Default',
@@ -131,7 +132,7 @@ def test_menu_default(
         Expected = Default
 
     monkeypatch.setattr('builtins.input', lambda _: Value)
-    Result = utils.menu(f'{Value}', ['one', 'two', 'three'], Default)
+    Choice, Result = utils.menu(f'{Value}', ['one', 'two', 'three'], Default)
     Captured = capsys.readouterr()
     assert Captured.out == '[0] one\n[1] two\n[2] three\n'
     assert Result == Expected
@@ -146,7 +147,7 @@ def test_menu_loop(
         lambda _, LoopCounter = LoopCounter: LoopCounter.generateInput()
     )
 
-    Result = utils.menu(f'Test menu loop', ['one', 'two', 'three'])
+    Choice, Result = utils.menu(f'Test menu loop', ['one', 'two', 'three'])
     assert Result == 'three'
 
     LoopCounter.validate()

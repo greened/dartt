@@ -22,9 +22,11 @@ import discid
 import logging
 import musicbrainzngs as mb
 import sh
+import time
 from typing import List
 
 import dartt.config as config
+import dartt.utils as utils
 
 class TrackInfo:
     def __init__(
@@ -78,7 +80,8 @@ class TrackInfo:
 class DiscInfo:
     def __init__(
             self,
-            Info: dict
+            Info: dict,
+            DiscIDDisc: discid.Disc = None,
     ):
         self._Sectors = None
         self._Offsets = None
@@ -91,29 +94,86 @@ class DiscInfo:
 
         logging.debug(f'MB info: {Info}')
 
-        def processReleases(Releases: dict):
-            assert len(Releases) == 1, "Unexpected multiple releases"
+        def printArtist(Artist: List, Indent: str = ''):
+            print(Indent, end='')
+            for Credit in Artist:
+                if isinstance(Credit, str):
+                    print(f' {Credit} ', end='')
+                    continue
+                print(f'{Credit["artist"]["name"]}', end='')
+            print('')
 
-            self._ID = Releases[0]['id']
-            self._Title = Releases[0]['title']
-            self._Date = Releases[0]['date']
-            ArtistCredits = Releases[0]['artist-credit']
+
+        def printMedium(Medium: dict, Indent: str = ''):
+            print(f'{Indent}  Medium {Medium["format"]}')
+            for Track in Medium['track-list']:
+                print(
+                    f'{Indent}    {Track["number"]:>02} '
+                    f'{Track["recording"]["title"]}'
+                )
+
+        def printRelease(Release: dict, Indent: str = ''):
+            print(f'{Indent}{Release["title"]}')
+            printArtist(Release['artist-credit'], Indent=f'{Indent}  ')
+            for Medium in Release['medium-list']:
+                printMedium(Medium, Indent=f'{Indent}  ')
+
+        def queryRelease(Releases: List):
+            while True:
+                ReleaseTitles = [Release['title'] for Release in Releases]
+                Choice, Result = utils.menu(
+                    f'DiscID {DiscIDDisc.id} releases, select one',
+                    ReleaseTitles
+                )
+                Release = Releases[Choice]
+                print('Chosen release:')
+                printRelease(Release, Indent='  ')
+                if utils.yesno('Process this release'):
+                    return Release
+
+        def queryMedium(Media: List):
+            while True:
+                MediumInfo = [
+                    f'{Medium["format"]} {len(Medium["track-list"])} tracks'
+                    for Medium in Media
+                ]
+                Choice, Result = utils.menu(
+                    f'Release media, select one',
+                    MediumInfo
+                )
+                Medium = Media[Choice]
+                print('Chosen medium:')
+                printMedium(Medium, Indent='  ')
+                if utils.yesno('Process this medium'):
+                    return Medium
+
+        def processReleases(Releases: dict):
+            Release = Releases[0]
+
+            if len(Releases) != 1:
+                Release = queryRelease(Releases)
+
+            self._ID = Release['id']
+            self._Title = Release['title']
+            self._Date = Release['date']
+            ArtistCredits = Release['artist-credit']
             for Artist in ArtistCredits:
                 if isinstance(Artist, str):
                     continue
                 self._Artists.append(Artist['artist']['name'])
 
-            Barcode = Releases[0].get('barcode', None)
+            Barcode = Release.get('barcode', None)
             if Barcode:
                 self._Barcode = Barcode
 
-            Mediums = Releases[0]['medium-list']
-            assert len(Mediums) == 1, "Unexpected multiple mediums"
+            Media = Release['medium-list']
+            Medium = Media[0]
+            if len(Media) != 1:
+                Medium = queryMedium(Media)
 
             TrackList = []
-            for Medium in Mediums:
-                for Track in Medium['track-list']:
-                    TrackList.append(TrackInfo(self, Track))
+            for Track in Medium['track-list']:
+                TrackList.append(TrackInfo(self, Track))
 
             if TrackList:
                 self._Tracks = TrackList
@@ -122,6 +182,7 @@ class DiscInfo:
 
         if Disc:
             # This is a MusicBrainz entry.
+            logging.debug(f'DiscID match: {Disc}')
             self._Sectors = Disc['sectors']
             self._Offsets = Disc.get('offset-list', [])
             self._Releases = Disc['release-list']
@@ -132,6 +193,10 @@ class DiscInfo:
         if CDStub:
             # This is a MusicBrainz CD stub.
             logging.debug(f'CD stub: {CDStub}')
+            print(
+                f'DiscID {DiscIDDisc.id} not found and no releases, consider '
+                'submitting to MusicBrainz'
+            )
             self._Artist = CDStub['artist']
             self._Title = CDStub['title']
             Barcode = CDStub.get('barcode', None)
@@ -144,12 +209,17 @@ class DiscInfo:
             # This is a MusicBrainz release list.
             logging.debug(f'Release list: {ReleaseList}')
             self._Releases = ReleaseList
+            print(
+                f'DiscID {DiscIDDisc.id} not found, consider submitting to '
+                'MusicBrainz'
+            )
             processReleases(self._Releases)
             return
 
         ID = Info.get('id', None)
         if ID:
             # This is a disc info cache entry.
+            logging.debug(f'Cached info: {Info}')
             self._ID = ID
             self._Sectors = Info.get('sectors')
             self._Offsets = Info.get('offsets')
@@ -248,16 +318,18 @@ class MusicBrainz:
     ) -> DiscInfo:
         logging.debug(f'discid: {Disc.id}')
 
+        Includes = ['artist-credits', 'recordings', 'release-groups']
         try:
             Releases = mb.get_releases_by_discid(
                 Disc.id,
                 toc=Disc.toc_string,
-                includes=['artist-credits', 'recordings']
+                includes=Includes
             )
-            return DiscInfo(Releases)
+            return DiscInfo(Releases, Disc)
+
         except mb.WebServiceError as Error:
-            logging.error(f'Musicbrainz error: {Error}')
-            return DiscInfo(dict())
+            logging.error(f'Musicbrainz error:: {Error}')
+            raise Error
 
 
 def discInfoToDict(DiscInf: DiscInfo):

@@ -60,19 +60,24 @@ def test_main_no_args(
         M.setattr('dartt.config.readConfig', lambda: Config)
         M.setattr('sys.argv', [ sys.argv[0] ])
 
-        main()
-
         MBrainz = mb.MusicBrainz(Config)
         CD = audiocd.AudioCD(DiscID, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
+        def runCommand(Args):
+            print(f'Command args: {Args}')
+            return (CDParanoiaCommand.run(CDTracks, Args)
+                    if Args[0] == '/usr/bin/cdparanoia' else
+                    FlacCommand.run(Args)
+                    if Args[0] == '/usr/bin/flac'
+                    else commandFactory(Name, 'password'))
+
         M.setattr(
             'subprocess.run',
-            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac'
-                          else commandFactory(Name, 'password')))
+            lambda Args: runCommand(Args)
+        )
+
+        main()
 
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 

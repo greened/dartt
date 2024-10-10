@@ -81,6 +81,8 @@ class AudioCD(disc.AudioDisc):
         return DiscIDDir / 'discinfo.toml'
 
     def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
+        if not self._DiscInfo:
+            return None
         Ripper = ripper.createAudioRipper(Config)
         return Ripper.rip(self)
 
