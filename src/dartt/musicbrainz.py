@@ -178,6 +178,8 @@ class DiscInfo:
             if TrackList:
                 self._Tracks = TrackList
 
+            return Release
+
         Disc = Info.get('disc', None)
 
         if Disc:
@@ -197,6 +199,8 @@ class DiscInfo:
                 f'DiscID {DiscIDDisc.id} not found and no releases, consider '
                 'submitting to MusicBrainz'
             )
+            print(f'URL: {DiscIDDisc.submission_url}')
+            print(f'CDStub: {CDStub["artist"]} {CDStub["title"]}')
             self._Artist = CDStub['artist']
             self._Title = CDStub['title']
             self._Barcode = CDStub.get('barcode', None)
@@ -209,11 +213,14 @@ class DiscInfo:
             # This is a MusicBrainz release list.
             logging.debug(f'Release list: {ReleaseList}')
             self._Releases = ReleaseList
+            Release = processReleases(self._Releases)
             print(
                 f'DiscID {DiscIDDisc.id} not found, consider submitting to '
                 'MusicBrainz'
             )
-            processReleases(self._Releases)
+            print(f'URL: {DiscIDDisc.submission_url}')
+            print(f'Release ID: {Release["id"]}')
+            print(f'Release title: {Release["title"]}')
             return
 
         ID = Info.get('id', None)
