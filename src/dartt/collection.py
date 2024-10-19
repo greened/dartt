@@ -95,8 +95,9 @@ class Collection:
             with open(DiscIDPath, 'wb') as OutFile:
                 try:
                     tomli_w.dump(DiscIDDict, OutFile)
-                except:
+                except Exception as E:
                     logging.error(f'{E}')
+                    logging.error(f'DiscID: {DiscIDDict}')
                     DiscIDPath.unlink(missing_ok=True)
 
         if DiscInfo and not DiscInfoPath.exists():
@@ -107,6 +108,7 @@ class Collection:
                     tomli_w.dump(DiscInfoDict, OutFile)
                 except Exception as E:
                     logging.error(f'{E}')
+                    logging.error(f'DiscInfo: {DiscInfoDict}')
                     DiscInfoPath.unlink(missing_ok=True)
 
     def _getAudioDiscs(self):

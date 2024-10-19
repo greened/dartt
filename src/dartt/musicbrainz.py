@@ -162,9 +162,9 @@ class DiscInfo:
                     continue
                 self._Artists.append(Artist['artist']['name'])
 
-            Barcode = Release.get('barcode', None)
-            if Barcode:
-                self._Barcode = Barcode
+            self._Barcode = Release.get('barcode', None)
+            if self._Barcode == 'None':
+                self._Barcode = None
 
             Media = Release['medium-list']
             Medium = Media[0]
@@ -199,9 +199,9 @@ class DiscInfo:
             )
             self._Artist = CDStub['artist']
             self._Title = CDStub['title']
-            Barcode = CDStub.get('barcode', None)
-            if Barcode:
-                self._Barcode = Barcode
+            self._Barcode = CDStub.get('barcode', None)
+            if self._Barcode == 'None':
+                self._Barcode = None
             return
 
         ReleaseList = Info.get('release-list', None)
@@ -226,7 +226,9 @@ class DiscInfo:
             self._Date = Info.get('date')
             self._Artists = Info.get('artists')
             self._Title = Info.get('title')
-            self._Barcode = Info.get('barcode')
+            self._Barcode = Info.get('barcode', None)
+            if self._Barcode == 'None':
+                self._Barcode = None
             self._Tracks = [
                 TrackInfo(self, Track) for Track in Info.get('tracks')
             ]
@@ -316,7 +318,7 @@ class MusicBrainz:
             self,
             Disc: discid.Disc
     ) -> DiscInfo:
-        logging.debug(f'discid: {Disc.id}')
+        logging.debug(f'Querying musicbrainz for discid: {Disc}')
 
         Includes = ['artist-credits', 'recordings', 'release-groups']
         try:
@@ -336,7 +338,7 @@ def discInfoToDict(DiscInf: DiscInfo):
     DiscInfoDict = {
         'id': DiscInf.ID,
         'title': DiscInf.Title,
-        'barcode': DiscInf.Barcode,
+        'barcode': DiscInf.Barcode or 'None',
         'artists': DiscInf.Artists,
         'date': DiscInf.Date,
         'sectors': DiscInf.Sectors,

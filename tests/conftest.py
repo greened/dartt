@@ -444,6 +444,12 @@ class MockMB:
             copy.deepcopy(self._ReleaseList['release-list'][1]['medium-list'])
         )
 
+        self._ReleasesNoBarcode = copy.deepcopy(self._Releases)
+        self._ReleasesNoBarcode[0]['barcode'] = None
+
+        self._DiscNoBarcode = copy.deepcopy(self._Disc)
+        self._DiscNoBarcode['disc']['release-list'] = self._ReleasesNoBarcode
+
     @property
     def info(
             self
@@ -461,6 +467,12 @@ class MockMB:
             self
     ) -> dict:
         return self._ReleaseListMultiMedia
+
+    @property
+    def infoNoBarcode(
+            self
+    ) -> dict:
+        return self._DiscNoBarcode
 
 @pytest.fixture
 def MBFactory(

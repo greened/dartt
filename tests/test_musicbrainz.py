@@ -437,3 +437,40 @@ def test_multiple_media_retry(
         print(f'Info: {Info}')
         print(f'Expected: {Expected}')
         assert Info == Expected
+
+
+def test_lookup_no_barcode(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory()
+    Config = configFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.infoNoBarcode)
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID(),
+                'sectors': MB.releaseSectors(),
+                'offsets': MB.releaseOffsets(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle(),
+                'barcode': 'None',
+                'tracks': MB.releaseTracks(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
