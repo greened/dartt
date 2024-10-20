@@ -193,6 +193,7 @@ def configFactory(
         'audio': {
             'quality': 'Very High',
             'ripper': '/usr/bin/cdparanoia',
+            'ripper_delay': '0',
             'archive_output_dir': str(tmp_path / 'home/me/archive/audio'),
             'transcoder': '/usr/bin/flac',
             'transcode_output_dir': str(tmp_path / 'home/me/music'),

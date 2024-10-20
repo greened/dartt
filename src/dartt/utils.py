@@ -59,6 +59,24 @@ def query(
         if Result:
             return Result
 
+def queryPositiveInt(
+        Msg: str,
+        Default: int
+) -> int:
+    """Ask the user for positive integer input, providing a default value.
+
+    :param Msg: The query message
+    :param Default: The default value
+    :returns: The user's input
+
+    """
+
+    while True:
+        Result = query(Msg, str(Default))
+        if Result and Result.isdigit():
+            return int(Result)
+        print('Invalid input, must be a positive integer')
+
 def menu(
         Msg: str,
         Choices: Sequence[str],

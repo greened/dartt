@@ -27,6 +27,7 @@ import sh
 import shutil
 import subprocess
 from tempfile import  TemporaryDirectory
+import time
 from typing import List
 
 import dartt.config as config
@@ -51,6 +52,7 @@ class AudioRipper(Ripper):
     ):
         super().__init__(Config)
         self._ArchivePath = Path(Config.getAudioArchiveDir())
+        self._Delay = Config.getAudioRipperDelay()
 
     @abstractmethod
     def getRippedPath(self, TempDir: Path, Track: AudioTrack):
@@ -115,9 +117,13 @@ class CDParanoiaRipper(AudioRipper):
 
                 if RipAll:
                     print('Ripping all tracks')
+                    TracksToRip = Disc.getTrackInfo()
+
+                if RipAll and self._Delay == 0:
                     subprocess.run([self.CDParanoia, '--batch'])
                 else:
                     for TrackInfo in TracksToRip:
+                        time.sleep(self._Delay)
                         print(
                             f'Ripping {TrackInfo.Number:>02}: {TrackInfo.Title}'
                         )
