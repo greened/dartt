@@ -111,10 +111,15 @@ def test_collection(
                 DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap) if DiscInfoMap else None
                 assert DiscID
                 assert DiscInfo
+                print(f'DiscID: {DiscID}')
+                print(f'ExpectedID: {ExpectedID}')
                 assert (
                     mb.discIDToDict(DiscID) ==
                     mb.discIDToDict(ExpectedID)
                 )
+                print(f'DiscInfo: {DiscInfo}')
+                print(f'ExpectedInfo: {ExpectedInfo}')
+                print(f'Equal: {DiscInfo == ExpectedInfo}')
                 assert DiscInfo == ExpectedInfo
 
         Coll = Collection(Config, MBrainz)

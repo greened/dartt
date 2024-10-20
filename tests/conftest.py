@@ -392,6 +392,11 @@ class MockMB:
                     {
                         'format': 'CD',
                         'track-list': self.releaseTracks(),
+                        'disc-list': [
+                            {
+                                'id': 'disc1'
+                            },
+                        ],
                     }
                 ],
             }
@@ -431,6 +436,11 @@ class MockMB:
                 'medium-list': [
                     {
                         'format': 'CD',
+                        'disc-list': [
+                            {
+                                'id': 'disc2'
+                            },
+                        ],
                         'track-list': self.releaseTracks2()
                     }
                 ],
@@ -449,6 +459,11 @@ class MockMB:
 
         self._DiscNoBarcode = copy.deepcopy(self._Disc)
         self._DiscNoBarcode['disc']['release-list'] = self._ReleasesNoBarcode
+
+        self._DiscMultiDisc = copy.deepcopy(self._Disc)
+        self._DiscMultiDisc['disc']['release-list'] = (
+            copy.deepcopy(self._ReleaseListMultiMedia['release-list'])
+        )
 
     @property
     def info(
@@ -474,6 +489,12 @@ class MockMB:
     ) -> dict:
         return self._DiscNoBarcode
 
+    @property
+    def infoMultiDisc(
+            self
+    ) -> dict:
+        return self._DiscMultiDisc
+
 @pytest.fixture
 def MBFactory(
         request
@@ -496,8 +517,8 @@ class MockDiscIDTrack:
         return self.sectors
 
 class MockDiscID:
-    def __init__(self, IncludeOptional=True):
-        self._ID = 'frobnitz'
+    def __init__(self, IncludeOptional=True, ID='frobnitz'):
+        self._ID = ID
         self._FreeDBID = 'freefrobnitz'
         self._URL = 'file:///some/bogus/file'
         self._TOC = 'weevoo'
@@ -567,8 +588,8 @@ class MockDiscID:
 def DiscIDFactory(
         request
 ) -> Callable[[], MockDiscID]:
-    def makeDiscID(IncludeOptional=True) -> MockDiscID:
-        return MockDiscID(IncludeOptional)
+    def makeDiscID(IncludeOptional=True, ID='frobnitz') -> MockDiscID:
+        return MockDiscID(IncludeOptional, ID)
 
     return makeDiscID
 

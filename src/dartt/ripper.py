@@ -85,11 +85,17 @@ class CDParanoiaRipper(AudioRipper):
 
     def getArchivedPath(self, Track: AudioTrack):
         # TODO: Make configurable.
-        return (
+        Result = (
             Path(self._Config.getAudioArchiveDir()) /
             f'{Track.Disc.Artists[0]}' /
-            f'{Track.Disc.Title}' /
-            f'{Track.Number:>02}. {Track.Title}.wav'
+            f'{Track.Disc.Title}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / f'Disc {Track.Disc.DiscNum}'
+
+        return (
+            Result / f'{Track.Number:>02}. {Track.Title}.wav'
         )
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:

@@ -70,15 +70,23 @@ class AudioCD(disc.AudioDisc):
             f'{self._DiscInfo.Artists[0]}' /
             f'{self._DiscInfo.Title}'
         )
+
+        if self._DiscInfo.DiscNum:
+            DiscIDDir = DiscIDDir / f'Disc {self._DiscInfo.DiscNum}'
+
         return DiscIDDir / 'discid.toml'
 
     def getDiscInfoPath(self, Config: config.Config) -> Path:
-        DiscIDDir = (
+        DiscInfoDir = (
             Path(Config.getAudioArchiveDir()) /
             f'{self._DiscInfo.Artists[0]}' /
             f'{self._DiscInfo.Title}'
         )
-        return DiscIDDir / 'discinfo.toml'
+
+        if self._DiscInfo.DiscNum:
+            DiscInfoDir = DiscInfoDir / f'Disc {self._DiscInfo.DiscNum}'
+
+        return DiscInfoDir / 'discinfo.toml'
 
     def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
         if not self._DiscInfo:

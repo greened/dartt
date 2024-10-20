@@ -217,3 +217,61 @@ def test_rerip_none(
         RippedTracks = Ripper.rip(CD)
 
         assert len(RippedTracks) == 0
+
+
+def test_rip_multiple_media(
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory(ID='disc2')
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.infoMultiDisc
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        Ripper = CDParanoiaRipper(Config)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          commandFactory(Name, 'password')))
+
+        RippedTracks = Ripper.rip(CD)
+
+        assert len(RippedTracks) == len(CDTracks)
+
+        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = (
+                Path(Config.getAudioArchiveDir()) /
+                f'{CDTrack.Disc.Artists[0]}' /
+                f'{CDTrack.Disc.Title}' / 'Disc 2' /
+                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+            )
+
+            assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
+            assert Ripper.getArchivedPath(RippedTrack).exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist

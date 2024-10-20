@@ -166,3 +166,91 @@ def test_audiocd_transcode(
             assert RippedTrack.Number == CDTrack.Number
             assert RippedTrack.Title ==  CDTrack.Title
             assert RippedTrack.Artist == CDTrack.Artist
+
+
+def test_audiocd_dirs(
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+
+        ExpectedDiscIDPath = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{CD._DiscInfo.Artists[0]}' /
+            f'{CD._DiscInfo.Title}' / 'discid.toml'
+        )
+
+        ExpectedDiscInfoPath = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{CD._DiscInfo.Artists[0]}' /
+            f'{CD._DiscInfo.Title}' / 'discinfo.toml'
+        )
+
+        assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
+        assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath
+
+
+def test_audiocd_multiple_media_dirs(
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory(ID='disc2')
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.infoMultiDisc
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+
+        ExpectedDiscIDPath = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{CD._DiscInfo.Artists[0]}' /
+            f'{CD._DiscInfo.Title}' / 'Disc 2' / 'discid.toml'
+        )
+
+        ExpectedDiscInfoPath = (
+            Path(Config.getAudioArchiveDir()) /
+            f'{CD._DiscInfo.Artists[0]}' /
+            f'{CD._DiscInfo.Title}' / 'Disc 2' / 'discinfo.toml'
+        )
+
+        assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
+        assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath

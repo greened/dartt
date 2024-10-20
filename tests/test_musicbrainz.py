@@ -141,6 +141,7 @@ def test_disc_info_to_dict(
             'date': Info.Date,
             'sectors': Info.Sectors,
             'offsets': Info.Offsets,
+            'discnum': 'None',
             'tracks': [
                 {
                     'number': Track.Number,
@@ -385,6 +386,7 @@ def test_multiple_media(
                 'artists': MB.releaseArtists(),
                 'title': MB.releaseTitle(),
                 'barcode': MB.releaseBarcode(),
+                'discnum': 2,
                 'tracks': MB.releaseTracks2(),
             },
             DiscID
@@ -429,6 +431,7 @@ def test_multiple_media_retry(
                 'artists': MB.releaseArtists(),
                 'title': MB.releaseTitle(),
                 'barcode': MB.releaseBarcode(),
+                'discnum': 2,
                 'tracks': MB.releaseTracks2(),
             },
             DiscID
@@ -467,6 +470,46 @@ def test_lookup_no_barcode(
                 'title': MB.releaseTitle(),
                 'barcode': 'None',
                 'tracks': MB.releaseTracks(),
+            },
+            DiscID
+        )
+
+        print(f'Info: {Info}')
+        print(f'Expected: {Expected}')
+        assert Info == Expected
+
+
+def test_multiple_media_match(
+        monkeypatch,
+        MBFactory,
+        DiscIDFactory,
+        configFactory,
+):
+    MB = MBFactory()
+    DiscID = DiscIDFactory(ID='disc2')
+    Config = configFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.infoMultiDisc
+        )
+        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+
+        print(f'DiscID: {DiscID.id}')
+        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Expected = mb.DiscInfo(
+            {
+                'id': MB.releaseID(),
+                'sectors': MB.releaseSectors(),
+                'offsets': MB.releaseOffsets(),
+                'date': MB.releaseDate(),
+                'artists': MB.releaseArtists(),
+                'title': MB.releaseTitle(),
+                'barcode': MB.releaseBarcode(),
+                'discnum': 2,
+                'tracks': MB.releaseTracks2(),
             },
             DiscID
         )

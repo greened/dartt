@@ -91,6 +91,7 @@ class DiscInfo:
         self._Title = None
         self._Tracks = []
         self._Barcode = None
+        self._DiscNum = None
 
         logging.debug(f'MB info: {Info}')
 
@@ -131,23 +132,35 @@ class DiscInfo:
                 if utils.yesno('Process this release'):
                     return Release
 
-        def queryMedium(Media: List):
+        def findMedium(Media: List, Release: dict, Disc: discid.Disc):
+            for Count, Medium in enumerate(Media):
+                print(f'{Medium["disc-list"]}')
+                assert len(Medium['disc-list']) == 1, 'unexpected multiple discs in medium'
+
+                MediumDisc = Medium['disc-list'][0]
+                if MediumDisc['id'] == Disc.id:
+                    print(f'Found disc {Count+1} for {Release["title"]}')
+                    self._DiscNum = Count+1
+                    return Medium
+
+        def queryMedium(Media: List, Release: dict):
             while True:
                 MediumInfo = [
                     f'{Medium["format"]} {len(Medium["track-list"])} tracks'
                     for Medium in Media
                 ]
                 Choice, Result = utils.menu(
-                    f'Release media, select one',
+                    f'Release media for {Release["title"]}, select one',
                     MediumInfo
                 )
                 Medium = Media[Choice]
                 print('Chosen medium:')
                 printMedium(Medium, Indent='  ')
                 if utils.yesno('Process this medium'):
+                    self._DiscNum = Choice+1
                     return Medium
 
-        def processReleases(Releases: dict):
+        def processReleases(Releases: dict, Info: dict, Disc: discid.Disc):
             Release = Releases[0]
 
             if len(Releases) != 1:
@@ -169,7 +182,15 @@ class DiscInfo:
             Media = Release['medium-list']
             Medium = Media[0]
             if len(Media) != 1:
-                Medium = queryMedium(Media)
+                Medium = None
+
+                # See if there's a match to the DiscID
+                ReleaseDisc = Info.get('disc', None)
+                if ReleaseDisc:
+                    Medium = findMedium(Media, Release, Disc)
+
+                if not Medium:
+                    Medium = queryMedium(Media, Release)
 
             TrackList = []
             for Track in Medium['track-list']:
@@ -188,7 +209,7 @@ class DiscInfo:
             self._Sectors = Disc['sectors']
             self._Offsets = Disc.get('offset-list', [])
             self._Releases = Disc['release-list']
-            processReleases(self._Releases)
+            processReleases(self._Releases, Info, DiscIDDisc)
             return
 
         CDStub = Info.get('cdstub', None)
@@ -213,7 +234,7 @@ class DiscInfo:
             # This is a MusicBrainz release list.
             logging.debug(f'Release list: {ReleaseList}')
             self._Releases = ReleaseList
-            Release = processReleases(self._Releases)
+            Release = processReleases(self._Releases, Info, DiscIDDisc)
             print(
                 f'DiscID {DiscIDDisc.id} not found, consider submitting to '
                 'MusicBrainz'
@@ -239,6 +260,9 @@ class DiscInfo:
             self._Tracks = [
                 TrackInfo(self, Track) for Track in Info.get('tracks')
             ]
+            self._DiscNum = Info.get('discnum', None)
+            if self._DiscNum == 'None':
+                self._DiscNum = None
             return
 
     @property
@@ -273,12 +297,16 @@ class DiscInfo:
     def Offsets(self) -> List[str]:
         return self._Offsets
 
+    @property
+    def DiscNum(self):
+        return self._DiscNum
+
     def __repr__(self) -> str:
         return (
             f'Disc ID: {self.ID} Title: {self.Title} '
-            f'Barcode: {self.Barcode} Date: {self.Date} Sectors: '
-            f'{self.Sectors} - {self.Artists} - {self.Tracks} '
-            f'Offsets: {self.Offsets}'
+            f'DiscNum: {self.DiscNum} Barcode: {self.Barcode} '
+            f'Date: {self.Date} Sectors: {self.Sectors} - {self.Artists} - '
+            f'{self.Tracks} Offsets: {self.Offsets}'
         )
 
     def __eq__(self, Other):
@@ -290,7 +318,11 @@ class DiscInfo:
             self.Artists == Other.Artists and
             self.Tracks == Other.Tracks and
             self.Sectors == Other.Sectors and
-            self.Offsets == Other.Offsets
+            self.Offsets == Other.Offsets and
+            (
+                self.DiscNum == Other.DiscNum or
+                (self.DiscNum is None and Other.DiscNum is None)
+            )
         )
 
 class MusicBrainz:
@@ -350,6 +382,7 @@ def discInfoToDict(DiscInf: DiscInfo):
         'date': DiscInf.Date,
         'sectors': DiscInf.Sectors,
         'offsets': DiscInf.Offsets,
+        'discnum': DiscInf.DiscNum or 'None',
         'tracks': [
             {
                 'number': Track.Number,
