@@ -290,6 +290,7 @@ class MockMB:
                 'number': 0,
                 'length': 20,
                 'recording': {
+                    'id': 't0',
                     'length': 20,
                     'title': 'Track 0',
                     'artist-credit-phrase': 'AGA & Her Band',
@@ -299,6 +300,7 @@ class MockMB:
                 'number': 1,
                 'length': 30,
                 'recording': {
+                    'id': 't1',
                     'length': 30,
                     'title': 'Track 1',
                     'artist-credit-phrase': 'AGA & Her Band',
@@ -308,6 +310,7 @@ class MockMB:
                 'number': 2,
                 'length': 40,
                 'recording': {
+                    'id': 't2',
                     'length': 40,
                     'title': 'Track 2',
                     'artist-credit-phrase': 'AGA & Her Band',
@@ -317,6 +320,7 @@ class MockMB:
                 'number': 3,
                 'length': 50,
                 'recording': {
+                    'id': 't3',
                     'length': 50,
                     'title': 'Track 3',
                     'artist-credit-phrase': 'AGA & Her Band',
@@ -351,6 +355,7 @@ class MockMB:
                 'number': 4,
                 'length': 80,
                 'recording': {
+                    'id': 't4',
                     'length': 80,
                     'title': 'Track 4',
                     'artist-credit-phrase': 'AGA & Her Band',
@@ -360,6 +365,7 @@ class MockMB:
                 'number': 5,
                 'length': 100,
                 'recording': {
+                    'id': 't5',
                     'length': 100,
                     'title': 'Track 5',
                     'artist-credit-phrase': 'AGA & Her Band',

@@ -37,6 +37,7 @@ class TrackInfo:
         self._Number = Info['number']
         self._Length = Info.get('length', None)
         Recording = Info['recording']
+        self._ID = Recording['id']
         if not self._Length:
             self._Length = Recording.get('length', None)
         self._Title = Recording['title']
@@ -46,6 +47,10 @@ class TrackInfo:
     @property
     def Disc(self):
         return self._Disc
+
+    @property
+    def ID(self):
+        return self._ID
 
     @property
     def Number(self):
@@ -65,12 +70,13 @@ class TrackInfo:
 
     def __repr__(self):
         return (
-            f'Track {self.Number}: {self.Title} - {self.Artist} '
+            f'ID {self.ID} Track {self.Number}: {self.Title} - {self.Artist} '
             f'Length: {self.Length}'
         )
 
     def __eq__(self, Other):
         return (
+            self.ID ==  Other.ID and
             self.Number ==  Other.Number and
             self.Title ==  Other.Title and
             self.Artist ==  Other.Artist and
@@ -375,6 +381,27 @@ class MusicBrainz:
             raise Error
 
 
+def discInfoIsComplete(DiscInf: dict) -> bool:
+    Keys = [
+        'id', 'title', 'barcode', 'artists', 'date', 'sectors', 'offsets',
+        'discnum', 'tracks'
+    ]
+
+    if any(map(lambda Key: Key not in DiscInf, Keys)):
+        return False
+
+    TrackKeys = ['number', 'length', 'recording']
+    RecordingKeys = ['id', 'title', 'artist-credit-phrase', 'length']
+
+    for Track in DiscInf['tracks']:
+        if any(map(lambda Key: Key not in Track, TrackKeys)):
+            return False
+        if any(map(lambda Key: Key not in Track['recording'], RecordingKeys)):
+            return False
+
+    return True
+
+
 def discInfoToDict(DiscInf: DiscInfo):
     DiscInfoDict = {
         'id': DiscInf.ID,
@@ -390,6 +417,7 @@ def discInfoToDict(DiscInf: DiscInfo):
                 'number': Track.Number,
                 'length': Track.Length,
                 'recording': {
+                    'id': Track.ID,
                     'title': Track.Title,
                     'artist-credit-phrase': Track.Artist,
                     'length': Track.Length,

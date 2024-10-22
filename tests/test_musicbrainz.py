@@ -147,6 +147,7 @@ def test_disc_info_to_dict(
                     'number': Track.Number,
                     'length': Track.Length,
                     'recording': {
+                        'id': Track.ID,
                         'title': Track.Title,
                         'artist-credit-phrase': Track.Artist,
                         'length': Track.Length,

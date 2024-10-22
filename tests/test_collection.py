@@ -128,4 +128,23 @@ def test_collection(
 
         # See if we read the cache properly.
         Coll2 = Collection(Config, MBrainz)
-        checkCollection(Coll, ExpectedDiscIDs, ExpectedDiscInfos)
+        checkCollection(Coll2, ExpectedDiscIDs, ExpectedDiscInfos)
+
+        for DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath in Coll2._getAudioDiscCacheMaps():
+            for TrackMap in DiscInfoMap['tracks']:
+                print(f'Updating track: {TrackMap}')
+                del TrackMap['recording']['id']
+            Coll2._writeCacheMap(DiscInfoMap, DiscInfoPath)
+
+        QueriedMusicBrainz = [False]
+        def mbGetRelease(*args, **kwargs):
+            print('mbGetRelease')
+            QueriedMusicBrainz[0] = True
+            return MB.info
+
+        M.setattr('musicbrainzngs.get_releases_by_discid', mbGetRelease)
+
+        # See if we update missing cache entries properly.
+        Coll3 = Collection(Config, MBrainz)
+        assert QueriedMusicBrainz[0]
+        checkCollection(Coll3, ExpectedDiscIDs, ExpectedDiscInfos)

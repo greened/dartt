@@ -43,6 +43,7 @@ class Collection:
         ]
         self._AudioDiscs = [Disc for Disc in self._getAudioDiscs()]
 
+
     def _getAudioDiscCachePaths(self):
         AudioArchiveDir = Path(self._Config.getAudioArchiveDir())
         for Root, Dirs, Files in AudioArchiveDir.walk():
@@ -67,53 +68,81 @@ class Collection:
             if DiscIDFile or DiscInfoFile:
                 yield DiscIDFile, DiscInfoFile
 
-    def _getAudioDiscCacheEntries(self):
+
+    def _getAudioDiscCacheMap(self, File: Path) -> dict:
+        with open(File, 'rb') as DiscFile:
+            DiscMap = tomllib.load(DiscFile)
+            return DiscMap
+
+
+    def _getAudioDiscCacheMaps(self):
         for DiscIDPath, DiscInfoPath in self._DiscCachePaths:
             DiscIDMap = None
             DiscInfoMap = None
             if DiscIDPath:
-                with open(DiscIDPath, 'rb') as DiscIDFile:
-                    DiscIDMap = tomllib.load(DiscIDFile)
+                DiscIDMap = self._getAudioDiscCacheMap(DiscIDPath)
             if DiscInfoPath:
-                with open(DiscInfoPath, 'rb') as DiscInfoFile:
-                    DiscInfoMap = tomllib.load(DiscInfoFile)
+                DiscInfoMap = self._getAudioDiscCacheMap(DiscInfoPath)
+            if DiscIDMap or DiscInfoMap:
+                yield DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath
 
+
+    def _getAudioDiscCacheEntries(self):
+        for DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath in self._getAudioDiscCacheMaps():
             DiscID = None
             DiscInfo = None
             if DiscIDMap:
                 DiscID = mb.getDiscIDFromDict(DiscIDMap)
             if DiscInfoMap:
-                DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap)
+                # If any critical information is missing, query MusicBrainz
+                if not mb.discInfoIsComplete(DiscInfoMap) and DiscID is not None:
+                    print(f'Updating disc info for {DiscID.id}')
+                    DiscInfo = self._MB.getDiscInfo(DiscID)
+                    self._writeCacheEntry(DiscID, DiscIDPath, DiscInfo, DiscInfoPath)
+                else:
+                    DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap)
 
             if DiscID or DiscInfo:
                 yield DiscID, DiscInfo
 
-    def _writeCacheEntry(self, DiscID, DiscIDPath, DiscInfo, DiscInfoPath):
-        if DiscID and not DiscIDPath.exists():
-            DiscIDPath.parent.mkdir(parents=True, exist_ok=True)
-            DiscIDDict = mb.discIDToDict(DiscID)
-            with open(DiscIDPath, 'wb') as OutFile:
-                try:
-                    tomli_w.dump(DiscIDDict, OutFile)
-                except Exception as E:
-                    logging.error(f'{E}')
-                    logging.error(f'DiscID: {DiscIDDict}')
-                    DiscIDPath.unlink(missing_ok=True)
 
-        if DiscInfo and not DiscInfoPath.exists():
-            DiscInfoPath.parent.mkdir(parents=True, exist_ok=True)
+    def _writeCacheMap(self, DiscMap: dict, DiscPath: Path):
+        if DiscMap:
+            WriteDisc = not DiscPath.exists()
+            if DiscPath.exists():
+                ExistingDiscMap = self._getAudioDiscCacheMap(DiscPath)
+                if ExistingDiscMap != DiscMap:
+                    WriteDisc = True
+            if WriteDisc:
+                DiscPath.parent.mkdir(parents=True, exist_ok=True)
+                with open(DiscPath, 'wb') as OutFile:
+                    try:
+                        tomli_w.dump(DiscMap, OutFile)
+                    except Exception as E:
+                        logging.error(f'{E}')
+                        logging.error(f'DiscMap: {DiscMap}')
+                        DiscPath.unlink(missing_ok=True)
+
+
+    def _writeCacheMaps(self, DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath):
+        self._writeCacheMap(DiscIDMap, DiscIDPath)
+        self._writeCacheMap(DiscInfoMap, DiscInfoPath)
+
+
+    def _writeCacheEntry(self, DiscID, DiscIDPath, DiscInfo, DiscInfoPath):
+        if DiscID:
+            DiscIDDict = mb.discIDToDict(DiscID)
+            self._writeCacheMap(DiscIDDict, DiscIDPath)
+
+        if DiscInfo:
             DiscInfoDict = mb.discInfoToDict(DiscInfo)
-            with open(DiscInfoPath, 'wb') as OutFile:
-                try:
-                    tomli_w.dump(DiscInfoDict, OutFile)
-                except Exception as E:
-                    logging.error(f'{E}')
-                    logging.error(f'DiscInfo: {DiscInfoDict}')
-                    DiscInfoPath.unlink(missing_ok=True)
+            self._writeCacheMap(DiscInfoDict, DiscInfoPath)
+
 
     def _getAudioDiscs(self):
         for DiscID, DiscInfo in self._AudioDiscCacheEntries:
             assert DiscID, "Missing disc id"
+
             AudioCD = audiocd.AudioCD(DiscID, self._MB, DiscInfo)
 
             self._writeCacheEntry(
