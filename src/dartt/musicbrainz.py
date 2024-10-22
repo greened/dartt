@@ -168,7 +168,7 @@ class DiscInfo:
 
             self._ID = Release['id']
             self._Title = Release['title']
-            self._Date = Release['date']
+            self._Date = Release.get('date', None)
             ArtistCredits = Release['artist-credit']
             for Artist in ArtistCredits:
                 if isinstance(Artist, str):
@@ -246,23 +246,25 @@ class DiscInfo:
 
         ID = Info.get('id', None)
         if ID:
+            def processValue(Key: str):
+                Result = Info.get(Key, None)
+                if Result == 'None':
+                    return None
+                return Result
+
             # This is a disc info cache entry.
             logging.debug(f'Cached info: {Info}')
             self._ID = ID
             self._Sectors = Info.get('sectors')
             self._Offsets = Info.get('offsets')
-            self._Date = Info.get('date')
+            self._Date = processValue('date')
             self._Artists = Info.get('artists')
             self._Title = Info.get('title')
-            self._Barcode = Info.get('barcode', None)
-            if self._Barcode == 'None':
-                self._Barcode = None
+            self._Barcode = processValue('barcode')
             self._Tracks = [
                 TrackInfo(self, Track) for Track in Info.get('tracks')
             ]
-            self._DiscNum = Info.get('discnum', None)
-            if self._DiscNum == 'None':
-                self._DiscNum = None
+            self._DiscNum = processValue('discnum')
             return
 
     @property
@@ -379,7 +381,7 @@ def discInfoToDict(DiscInf: DiscInfo):
         'title': DiscInf.Title,
         'barcode': DiscInf.Barcode or 'None',
         'artists': DiscInf.Artists,
-        'date': DiscInf.Date,
+        'date': DiscInf.Date or 'None',
         'sectors': DiscInf.Sectors,
         'offsets': DiscInf.Offsets,
         'discnum': DiscInf.DiscNum or 'None',

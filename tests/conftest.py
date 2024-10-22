@@ -455,11 +455,12 @@ class MockMB:
             copy.deepcopy(self._ReleaseList['release-list'][1]['medium-list'])
         )
 
-        self._ReleasesNoBarcode = copy.deepcopy(self._Releases)
-        self._ReleasesNoBarcode[0]['barcode'] = None
+        self._ReleasesMissingData = copy.deepcopy(self._Releases)
+        self._ReleasesMissingData[0]['barcode'] = None
+        self._ReleasesMissingData[0]['date'] = None
 
-        self._DiscNoBarcode = copy.deepcopy(self._Disc)
-        self._DiscNoBarcode['disc']['release-list'] = self._ReleasesNoBarcode
+        self._DiscMissingData = copy.deepcopy(self._Disc)
+        self._DiscMissingData['disc']['release-list'] = self._ReleasesMissingData
 
         self._DiscMultiDisc = copy.deepcopy(self._Disc)
         self._DiscMultiDisc['disc']['release-list'] = (
@@ -485,10 +486,10 @@ class MockMB:
         return self._ReleaseListMultiMedia
 
     @property
-    def infoNoBarcode(
+    def infoMissingData(
             self
     ) -> dict:
-        return self._DiscNoBarcode
+        return self._DiscMissingData
 
     @property
     def infoMultiDisc(

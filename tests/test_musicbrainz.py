@@ -442,7 +442,7 @@ def test_multiple_media_retry(
         assert Info == Expected
 
 
-def test_lookup_no_barcode(
+def test_lookup_missing_data(
         monkeypatch,
         MBFactory,
         DiscIDFactory,
@@ -455,7 +455,7 @@ def test_lookup_no_barcode(
     with monkeypatch.context() as M:
         M.setattr(
             'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoNoBarcode)
+            lambda *args, **kwargs: MB.infoMissingData)
         M.setattr('sh.Command', lambda name: lambda *args: 'password')
 
         Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
@@ -465,7 +465,7 @@ def test_lookup_no_barcode(
                 'id': MB.releaseID(),
                 'sectors': MB.releaseSectors(),
                 'offsets': MB.releaseOffsets(),
-                'date': MB.releaseDate(),
+                'date': 'None',
                 'artists': MB.releaseArtists(),
                 'title': MB.releaseTitle(),
                 'barcode': 'None',
