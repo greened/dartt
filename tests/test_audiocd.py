@@ -208,7 +208,12 @@ def test_audiocd_dirs(
             f'{CD._DiscInfo.Title}' / 'discinfo.toml'
         )
 
+        print(f'DiscIDPath: {CD.getDiscIDPath(Config)}')
+        print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
         assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
+
+        print(f'DiscInfoPath: {CD.getDiscInfoPath(Config)}')
+        print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
         assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath
 
 
@@ -252,5 +257,10 @@ def test_audiocd_multiple_media_dirs(
             f'{CD._DiscInfo.Title}' / 'Disc 2' / 'discinfo.toml'
         )
 
+        print(f'DiscIDPath: {CD.getDiscIDPath(Config)}')
+        print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
         assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
+
+        print(f'DiscInfoPath: {CD.getDiscInfoPath(Config)}')
+        print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
         assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath

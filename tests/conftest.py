@@ -28,6 +28,7 @@ from typing import Callable, Dict, Iterable, Sequence, Type
 import pytest
 
 from dartt.config import Config
+import dartt.browser as browser
 
 class InputLoopCounter:
     """Provide a certain input for some number of input iterations, then change
@@ -373,6 +374,25 @@ class MockMB:
             },
         ]
 
+    @classmethod
+    def stubTracks(
+            cls
+    ):
+        return [
+            {
+                'title': 'Track 0',
+            },
+            {
+                'title': 'Track 1',
+            },
+            {
+                'title': 'Track 2',
+            },
+            {
+                'title': 'Track 3',
+            }
+        ]
+
     def __init__(
             self
     ):
@@ -473,6 +493,15 @@ class MockMB:
             copy.deepcopy(self._ReleaseListMultiMedia['release-list'])
         )
 
+        self._DiscCDStub = {
+            'cdstub': {
+                'id': self.releaseID(),
+                'title': self.releaseTitle(),
+                'artist': self.releaseArtists()[0],
+                'track-list': self.stubTracks(),
+            }
+        }
+
     @property
     def info(
             self
@@ -502,6 +531,12 @@ class MockMB:
             self
     ) -> dict:
         return self._DiscMultiDisc
+
+    @property
+    def infoCDStub(
+            self
+    ) -> dict:
+        return self._DiscCDStub
 
 @pytest.fixture
 def MBFactory(
@@ -811,5 +846,73 @@ def FlacCommandFactory(
 ) -> Callable[[], MockDiscID]:
     def makeCommand() -> MockFlacCommand:
         return MockFlacCommand()
+
+    return makeCommand
+
+class MockSplinterElement:
+    def __init__(self, ID: browser.BrowserSearch, Name: str, Browser):
+        self._Search = ID
+        self._Name = Name
+        self._Browser = Browser
+
+    def __len__(self):
+        return 1
+
+    def is_empty(self):
+        return False
+
+    def fill(self, Text: str):
+        self._Browser.log(
+            (browser.BrowserCommand.FILL, self._Search, self._Name, Text)
+        )
+
+    def click(self):
+        self._Browser.log(
+            (browser.BrowserCommand.CLICK, self._Search, self._Name)
+        )
+
+    def select(self, Name: str):
+        self._Browser.log(
+            (browser.BrowserCommand.SELECT, self._Search, self._Name, Name)
+        )
+
+    def check(self):
+        self._Browser.log(
+            (browser.BrowserCommand.CHECK, self._Search, self._Name)
+        )
+
+class MockSplinterBrowser:
+    def __init__(self, driver_name):
+        pass
+
+    def addLog(self, Log):
+        self._Log = Log
+        return self
+
+    def visit(self, URL: str):
+        pass
+
+    def log(self, Item: tuple):
+        self._Log.append(Item)
+
+    def getLoc(self):
+        return self._Log
+
+    def find_by_id(self, Name: str):
+        return MockSplinterElement(browser.BrowserSearch.ID, Name, self)
+
+    def find_by_xpath(self, Name: str):
+        return MockSplinterElement(browser.BrowserSearch.XPATH, Name, self)
+
+@pytest.fixture
+def SplinterBrowserFactory(
+        request
+) -> Callable[[str], MockDiscID]:
+    def makeCommand(
+            driver_name: str,
+    ) -> MockSplinterBrowser:
+        return MockSplinterBrowser(
+            driver_name,
+        )
 
     return makeCommand

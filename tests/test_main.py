@@ -104,7 +104,7 @@ def test_main_no_args(
         with open(DiscInfoPath, 'rb') as InFile:
             ReadDiscInfoDict = tomllib.load(InFile)
 
-        ReadDiscInfo = mb.getDiscInfoFromDict(ReadDiscInfoDict)
+        ReadDiscInfo = mb.getDiscInfoFromDict(Config, ReadDiscInfoDict)
         assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:

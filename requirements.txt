@@ -1,5 +1,9 @@
 discid>=1.2.0
 musicbrainzngs>=0.7.1
 pyudev>=0.24.1
+pyutmpx>=0.4.1
+selenium>=4.25.0
+splinter>=0.21.0
 sh>=2.0.6
 tomli_w>=1.0.0
+undetected_chromedriver>=3.5.5

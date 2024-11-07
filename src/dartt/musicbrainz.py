@@ -25,6 +25,8 @@ import sh
 import time
 from typing import List
 
+import dartt.browser as browser
+from dartt.browser import BrowserCommand, BrowserSearch
 import dartt.config as config
 import dartt.utils as utils
 
@@ -70,8 +72,10 @@ class TrackInfo:
 
     def __repr__(self):
         return (
-            f'ID {self.ID} Track {self.Number}: {self.Title} - {self.Artist} '
-            f'Length: {self.Length}'
+            f'ID {self.ID} {type(self.ID)}\nTrack {self.Number} '
+            f'{type(self.Number)}\n{self.Title} {type(self.Title)}\n'
+            f'{self.Artist} {type(self.Artist)}\nLength: {self.Length} '
+            f'{type(self.Length)}\n'
         )
 
     def __eq__(self, Other):
@@ -86,192 +90,26 @@ class TrackInfo:
 class DiscInfo:
     def __init__(
             self,
-            Info: dict,
-            DiscIDDisc: discid.Disc = None,
+            Config: dict,
+            Sectors: int,
+            Offsets: list,
+            ID: str,
+            Date: str,
+            Artists: list,
+            Title: str,
+            Tracks: list,
+            Barcode: str,
+            DiscNum: int,
     ):
-        self._Sectors = None
-        self._Offsets = None
-        self._ID = None
-        self._Date = None
-        self._Artists = []
-        self._Title = None
-        self._Tracks = []
-        self._Barcode = None
-        self._DiscNum = None
-
-        logging.debug(f'MB info: {Info}')
-
-        def printArtist(Artist: List, Indent: str = ''):
-            print(Indent, end='')
-            for Credit in Artist:
-                if isinstance(Credit, str):
-                    print(f' {Credit} ', end='')
-                    continue
-                print(f'{Credit["artist"]["name"]}', end='')
-            print('')
-
-
-        def printMedium(Medium: dict, Indent: str = ''):
-            print(f'{Indent}  Medium {Medium["format"]}')
-            for Track in Medium['track-list']:
-                print(
-                    f'{Indent}    {Track["number"]:>02} '
-                    f'{Track["recording"]["title"]}'
-                )
-
-        def printRelease(Release: dict, Indent: str = ''):
-            print(f'{Indent}{Release["title"]}')
-            printArtist(Release['artist-credit'], Indent=f'{Indent}  ')
-            for Medium in Release['medium-list']:
-                printMedium(Medium, Indent=f'{Indent}  ')
-
-        def queryRelease(Releases: List):
-            while True:
-                ReleaseTitles = [Release['title'] for Release in Releases]
-                Choice, Result = utils.menu(
-                    f'DiscID {DiscIDDisc.id} releases, select one',
-                    ReleaseTitles
-                )
-                Release = Releases[Choice]
-                print('Chosen release:')
-                printRelease(Release, Indent='  ')
-                if utils.yesno('Process this release'):
-                    return Release
-
-        def findMedium(Media: List, Release: dict, Disc: discid.Disc):
-            for Count, Medium in enumerate(Media):
-                print(f'{Medium["disc-list"]}')
-                assert len(Medium['disc-list']) == 1, 'unexpected multiple discs in medium'
-
-                MediumDisc = Medium['disc-list'][0]
-                if MediumDisc['id'] == Disc.id:
-                    print(f'Found disc {Count+1} for {Release["title"]}')
-                    self._DiscNum = Count+1
-                    return Medium
-
-        def queryMedium(Media: List, Release: dict):
-            while True:
-                MediumInfo = [
-                    f'{Medium["format"]} {len(Medium["track-list"])} tracks'
-                    for Medium in Media
-                ]
-                Choice, Result = utils.menu(
-                    f'Release media for {Release["title"]}, select one',
-                    MediumInfo
-                )
-                Medium = Media[Choice]
-                print('Chosen medium:')
-                printMedium(Medium, Indent='  ')
-                if utils.yesno('Process this medium'):
-                    self._DiscNum = Choice+1
-                    return Medium
-
-        def processReleases(Releases: dict, Info: dict, Disc: discid.Disc):
-            Release = Releases[0]
-
-            if len(Releases) != 1:
-                Release = queryRelease(Releases)
-
-            self._ID = Release['id']
-            self._Title = Release['title']
-            self._Date = Release.get('date', None)
-            ArtistCredits = Release['artist-credit']
-            for Artist in ArtistCredits:
-                if isinstance(Artist, str):
-                    continue
-                self._Artists.append(Artist['artist']['name'])
-
-            self._Barcode = Release.get('barcode', None)
-            if self._Barcode == 'None':
-                self._Barcode = None
-
-            Media = Release['medium-list']
-            Medium = Media[0]
-            if len(Media) != 1:
-                Medium = None
-
-                # See if there's a match to the DiscID
-                ReleaseDisc = Info.get('disc', None)
-                if ReleaseDisc:
-                    Medium = findMedium(Media, Release, Disc)
-
-                if not Medium:
-                    Medium = queryMedium(Media, Release)
-
-            TrackList = []
-            for Track in Medium['track-list']:
-                TrackList.append(TrackInfo(self, Track))
-
-            if TrackList:
-                self._Tracks = TrackList
-
-            return Release
-
-        Disc = Info.get('disc', None)
-
-        if Disc:
-            # This is a MusicBrainz entry.
-            logging.debug(f'DiscID match: {Disc}')
-            self._Sectors = Disc['sectors']
-            self._Offsets = Disc.get('offset-list', [])
-            self._Releases = Disc['release-list']
-            processReleases(self._Releases, Info, DiscIDDisc)
-            return
-
-        CDStub = Info.get('cdstub', None)
-        if CDStub:
-            # This is a MusicBrainz CD stub.
-            logging.debug(f'CD stub: {CDStub}')
-            print(
-                f'DiscID {DiscIDDisc.id} not found and no releases, consider '
-                'submitting to MusicBrainz'
-            )
-            print(f'URL: {DiscIDDisc.submission_url}')
-            print(f'CDStub: {CDStub["artist"]} {CDStub["title"]}')
-            self._Artist = CDStub['artist']
-            self._Title = CDStub['title']
-            self._Barcode = CDStub.get('barcode', None)
-            if self._Barcode == 'None':
-                self._Barcode = None
-            return
-
-        ReleaseList = Info.get('release-list', None)
-        if ReleaseList:
-            # This is a MusicBrainz release list.
-            logging.debug(f'Release list: {ReleaseList}')
-            self._Releases = ReleaseList
-            Release = processReleases(self._Releases, Info, DiscIDDisc)
-            print(
-                f'DiscID {DiscIDDisc.id} not found, consider submitting to '
-                'MusicBrainz'
-            )
-            print(f'URL: {DiscIDDisc.submission_url}')
-            print(f'Release ID: {Release["id"]}')
-            print(f'Release title: {Release["title"]}')
-            return
-
-        ID = Info.get('id', None)
-        if ID:
-            def processValue(Key: str):
-                Result = Info.get(Key, None)
-                if Result == 'None':
-                    return None
-                return Result
-
-            # This is a disc info cache entry.
-            logging.debug(f'Cached info: {Info}')
-            self._ID = ID
-            self._Sectors = Info.get('sectors')
-            self._Offsets = Info.get('offsets')
-            self._Date = processValue('date')
-            self._Artists = Info.get('artists')
-            self._Title = Info.get('title')
-            self._Barcode = processValue('barcode')
-            self._Tracks = [
-                TrackInfo(self, Track) for Track in Info.get('tracks')
-            ]
-            self._DiscNum = processValue('discnum')
-            return
+        self._Sectors = Sectors
+        self._Offsets = Offsets
+        self._ID = ID
+        self._Date = Date
+        self._Artists = Artists
+        self._Title = Title
+        self._Tracks = [TrackInfo(self, Track) for Track in Tracks]
+        self._Barcode = Barcode
+        self._DiscNum = DiscNum
 
     @property
     def ID(self) -> str:
@@ -311,10 +149,12 @@ class DiscInfo:
 
     def __repr__(self) -> str:
         return (
-            f'Disc ID: {self.ID} Title: {self.Title} '
-            f'DiscNum: {self.DiscNum} Barcode: {self.Barcode} '
-            f'Date: {self.Date} Sectors: {self.Sectors} - {self.Artists} - '
-            f'{self.Tracks} Offsets: {self.Offsets}'
+            f'Disc ID: {self.ID} {type(self.ID)}\nTitle: {self.Title} '
+            f'{type(self.Title)}\nDiscNum: {self.DiscNum} {type(self.DiscNum)}\n'
+            f'Barcode: {self.Barcode} {type(self.Barcode)}\nDate: {self.Date} '
+            f'{type(self.Date)}\nSectors: {self.Sectors} {type(self.Sectors)}\n'
+            f'{self.Artists} {type(self.Artists)}\n{self.Tracks} '
+            f'{type(self.Tracks)}\nOffsets: {self.Offsets} {type(self.Offsets)}\n'
         )
 
     def __eq__(self, Other):
@@ -361,24 +201,406 @@ class MusicBrainz:
 
             mb.auth(User, Password)
 
+    @classmethod
+    def loginCommands(cls, Config: dict):
+        User = Config.get('user', None)
+        if not User:
+            return []
+
+        PassCmd = Config.get('password_cmd', None)
+        if PassCmd:
+            Cmd = sh.Command(PassCmd[0])
+            Password = Cmd(*PassCmd[1:])
+        else:
+            Password = Config.get('password', None)
+        if not Password:
+            return []
+
+        return [
+            (BrowserCommand.FILL, BrowserSearch.ID, 'id-username', User),
+            (BrowserCommand.FILL, BrowserSearch.ID, 'id-password', Password),
+            # Remember me checkbox
+            (BrowserCommand.CHECK,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/form/div[3]/label/input'),
+            # Login button
+            (BrowserCommand.CLICK,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/form/div[4]/span'),
+        ]
+
+    def _login(self, Browser: browser.Browser):
+        Username = Browser.getElementByID('id-username')
+        if not Username:
+            return
+
+        Actions = self.loginCommands(self._Config)
+
+        if Actions:
+            Browser.doActions(Actions)
+
+    def _submitRelease(self, DiscID: discid.Disc, Release: dict):
+        Browser = browser.Browser(self._Config)
+        Actions = [
+            (BrowserCommand.FILL,
+             BrowserSearch.ID,
+             'id-filter-release.query',
+             Release['id'])
+        ]
+
+        Browser.browse(
+            DiscID.submission_url,
+            Actions,
+            lambda Browser: self._login(Browser)
+        )
+
+        if utils.yesno('Submitted'):
+            return
+
+    @classmethod
+    def CDStubCommands(cls, Title: str, Artist: str, Tracks: list):
+        return [
+            (BrowserCommand.CLICK, BrowserSearch.ID, 'ui-id-1'), # Release info tab
+            # Title field
+            (BrowserCommand.FILL,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[1]/td[2]/table/tbody/tr/td/input',
+             Title),
+            # Artist field
+            (BrowserCommand.FILL,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[3]/td[2]/div/div[1]/input',
+             Artist),
+            # Primary type dropdown
+            (BrowserCommand.SELECT,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[11]/td[2]/select',
+             # 1 - Album
+             '1'),
+            # Status dropdown
+            (BrowserCommand.SELECT,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[13]/td[2]/select',
+             # 1 - Official
+             '1'),
+            # Language dropdown
+            (BrowserCommand.SELECT,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[14]/td[2]/select',
+             # 120 - English
+             '120'),
+            # Script dropdown
+            (BrowserCommand.SELECT,
+             BrowserSearch.XPATH,
+             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[15]/td[2]/select',
+             # 28 - Latin
+             '28'),
+            (BrowserCommand.CLICK, BrowserSearch.ID, 'ui-id-3'), # Tracklist tab
+            (BrowserCommand.CLICK, BrowserSearch.ID, 'ui-id-11'), # CD stub tab
+            # Release field ID: import-release
+            (BrowserCommand.FILL,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[1]/td[2]/input',
+             Title),
+            # Artist field ID: import-artist
+            (BrowserCommand.FILL,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[2]/td[2]/input',
+             Artist),
+            # Track count field ID: import-track-count
+            (BrowserCommand.FILL,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[3]/td[2]/input',
+             str(len(Tracks))),
+            # Search button
+            (BrowserCommand.CLICK,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[3]/td[3]/button'),
+        ]
+
+    @classmethod
+    def CDStubReleaseCommands(cls):
+        return [
+            # Select found release.
+            (BrowserCommand.CLICK,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[3]/div/a'),
+            # Add medium button
+            (BrowserCommand.CLICK,
+             BrowserSearch.XPATH,
+             '/html/body/div[6]/div[2]/div[4]/button[2]'),
+        ]
+
+    def _submitCDStub(self, DiscID: discid.Disc, CDStub: dict):
+        Browser = browser.Browser(self._Config)
+        Actions = self.CDStubCommands(
+            CDStub['title'], CDStub['artist'], CDStub['track-list']
+        )
+
+        Browser.browse(
+            'https://musicbrainz.org/release/add',
+            Actions,
+            lambda Browser: self._login(Browser)
+        )
+
+        # If we have one search result, use it.
+        SearchResult = Browser.getElementByXPath('/html/body/div[6]/div[2]/div[3]/div')
+        if SearchResult.is_empty():
+            print('No search results')
+        elif len(SearchResult) == 1:
+            Actions = self.CDStubReleaseCommands()
+            Browser.doActions(Actions)
+        else:
+            print('Multiple search results, pick one')
+
+        if utils.yesno('Submitted'):
+            return
+
     def getDiscInfo(
             self,
-            Disc: discid.Disc
+            DiscIDDisc: discid.Disc
     ) -> DiscInfo:
-        logging.debug(f'Querying musicbrainz for discid: {Disc}')
+        logging.debug(f'Querying musicbrainz for discid: {DiscIDDisc}')
 
         Includes = ['artist-credits', 'recordings', 'release-groups']
         try:
-            Releases = mb.get_releases_by_discid(
-                Disc.id,
-                toc=Disc.toc_string,
+            Info = mb.get_releases_by_discid(
+                DiscIDDisc.id,
+                toc=DiscIDDisc.toc_string,
                 includes=Includes
             )
-            return DiscInfo(Releases, Disc)
-
         except mb.WebServiceError as Error:
             logging.error(f'Musicbrainz error:: {Error}')
             raise Error
+
+        logging.debug(f'MB info: {Info}')
+
+        def printArtist(Artist: List, Indent: str = ''):
+            print(Indent, end='')
+            for Credit in Artist:
+                if isinstance(Credit, str):
+                    print(f' {Credit} ', end='')
+                    continue
+                print(f'{Credit["artist"]["name"]}', end='')
+            print('')
+
+
+        def printMedium(Medium: dict, Indent: str = ''):
+            print(f'{Indent}  Medium {Medium["format"]}')
+            for Track in Medium['track-list']:
+                print(
+                    f'{Indent}    {Track["number"]:>02} '
+                    f'{Track["recording"]["title"]}'
+                )
+
+        def printRelease(Release: dict, Indent: str = ''):
+            print(f'{Indent}{Release["title"]}')
+            printArtist(Release['artist-credit'], Indent=f'{Indent}  ')
+            for Medium in Release['medium-list']:
+                printMedium(Medium, Indent=f'{Indent}  ')
+
+        def queryRelease(Releases: List, DiscIDDisc: discid.Disc):
+            while True:
+                ReleaseTitles = [Release['title'] for Release in Releases]
+                Choice, Result = utils.menu(
+                    f'DiscID {DiscIDDisc.id} releases, select one',
+                    ReleaseTitles
+                )
+                Release = Releases[Choice]
+                print('Chosen release:')
+                printRelease(Release, Indent='  ')
+                if utils.yesno('Process this release'):
+                    return Release
+
+        def findMedium(Media: List, Release: dict, DiscIDDisc: discid.Disc):
+            for Count, Medium in enumerate(Media):
+                print(f'{Medium["disc-list"]}')
+                assert len(Medium['disc-list']) == 1, 'unexpected multiple discs in medium'
+
+                MediumDisc = Medium['disc-list'][0]
+                print(f'MediumDisc: {MediumDisc}')
+                if MediumDisc['id'] == DiscIDDisc.id:
+                    DiscNum = Count+1
+                    return Medium, DiscNum
+            return None, None
+
+        def queryMedium(Media: List, Release: dict):
+            while True:
+                MediumInfo = [
+                    f'{Medium["format"]} {len(Medium["track-list"])} tracks'
+                    for Medium in Media
+                ]
+                Choice, Result = utils.menu(
+                    f'Release media for {Release["title"]}, select one',
+                    MediumInfo
+                )
+                Medium = Media[Choice]
+                print('Chosen medium:')
+                printMedium(Medium, Indent='  ')
+                if utils.yesno('Process this medium'):
+                    DiscNum = Choice+1
+                    return Medium, DiscNum
+
+        def processReleases(
+                Disc: dict, Sectors: int, Offsets: list, DiscIDDisc: discid.Disc
+        ):
+            Releases = Disc['release-list']
+
+            Release = Releases[0]
+
+            if len(Releases) != 1:
+                Release = queryRelease(Releases, DiscIDDisc)
+
+            ID = Release['id']
+            Title = Release['title']
+            Date = Release.get('date', None)
+            ArtistCredits = Release['artist-credit']
+            Artists = []
+            for Artist in ArtistCredits:
+                if isinstance(Artist, str):
+                    continue
+                Artists.append(Artist['artist']['name'])
+
+            Barcode = Release.get('barcode', None)
+            if Barcode == 'None':
+                Barcode = None
+
+            Media = Release['medium-list']
+            Medium = Media[0]
+            DiscNum = None
+            if len(Media) != 1:
+                Medium = None
+
+                # See if there's a match to the DiscID
+                Medium, DiscNum = findMedium(Media, Release, DiscIDDisc)
+
+                if not Medium:
+                    Medium, DiscNum = queryMedium(Media, Release)
+
+            TrackList = Medium['track-list']
+
+            return DiscInfo(
+                self._Config,
+                Sectors,
+                Offsets,
+                ID,
+                Date,
+                Artists,
+                Title,
+                TrackList,
+                Barcode,
+                DiscNum
+            ), Release
+
+        def processCDStub(Stub: dict):
+            ID = Stub['id']
+            Title = Stub['title']
+            Date = None
+            Artists = []
+            Artists.append(Stub['artist'])
+            Barcode = None
+
+            TrackList = []
+            for Number, Track in enumerate(Stub['track-list']):
+                Track['number'] = Number+1
+                Track['recording'] = {
+                    'id': ID + "_track_" + str(Number+1),
+                    'title': Track['title'],
+                    'artist-credit-phrase': ' '.join(Artists),
+                }
+                TrackList.append(Track)
+
+            DiscNum = None
+
+            return DiscInfo(
+                self._Config,
+                None,
+                None,
+                ID,
+                Date,
+                Artists,
+                Title,
+                TrackList,
+                Barcode,
+                DiscNum
+            )
+
+        Disc = Info.get('disc', None)
+
+        if Disc:
+            # This is a MusicBrainz entry.
+            logging.debug(f'DiscID match: {Disc}')
+            print(f'Disc: {Disc}')
+            DiscInf, Release = processReleases(
+                Disc, Disc['sectors'], Disc['offset-list'], DiscIDDisc
+            )
+            return DiscInf
+
+        CDStub = Info.get('cdstub', None)
+        if CDStub:
+            # This is a MusicBrainz CD stub.
+            logging.debug(f'CD stub: {CDStub}')
+            print(
+                f'DiscID {DiscIDDisc.id} not found and no releases, consider '
+                'submitting to MusicBrainz'
+            )
+            print(f'URL: {DiscIDDisc.submission_url}')
+            print(f'CDStub: {CDStub["artist"]} {CDStub["title"]}')
+            if utils.yesno('Submit to MusicBrainz'):
+                Browser = browser.Browser(self._Config)
+                self._submitCDStub(DiscIDDisc, CDStub)
+            return processCDStub(CDStub)
+
+        ReleaseList = Info.get('release-list', None)
+        if ReleaseList:
+            # This is a MusicBrainz release list.
+            logging.debug(f'Release list: {ReleaseList}')
+
+            DiscInf, Release = processReleases(Info, None, None, DiscIDDisc)
+
+            print(
+                f'DiscID {DiscIDDisc.id} not found, consider submitting to '
+                'MusicBrainz'
+            )
+            print(f'URL: {DiscIDDisc.submission_url}')
+            print(f'Release ID: {DiscInf.ID}')
+            print(f'Release title: {DiscInf.Title}')
+            if utils.yesno('Submit to MusicBrainz'):
+                self._submitRelease(DiscIDDisc, Release)
+            return DiscInf
+
+        ID = Info.get('id', None)
+        if ID:
+            def processValue(Key: str):
+                Result = Info.get(Key, None)
+                if Result == 'None':
+                    return None
+                return Result
+
+            # This is a disc info cache entry.
+            logging.debug(f'Cached info: {Info}')
+            ID = ID
+            Sectors = Info.get('sectors')
+            Offsets = Info.get('offsets')
+            Date = processValue('date')
+            Artists = Info.get('artists')
+            Title = Info.get('title')
+            Barcode = processValue('barcode')
+            Tracks = Info.get('tracks')
+            DiscNum = processValue('discnum')
+
+            return DiscInfo(
+                self._Config,
+                Sectors,
+                Offsets,
+                ID,
+                Date,
+                Artists,
+                Title,
+                Tracks,
+                Barcode,
+                DiscNum
+            )
 
 
 def discInfoIsComplete(DiscInf: dict) -> bool:
@@ -428,9 +650,29 @@ def discInfoToDict(DiscInf: DiscInfo):
     return DiscInfoDict
 
 
-def getDiscInfoFromDict(Info: dict):
+def getDiscInfoFromDict(Config: config.Config, Info: dict):
     assert Info, 'No dict for disc info'
-    return DiscInfo(Info)
+
+    Barcode = Info['barcode']
+    if Barcode == 'None':
+        Barcode = None
+
+    DiscNum = Info['discnum']
+    if DiscNum == 'None':
+        DiscNum = None
+
+    return DiscInfo(
+        Config['musicbrainz'],
+        Info['sectors'],
+        Info['offsets'],
+        Info['id'],
+        Info['date'],
+        Info['artists'],
+        Info['title'],
+        Info['tracks'],
+        Barcode,
+        DiscNum,
+    )
 
 
 def discIDToDict(DiscID: discid.Disc):

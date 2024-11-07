@@ -108,7 +108,7 @@ def test_collection(
                 print(f'DiscInfoMap: {DiscInfoMap}')
 
                 DiscID = mb.getDiscIDFromDict(DiscIDMap) if DiscIDMap else None
-                DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap) if DiscInfoMap else None
+                DiscInfo = mb.getDiscInfoFromDict(Config, DiscInfoMap) if DiscInfoMap else None
                 assert DiscID
                 assert DiscInfo
                 print(f'DiscID: {DiscID}')

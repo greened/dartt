@@ -100,7 +100,7 @@ class Collection:
                     DiscInfo = self._MB.getDiscInfo(DiscID)
                     self._writeCacheEntry(DiscID, DiscIDPath, DiscInfo, DiscInfoPath)
                 else:
-                    DiscInfo = mb.getDiscInfoFromDict(DiscInfoMap)
+                    DiscInfo = mb.getDiscInfoFromDict(self._Config, DiscInfoMap)
 
             if DiscID or DiscInfo:
                 yield DiscID, DiscInfo
