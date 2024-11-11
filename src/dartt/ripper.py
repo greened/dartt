@@ -81,6 +81,7 @@ class CDParanoiaRipper(AudioRipper):
         super().__init__(Config)
         self.CDParanoia = Config.getAudioRipperCommand()
         self.ArchivePath = Path(Config.getAudioArchiveDir())
+        self.ExtraArgs = Config.getAudioRipperArgs()
 
     def getRippedPath(self, TempDir: Path, Track: AudioTrack):
         return TempDir / f'track{Track.Number:>02}.cdda.wav'
@@ -101,6 +102,12 @@ class CDParanoiaRipper(AudioRipper):
         )
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
+        logging.debug(
+            f'Ripping disc: {Disc}'
+        )
+        logging.debug(
+            f'Ripping tracks: {Disc.getTrackInfo()}'
+        )
         with TemporaryDirectory() as TempDir:
             TracksToRip = []
             with chdir(TempDir):
@@ -120,7 +127,10 @@ class CDParanoiaRipper(AudioRipper):
                     TracksToRip = Disc.getTrackInfo()
 
                 if RipAll and self._Delay == 0:
-                    subprocess.run([self.CDParanoia, '--batch'])
+                    Cmd = [self.CDParanoia]
+                    Cmd += self.ExtraArgs
+                    Cmd.append('--batch')
+                    subprocess.run(Cmd)
                 else:
                     for TrackInfo in TracksToRip:
                         time.sleep(self._Delay)
@@ -130,16 +140,16 @@ class CDParanoiaRipper(AudioRipper):
                         RippedPath = self.getRippedPath(
                             Path(TempDir), TrackInfo
                         )
-                        subprocess.run(
-                            [
-                                self.CDParanoia,
-                                str(TrackInfo.Number),
-                                str(RippedPath)
-                            ]
-                        )
+                        Cmd = [self.CDParanoia]
+                        Cmd += self.ExtraArgs
+                        Cmd += [ str(TrackInfo.Number), str(RippedPath) ]
+                        subprocess.run(Cmd)
 
 
             Tracks = []
+            logging.debug(
+                f'Processing tracks: {Disc.getTrackInfo()}'
+            )
             for TrackInfo in Disc.getTrackInfo():
                 # TODO: Make this configurable.
                 RippedPath = self.getRippedPath(Path(TempDir), TrackInfo)

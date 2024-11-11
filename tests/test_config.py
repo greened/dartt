@@ -65,6 +65,8 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
 
     'AudioRipperDelay, ExpectedAudioRipperDelay,'
 
+    'AudioRipperArgs, ExpectedAudioRipperArgs,'
+
     'AudioArchiveSubpath, ExpectedAudioArchiveSubpath,'
 
     'AudioTranscoder, ExpectedAudioTranscoder,'
@@ -107,6 +109,9 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
             ([ ('', Config.defaultAudioRipperDelay()) ] +
              [ (str(Config.defaultAudioRipperDelay()),
                 str(Config.defaultAudioRipperDelay())) ]),
+            # Audio ripper args
+            ([ ('', []) ] +
+             [ ('-o 10', ['-o', '10']) ]),
             # Audio archive
             [ ('', str(Config.defaultAudioArchiveSubpath())),
               (str(Config.defaultAudioArchiveSubpath()),
@@ -152,6 +157,7 @@ def test_config_gen(
         AudioQuality, ExpectedAudioQuality,
         AudioRipper, ExpectedAudioRipper,
         AudioRipperDelay, ExpectedAudioRipperDelay,
+        AudioRipperArgs, ExpectedAudioRipperArgs,
         AudioArchiveSubpath, ExpectedAudioArchiveSubpath,
         AudioTranscoder, ExpectedAudioTranscoder,
         AudioTranscodeSubpath, ExpectedAudioTranscodeSubpath,
@@ -227,6 +233,7 @@ def test_config_gen(
                 str(BaseOutputDir), # Specify base directory.
                 getValueKey(AudioRipper, Config.audioRippers()),
                 AudioRipperDelay,
+                AudioRipperArgs,
                 defaultInputOrPath(AudioArchiveSubpath),
                 getValueKey(AudioTranscoder, Config.audioTranscoders()),
                 getValueKey(AudioQuality, Config.qualities()),
@@ -259,6 +266,7 @@ def test_config_gen(
             'audio': {
                 'ripper': str(sh.which(ExpectedAudioRipper)).strip(),
                 'ripper_delay': ExpectedAudioRipperDelay,
+                'ripper_args': ExpectedAudioRipperArgs,
                 'archive_output_dir': str(BaseOutputDir / ExpectedAudioArchiveSubpath),
                 'transcoder': str(sh.which(ExpectedAudioTranscoder)).strip(),
                 'quality': ExpectedAudioQuality,
@@ -303,6 +311,7 @@ def test_config_dict(
             'quality': 'High',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '5',
+            'ripper_args': ['-o','10'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/flac',
             'transcode_output_dir': '/home/me/music',
@@ -372,6 +381,7 @@ def test_api(
     ExpectedAudioRipperType = Path(Config._items['audio']['ripper']).name
     ExpectedAudioRipperCommand = Config._items['audio']['ripper']
     ExpectedAudioRipperDelay = int(Config._items['audio']['ripper_delay'])
+    ExpectedAudioRipperArgs = Config._items['audio']['ripper_args']
     ExpectedAudioTranscoderType = (
         Path(Config._items['audio']['transcoder']).name
     )
@@ -380,6 +390,7 @@ def test_api(
     assert Config.getAudioRipperType() == ExpectedAudioRipperType
     assert Config.getAudioRipperCommand() == ExpectedAudioRipperCommand
     assert Config.getAudioRipperDelay() == ExpectedAudioRipperDelay
+    assert Config.getAudioRipperArgs() == ExpectedAudioRipperArgs
     assert Config.getAudioTranscoderType() == ExpectedAudioTranscoderType
     assert Config.getAudioTranscoderCommand() == ExpectedAudioTranscoderCommand
     assert Config.getAudioArchiveDir() == ExpectedAudioArchiveDir
@@ -413,6 +424,7 @@ def test_reconfig(
             'quality': 'High',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '3',
+            'ripper_args': ['-o', '10'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -441,6 +453,7 @@ def test_reconfig(
             'quality': 'Low',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '5',
+            'ripper_args': ['-o', '20'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -491,6 +504,7 @@ def test_reconfig(
                 '',  # Default base directory
                 '',  # Default ripper
                 '5', # Audio ripper delay
+                '-o 20', # Audio ripper args
                 '',  # Default audio archive path
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
@@ -565,6 +579,7 @@ def test_partial_config_gen(
                 str(BaseOutputDir), # Specify base directory.
                 '',                 # Default audio ripper
                 '',                 # Default audio ripper delay
+                '',                 # Default audio ripper args
                 '',                 # Default audio archive patch
                 '',                 # Default audio transcoder
                 '',                 # Default audio quality
@@ -588,6 +603,7 @@ def test_partial_config_gen(
                 'quality': Config.defaultQuality(),
                 'ripper': str(sh.which(Config.defaultAudioRipper())).strip(),
                 'ripper_delay': str(Config.defaultAudioRipperDelay()),
+                'ripper_args': Config.defaultAudioRipperArgs(),
                 'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath()),
                 'transcoder': str(sh.which(Config.defaultAudioTranscoder())).strip(),
                 'transcode_output_dir': str(BaseOutputDir / Config.defaultAudioTranscodeSubpath()),
@@ -633,6 +649,7 @@ def test_reconfig_bad_default(
             'quality': 'High',
             'ripper': '/usr/bin/cdparanoia\n',
             'ripper_delay': '2',
+            'ripper_args': ['-o', '5'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -661,6 +678,7 @@ def test_reconfig_bad_default(
             'quality': 'Low',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '6',
+            'ripper_args': ['-o', '10'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -711,6 +729,7 @@ def test_reconfig_bad_default(
                 '',  # Default base directory
                 '0', # Default audio ripper
                 '6', # Audio ripper delay
+                '-o 10', # Audio ripper args
                 '',  # Default audio archive path
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
@@ -755,6 +774,7 @@ def test_reconfig_bad_input(
             'quality': 'High',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '2',
+            'ripper_args': ['-o', '10'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -783,6 +803,7 @@ def test_reconfig_bad_input(
             'quality': 'Low',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '6',
+            'ripper_args': ['-o', '15'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -837,6 +858,7 @@ def test_reconfig_bad_input(
                 '-2',   # Bad Audio ripper delay
                 '2.4',  # Audio ripper delay
                 '6', # Audio ripper delay
+                '-o 15', # Audio ripper args
                 '',  # Default audio archive path
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
@@ -909,6 +931,7 @@ def test_reconfig_missing_item(
             'quality': 'Low',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '6',
+            'ripper_args': ['-o', '10'],
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
@@ -959,6 +982,7 @@ def test_reconfig_missing_item(
                 '',  # Default base directory
                 '0', # Default audio ripper
                 '6', # Audio ripper delay
+                '-o 10', # Audio ripper args
                 '',  # Default audio archive path
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality

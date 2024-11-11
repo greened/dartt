@@ -195,6 +195,7 @@ def configFactory(
             'quality': 'Very High',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '0',
+            'ripper_args': [],
             'archive_output_dir': str(tmp_path / 'home/me/archive/audio'),
             'transcoder': '/usr/bin/flac',
             'transcode_output_dir': str(tmp_path / 'home/me/music'),
@@ -799,8 +800,22 @@ def commandFactory(
     return makeCommand
 
 class MockCDParanoiaCommand:
+    def __init__(self):
+        self._ExtraArgs = None
+
+    def setExtraArgs(self, Args: list):
+        self._ExtraArgs = Args
+        return self
+
     def run(self, CDTracks, Args):
-        if Args[1] == '--batch':
+        if '-o' in Args:
+            assert self._ExtraArgs, "Extra args not passed to ripper"
+            assert len(self._ExtraArgs) == 2, "Wrong number of extra args"
+        else:
+            assert not self._ExtraArgs, \
+                "Extra args unexpectedly passed to ripper command"
+
+        if '--batch' in Args:
             for Track in CDTracks:
                 File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
                 print(f'Ripping to {File}')
@@ -809,6 +824,13 @@ class MockCDParanoiaCommand:
 
         TrackNum = Args[1]
         OutFileName = Args[2]
+
+        if TrackNum == '-o':
+            assert TrackNum == self._ExtraArgs[0]
+            assert OutFileName == self._ExtraArgs[1]
+
+            TrackNum = Args[3]
+            OutFileName = Args[4]
 
         for Track in CDTracks:
             if str(Track.Number) == str(TrackNum):

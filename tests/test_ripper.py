@@ -133,9 +133,9 @@ def test_rerip(
         # Make some ripped tracks exist.
         for Track in CDTracks:
             if Track.Number % 2 == 0:
-                RippedPath = Ripper.getArchivedPath(Track)
-                RippedPath.parent.mkdir(parents=True, exist_ok=True)
-                RippedPath.touch()
+                ArchivedPath = Ripper.getArchivedPath(Track)
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                ArchivedPath.touch()
 
         # Say that we want to skip ripping existing tracks.
         Input = inputSequenceFactory(
@@ -275,3 +275,136 @@ def test_rip_multiple_media(
             assert RippedTrack.Number == CDTrack.Number
             assert RippedTrack.Title ==  CDTrack.Title
             assert RippedTrack.Artist == CDTrack.Artist
+
+
+def test_rip_extra_args(
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    MB = MBFactory()
+
+    RipperArgs = ['-o', '10']
+    Config['audio']['ripper_args'] = RipperArgs
+    CDParanoiaCommand = CDParanoiaCommandFactory().setExtraArgs(RipperArgs)
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        Ripper = CDParanoiaRipper(Config)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          commandFactory(Name, 'password')))
+
+
+        RippedTracks = Ripper.rip(CD)
+
+        assert len(RippedTracks) == len(CDTracks)
+
+        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = (
+                Path(Config.getAudioArchiveDir()) /
+                f'{CDTrack.Disc.Artists[0]}' /
+                f'{CDTrack.Disc.Title}' /
+                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+            )
+
+            assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
+            assert Ripper.getArchivedPath(RippedTrack).exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
+
+
+def test_rerip_extra_args(
+    tmp_path,
+    monkeypatch,
+    configFactory,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    inputSequenceFactory,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    MB = MBFactory()
+
+    RipperArgs = ['-o', '10']
+    Config['audio']['ripper_args'] = RipperArgs
+    CDParanoiaCommand = CDParanoiaCommandFactory().setExtraArgs(RipperArgs)
+
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        Ripper = CDParanoiaRipper(Config)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          commandFactory(Name, 'password')))
+
+        # Make some ripped tracks exist.
+        for Track in CDTracks:
+            if Track.Number % 2 == 0:
+                ArchivedPath = Ripper.getArchivedPath(Track)
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                ArchivedPath.touch()
+
+        # Say that we want to skip ripping existing tracks.
+        Input = inputSequenceFactory(
+            [response for response in itertools.repeat('n', len(CDTracks) // 2)]
+        )
+
+        def genInput(Prompt: str):
+            print(Prompt)
+            return Input.generateInput()
+
+        M.setattr('builtins.input', genInput)
+
+        RippedTracks = Ripper.rip(CD)
+
+        assert len(RippedTracks) == len(CDTracks) // 2
+
+        for RippedTrack in RippedTracks:
+            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+            assert ExpectedPath.exists()

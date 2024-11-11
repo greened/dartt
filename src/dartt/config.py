@@ -120,6 +120,16 @@ class Config:
         return '0'
 
     @classmethod
+    def defaultAudioRipperArgs(cls):
+        """ Return the default audio ripper args.
+
+        :param cls: The Config class
+        :returns: The default audio ripper args
+
+        """
+        return []
+
+    @classmethod
     def defaultAudioArchiveSubpath(cls):
         """ Return the default subpath under the base path for archived audio.
 
@@ -281,6 +291,9 @@ class Config:
         assert self._items['audio']['ripper_delay'].isdigit()
         return int(self._items['audio']['ripper_delay'])
 
+    def getAudioRipperArgs(self) -> int:
+        return self._items['audio']['ripper_args']
+
     def getAudioTranscoderType(self) -> str:
         return Path(self._items['audio']['transcoder']).name
 
@@ -384,6 +397,16 @@ class Config:
                         'ripper_delay', self.defaultAudioRipperDelay()
                     ) or self.defaultAudioRipperDelay())
                 ))
+            )
+
+            self._items['audio']['ripper_args'] = (
+                utils.query(
+                    'Extra ripper arguments',
+                    ' '.join(self._items['audio'].get(
+                        'ripper_args', self.defaultAudioRipperArgs()
+                    )) + ' '  # Add space for non-empty default.  Otherwise
+                              # query will not accept empty input.
+                ).split()
             )
 
             DefaultAudioArchiveOutputDirectory = (
@@ -525,6 +548,7 @@ class Config:
                 'quality': '',
                 'ripper': '',
                 'ripper_delay': '',
+                'ripper_args': [],
                 'archive_output_dir': '',
                 'transcoder': '',
                 'transcode_output_dir': '',
