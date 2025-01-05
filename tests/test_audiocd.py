@@ -30,6 +30,7 @@ import dartt.config as config
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
+import dartt.transcoder as transcoder
 
 def test_audiocd(
     tmp_path,
@@ -130,6 +131,7 @@ def test_audiocd_transcode(
     DiscID = DiscIDFactory()
     MB = MBFactory()
     CDParanoiaCommand = CDParanoiaCommandFactory()
+    FlacCommand = FlacCommandFactory()
 
     with monkeypatch.context() as M:
         M.setattr(
@@ -157,15 +159,17 @@ def test_audiocd_transcode(
                           else commandFactory(Name, 'password')))
 
         RippedTracks = CD.rip(Config)
-
         assert len(RippedTracks) == len(CDTracks)
 
-        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+        TranscodedTracks = CD.transcode(Config)
+        assert len(TranscodedTracks) == len(CDTracks)
+
+        Transcoder = transcoder.FlacTranscoder(Config)
+
+        for TranscodedTrack, CDTrack in zip(TranscodedTracks, CDTracks):
+            ArchivedPath, TranscodedPath, AudioTrack = TranscodedTrack
+            ExpectedPath = Transcoder.getTranscodedPath(AudioTrack)
             assert ExpectedPath.exists()
-            assert RippedTrack.Number == CDTrack.Number
-            assert RippedTrack.Title ==  CDTrack.Title
-            assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_audiocd_dirs(

@@ -22,7 +22,7 @@ from abc import ABC, abstractmethod
 import discid
 import logging
 from pathlib import Path
-from typing import List
+from typing import List, Tuple
 
 import dartt.config as config
 import dartt.device as device
@@ -94,11 +94,15 @@ class AudioCD(disc.AudioDisc):
         Ripper = ripper.createAudioRipper(Config)
         return Ripper.rip(self)
 
-    def transcode(self, Config: config.Config) -> List[disc.AudioTrack]:
+    def transcode(
+            self, Config: config.Config
+    ) -> List[Tuple[Path, Path, disc.AudioTrack]]:
         from dartt.transcoder import createAudioTranscoder
 
         Ripper = ripper.createAudioRipper(Config)
         Transcoder = createAudioTranscoder(Config)
+
+        Result = list()
 
         for Track in self.getTrackInfo():
             RippedPath = Ripper.getArchivedPath(Track)
@@ -107,8 +111,13 @@ class AudioCD(disc.AudioDisc):
 
             TranscodedPath = Transcoder.getTranscodedPath(Track)
             if not TranscodedPath.exists():
-                Result = Transcoder.transcode(RippedPath, Track)
-                assert Result.exists()
+                TranscodePath = Transcoder.transcode(RippedPath, Track)
+                assert TranscodePath.exists()
+            Result.append(
+                (RippedPath, TranscodedPath, disc.AudioTrack(Track))
+            )
+
+        return Result
 
     def __repr__(self):
         return (
