@@ -171,6 +171,26 @@ class Config:
         return Path('music')
 
     @classmethod
+    def audioTaggers(cls):
+        """ Return all supported audio taggers.
+
+        :param cls: The Config class
+        :returns: Supported audio taggers
+
+        """
+        return [ 'metaflac' ]
+
+    @classmethod
+    def defaultAudioTagger(cls):
+        """ Return the default audio tagger.
+
+        :param cls: The Config class
+        :returns: The default audio tagger
+
+        """
+        return cls.audioTaggers()[0]
+
+    @classmethod
     def videoRippers(cls):
         """ Return all supported video rippers.
 
@@ -299,6 +319,12 @@ class Config:
 
     def getAudioTranscoderCommand(self) -> str:
         return self._items['audio']['transcoder']
+
+    def getAudioTaggerType(self) -> str:
+        return Path(self._items['audio']['tagger']).name
+
+    def getAudioTaggerCommand(self) -> str:
+        return self._items['audio']['tagger']
 
     def getAudioArchiveDir(self) -> str:
         return self._items['audio']['archive_output_dir']
@@ -454,6 +480,22 @@ class Config:
                 )
             )
 
+        AudioTaggers = [Tagger for Tagger in self.audioTaggers()
+                            if found(Tagger)]
+        if AudioTaggers:
+            DefaultTagger = (self.defaultAudioTagger()
+                                 if self.defaultAudioTagger()
+                                 in AudioTaggers
+                                 else AudioTaggers[0])
+            self._items['audio']['tagger'] = str(sh.which(
+                utils.menu(
+                    'Default audio tagger',
+                    AudioTaggers,
+                    self.getAudioTaggerType() or DefaultTagger
+                )[1]
+            )).strip()
+
+
         VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
         if VideoRippers:
             DefaultVideoRipper = (self.defaultVideoRipper()
@@ -552,6 +594,7 @@ class Config:
                 'archive_output_dir': '',
                 'transcoder': '',
                 'transcode_output_dir': '',
+                'tagger': '',
             },
             'video': {
                 'quality': '',

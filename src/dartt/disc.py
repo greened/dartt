@@ -37,7 +37,7 @@ class AudioTrack(Track):
         self._TrackInfo = TrackInfo
 
     @property
-    def Disc(self):
+    def Disc(self) -> mb.DiscInfo:
         return self._TrackInfo.Disc
 
     @property
@@ -53,8 +53,19 @@ class AudioTrack(Track):
         return self._TrackInfo.Artist
 
     def transcode(self, Config: config.Config) -> Path:
+        import dartt.transcoder as transcoder
         Transcoder = transcoder.createAudioTranscoder(Config)
         return Transcoder.transcode(self)
+
+    def tag(
+            self,
+            ArchivePath: Path,
+            TranscodePath: Path,
+            Config: config.Config
+    ) -> Path:
+        import dartt.tagger as tagger
+        Tagger = tagger.createAudioTagger(Config)
+        return Tagger.tag(ArchivePath, TranscodePath, self)
 
     def __repr__(self) -> str:
         return f'{self.Number}. {self.Title} - {self.Artist}'
@@ -89,3 +100,4 @@ class AudioDisc(Disc):
 class VideoDisc(Disc):
     def __init__(self):
         super().__init__()
+

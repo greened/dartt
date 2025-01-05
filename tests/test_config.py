@@ -73,6 +73,8 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
 
     'AudioTranscodeSubpath, ExpectedAudioTranscodeSubpath,'
 
+    'AudioTagger, ExpectedAudioTagger,'
+
     'VideoQuality, ExpectedVideoQuality,'
 
     'VideoRipper, ExpectedVideoRipper,'
@@ -123,6 +125,9 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
             [ ('', str(Config.defaultAudioTranscodeSubpath())),
               (str(Config.defaultAudioTranscodeSubpath()),
                str(Config.defaultAudioTranscodeSubpath())) ],
+            # Audio tagger
+            ([ ('', Config.defaultAudioTagger()) ] +
+             [ (Coder, Coder) for Coder in Config.audioTaggers() ]),
             # Video quality
             ([ ('', Config.defaultQuality()) ] +
              [ (Quality, Quality) for Quality in Config.qualities() ]),
@@ -161,6 +166,7 @@ def test_config_gen(
         AudioArchiveSubpath, ExpectedAudioArchiveSubpath,
         AudioTranscoder, ExpectedAudioTranscoder,
         AudioTranscodeSubpath, ExpectedAudioTranscodeSubpath,
+        AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
@@ -238,6 +244,7 @@ def test_config_gen(
                 getValueKey(AudioTranscoder, Config.audioTranscoders()),
                 getValueKey(AudioQuality, Config.qualities()),
                 defaultInputOrPath(AudioTranscodeSubpath),
+                getValueKey(AudioTagger, Config.audioTaggers()),
                 getValueKey(VideoRipper, Config.videoRippers()),
                 defaultInputOrPath(VideoArchiveSubpath),
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
@@ -271,6 +278,7 @@ def test_config_gen(
                 'transcoder': str(sh.which(ExpectedAudioTranscoder)).strip(),
                 'quality': ExpectedAudioQuality,
                 'transcode_output_dir': str(BaseOutputDir / ExpectedAudioTranscodeSubpath),
+                'tagger': str(sh.which(ExpectedAudioTagger)).strip(),
             },
             'video': {
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
@@ -315,6 +323,7 @@ def test_config_dict(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/flac',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Low',
@@ -386,6 +395,10 @@ def test_api(
         Path(Config._items['audio']['transcoder']).name
     )
     ExpectedAudioTranscoderCommand = Config._items['audio']['transcoder']
+    ExpectedAudioTaggerType = (
+        Path(Config._items['audio']['tagger']).name
+    )
+    ExpectedAudioTaggerCommand = Config._items['audio']['tagger']
     ExpectedAudioArchiveDir = Config._items['audio']['archive_output_dir']
     assert Config.getAudioRipperType() == ExpectedAudioRipperType
     assert Config.getAudioRipperCommand() == ExpectedAudioRipperCommand
@@ -394,6 +407,8 @@ def test_api(
     assert Config.getAudioTranscoderType() == ExpectedAudioTranscoderType
     assert Config.getAudioTranscoderCommand() == ExpectedAudioTranscoderCommand
     assert Config.getAudioArchiveDir() == ExpectedAudioArchiveDir
+    assert Config.getAudioTaggerType() == ExpectedAudioTaggerType
+    assert Config.getAudioTaggerCommand() == ExpectedAudioTaggerCommand
 
     ExpectedVideoRipperType = Path(Config._items['video']['ripper']).name
     ExpectedVideoRipperCommand = Config._items['video']['ripper']
@@ -428,6 +443,7 @@ def test_reconfig(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Low',
@@ -457,6 +473,7 @@ def test_reconfig(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'High',
@@ -509,6 +526,7 @@ def test_reconfig(
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
                 '',  # Default audio transcode path
+                '',  # Default audio tagger
                 '',  # Default video ripper
                 '',  # Default video archive path
                 '',  # Default video transcoder
@@ -584,6 +602,7 @@ def test_partial_config_gen(
                 '',                 # Default audio transcoder
                 '',                 # Default audio quality
                 '',                 # Default audio transcode path
+                '',                 # Default audio tagger
             ]
         )
 
@@ -607,6 +626,7 @@ def test_partial_config_gen(
                 'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath()),
                 'transcoder': str(sh.which(Config.defaultAudioTranscoder())).strip(),
                 'transcode_output_dir': str(BaseOutputDir / Config.defaultAudioTranscodeSubpath()),
+                'tagger': str(sh.which(Config.defaultAudioTagger())).strip(),
             },
             'video': {
                 'quality': '',
@@ -653,6 +673,7 @@ def test_reconfig_bad_default(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Low',
@@ -682,6 +703,7 @@ def test_reconfig_bad_default(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'High',
@@ -734,6 +756,7 @@ def test_reconfig_bad_default(
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
                 '',  # Default audio transcode path
+                '',  # Default audio tagger
                 '',  # Default video ripper
                 '',  # Default video archive path
                 '',  # Default video transcoder
@@ -778,6 +801,7 @@ def test_reconfig_bad_input(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Low',
@@ -807,6 +831,7 @@ def test_reconfig_bad_input(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'High',
@@ -863,6 +888,7 @@ def test_reconfig_bad_input(
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
                 '',  # Default audio transcode path
+                '',  # Default audio tagger
                 '',  # Default video ripper
                 '',  # Default video archive path
                 '',  # Default video transcoder
@@ -906,6 +932,7 @@ def test_reconfig_missing_item(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Low',
@@ -935,6 +962,7 @@ def test_reconfig_missing_item(
             'archive_output_dir': '/home/me/archive/audio',
             'transcoder': '/usr/bin/oggenc',
             'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'High',
@@ -987,6 +1015,7 @@ def test_reconfig_missing_item(
                 '',  # Default audio transcoder
                 getValueKey('Low', Config.qualities()), # Audio quality
                 '',  # Default audio transcode path
+                '',  # Default audio tagger
                 '',  # Default video ripper
                 '',  # Default video archive path
                 '',  # Default video transcoder

@@ -172,6 +172,78 @@ def test_audiocd_transcode(
             assert ExpectedPath.exists()
 
 
+def test_audiocd_tag(
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    FlacCommandFactory: Callable,
+    MetaFlacCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+    FlacCommand = FlacCommandFactory()
+    MetaFlacCommand = MetaFlacCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        Ripper = CDParanoiaRipper(Config)
+
+        RipPath = Path(Config.getAudioArchiveDir())
+
+        Tags = dict()
+
+        M.setattr(
+            'subprocess.run',
+            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
+                          if Args[0] == '/usr/bin/cdparanoia' else
+                          FlacCommand.run(Args)
+                          if Args[0] == '/usr/bin/flac' else
+                          MetaFlacCommand.run(Args, Tags)
+                          if Args[0] == '/usr/bin/metaflac' else
+                          commandFactory(Name, 'password')))
+
+        RippedTracks = CD.rip(Config)
+        assert len(RippedTracks) == len(CDTracks)
+
+        TranscodedTracks = CD.transcode(Config)
+        assert len(TranscodedTracks) == len(CDTracks)
+
+        TaggedTracks = CD.tag(Config)
+        assert len(TaggedTracks) == len(CDTracks)
+
+        import dartt.tagger as tagger
+
+        for TaggedTrack, CDTrack in zip(TaggedTracks, CDTracks):
+            TaggedPath, AudioTrack = TaggedTrack
+            assert TaggedPath.exists()
+            Tags = tagger.readTagFile(TaggedPath)
+            print(f'From {TaggedPath} Got tags: {Tags}')
+            assert Tags['TITLE'] == CDTrack.Title
+            assert Tags['ALBUM'] == CD.getTitle()
+            assert Tags['TRACKNUMBER'] == str(CDTrack.Number)
+            assert Tags['ARTIST'] == CDTrack.Artist
+            assert Tags['PERFORMER'] == CDTrack.Artist
+
+
 def test_audiocd_dirs(
     tmp_path,
     monkeypatch,

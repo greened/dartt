@@ -105,19 +105,46 @@ class AudioCD(disc.AudioDisc):
         Result = list()
 
         for Track in self.getTrackInfo():
-            RippedPath = Ripper.getArchivedPath(Track)
-            if not RippedPath.exists():
+            ArchivedPath = Ripper.getArchivedPath(Track)
+            if not ArchivedPath.exists():
                 continue
 
             TranscodedPath = Transcoder.getTranscodedPath(Track)
             if not TranscodedPath.exists():
-                TranscodePath = Transcoder.transcode(RippedPath, Track)
+                TranscodePath = Transcoder.transcode(ArchivedPath, Track)
                 assert TranscodePath.exists()
             Result.append(
-                (RippedPath, TranscodedPath, disc.AudioTrack(Track))
+                (ArchivedPath, TranscodedPath, disc.AudioTrack(Track))
             )
 
         return Result
+
+    def tag(self, Config: config.Config) -> List[Tuple[
+            Path, disc.AudioTrack
+    ]]:
+        from dartt.transcoder import createAudioTranscoder
+        from dartt.tagger import createAudioTagger
+
+        Ripper = ripper.createAudioRipper(Config)
+        Transcoder = createAudioTranscoder(Config)
+        Tagger = createAudioTagger(Config)
+
+        Tracks = []
+
+        for Track in self.getTrackInfo():
+            ArchivedPath = Ripper.getArchivedPath(Track)
+            if not ArchivedPath.exists():
+                continue
+            TranscodedPath = Transcoder.getTranscodedPath(Track)
+            if not TranscodedPath.exists():
+                continue
+
+            Result = Tagger.tag(ArchivedPath, TranscodedPath, Track)
+            assert Result.exists()
+
+            Tracks.append((Result, disc.AudioTrack(Track)))
+
+        return Tracks
 
     def __repr__(self):
         return (

@@ -74,7 +74,9 @@ def processCollection(
     Coll: collection.Collection,
 ):
     for Disc in Coll.getAudioDiscs():
-        Disc.transcode(Config)
+        TranscodeResult = Disc.transcode(Config)
+        for ArchivePath, TranscodePath, Track in TranscodeResult:
+            Track.tag(ArchivePath, TranscodePath, Config)
 
 
 def processDevice(

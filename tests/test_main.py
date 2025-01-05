@@ -31,6 +31,7 @@ def test_main_no_args(
     commandFactory: Callable,
     CDParanoiaCommandFactory: Callable,
     FlacCommandFactory: Callable,
+    MetaFlacCommandFactory: Callable,
 ):
     with monkeypatch.context() as M:
         # Find all tools.
@@ -44,6 +45,7 @@ def test_main_no_args(
         MB = MBFactory()
         CDParanoiaCommand = CDParanoiaCommandFactory()
         FlacCommand = FlacCommandFactory()
+        MetaFlacCommand = MetaFlacCommandFactory()
         Config = configFactory()
 
         M.setattr(
@@ -64,12 +66,22 @@ def test_main_no_args(
         CD = audiocd.AudioCD(DiscID, MBrainz)
         CDTracks =  CD.getTrackInfo()
 
+        Tags = {
+            Path(): {}
+        }
         def runCommand(Args):
             print(f'Command args: {Args}')
+            TranscodePath = Path()
+            if Args[0] == '/usr/bin/metaflac':
+                if Args[1].startswith('--set-tag'):
+                    TranscodePath = Path(Args[-1])
+                    Tags[TranscodePath] = {}
             return (CDParanoiaCommand.run(CDTracks, Args)
                     if Args[0] == '/usr/bin/cdparanoia' else
                     FlacCommand.run(Args)
-                    if Args[0] == '/usr/bin/flac'
+                    if Args[0] == '/usr/bin/flac' else
+                    MetaFlacCommand.run(Args, Tags[TranscodePath])
+                    if Args[0] == '/usr/bin/metaflac'
                     else commandFactory(Name, 'password'))
 
         M.setattr(
@@ -114,6 +126,14 @@ def test_main_no_args(
             ExpectedOutput = Transcoder.getTranscodedPath(Track)
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
+            ExpectedTags = {
+                'TITLE': f'{Track.Title}',
+                'ALBUM': f'{Track.Disc.Title}',
+                'TRACKNUMBER': f'{Track.Number}',
+                'ARTIST': f'{Track.Artist}',
+                'PERFORMER': f'{Track.Artist}',
+            }
+            assert Tags[TranscodedPath] == ExpectedTags
 
 @pytest.mark.parametrize(
     'MsgLevel,Expected,Unexpected',

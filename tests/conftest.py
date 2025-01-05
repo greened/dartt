@@ -24,7 +24,8 @@ import copy
 from dataclasses import dataclass
 import functools
 from pathlib import Path
-from typing import Callable, Dict, Iterable, Sequence, Type
+import shutil
+from typing import Callable, Dict, Iterable, List, Sequence, Type
 import pytest
 
 from dartt.config import Config
@@ -199,6 +200,7 @@ def configFactory(
             'archive_output_dir': str(tmp_path / 'home/me/archive/audio'),
             'transcoder': '/usr/bin/flac',
             'transcode_output_dir': str(tmp_path / 'home/me/music'),
+            'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Very High',
@@ -936,5 +938,46 @@ def SplinterBrowserFactory(
         return MockSplinterBrowser(
             driver_name,
         )
+
+    return makeCommand
+
+
+class MockMetaFlacCommand:
+    def run(self, Args: List, Tags: Dict[str, str]):
+        if Args[1].startswith('--set-tag'):
+            InputFile = Path(Args[-1])
+            print(f'Tagging {InputFile}')
+            for Arg in Args[1:-1]:
+                Key, Value = Arg.partition('=')[::2]
+                assert Key == '--set-tag'
+                Key, Value = Value.partition('=')[::2]
+                Tags[Key.strip()] = Value.strip()
+            InputTagFile = InputFile.with_suffix('.tags')
+            InputTagFile.touch()
+            with open(InputTagFile, 'w') as TagFile:
+                for Key, Value in Tags.items():
+                    print(f'Writing {Key}={Value} to temp tagfile {InputTagFile}')
+                    TagFile.write(f'{Key}={Value}\n')
+        else:
+            assert Args[1].startswith('--export-tags-to')
+            TagPath = Path(Args[1].partition('=')[-1])
+            InputFile = Path(Args[-1])
+            assert InputFile.exists()
+            InputTagFile = InputFile.with_suffix('.tags')
+            print(f'Exporting {InputTagFile} to {TagPath}')
+            if InputTagFile.exists():
+                print(f'Copying {InputTagFile} to {TagPath}')
+                shutil.copyfile(InputTagFile, TagPath)
+            else:
+                print(f'Touching {TagPath}')
+                TagPath.touch()
+
+
+@pytest.fixture
+def MetaFlacCommandFactory(
+        request
+) -> Callable[[], MockMetaFlacCommand]:
+    def makeCommand() -> MockFlacCommand:
+        return MockMetaFlacCommand()
 
     return makeCommand
