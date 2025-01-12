@@ -181,14 +181,28 @@ class Config:
         return [ 'metaflac' ]
 
     @classmethod
-    def defaultAudioTagger(cls):
+    def getDefaultAudioTagger(cls, AudioTranscoder: str):
         """ Return the default audio tagger.
 
         :param cls: The Config class
-        :returns: The default audio tagger
+        :param AudioTranscoder: The transcoder being used
+        :returns: The default audio tagger for the given transcoder
 
         """
-        return cls.audioTaggers()[0]
+        Taggers = {
+            'fdkaac': 'atomicparsley',
+            'ffmpeg': 'eyeD3',
+            'flac': 'metaflac',
+            'lame': 'eyeD3',
+            'mac': 'eyeD3',
+            'mpcenc': 'exiftool',
+            'oggenc': 'vorbiscomment',
+            'twolame': 'eyeD3',
+            'tta': '',
+            'wavpack': '',
+        }
+
+        return Taggers[AudioTranscoder]
 
     @classmethod
     def videoRippers(cls):
@@ -483,10 +497,9 @@ class Config:
         AudioTaggers = [Tagger for Tagger in self.audioTaggers()
                             if found(Tagger)]
         if AudioTaggers:
-            DefaultTagger = (self.defaultAudioTagger()
-                                 if self.defaultAudioTagger()
-                                 in AudioTaggers
-                                 else AudioTaggers[0])
+            DefaultTagger = self.getDefaultAudioTagger(self.getAudioTranscoderType())
+            DefaultTagger = (DefaultTagger if DefaultTagger in AudioTaggers
+                             else AudioTaggers[0])
             self._items['audio']['tagger'] = str(sh.which(
                 utils.menu(
                     'Default audio tagger',

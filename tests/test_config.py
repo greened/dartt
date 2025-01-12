@@ -126,8 +126,8 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
               (str(Config.defaultAudioTranscodeSubpath()),
                str(Config.defaultAudioTranscodeSubpath())) ],
             # Audio tagger
-            ([ ('', Config.defaultAudioTagger()) ] +
-             [ (Coder, Coder) for Coder in Config.audioTaggers() ]),
+            ([ ('', Config.getDefaultAudioTagger(Config.defaultAudioTranscoder())) ] +
+             [ (Tagger, Tagger) for Tagger in Config.audioTaggers() ]),
             # Video quality
             ([ ('', Config.defaultQuality()) ] +
              [ (Quality, Quality) for Quality in Config.qualities() ]),
@@ -626,7 +626,7 @@ def test_partial_config_gen(
                 'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath()),
                 'transcoder': str(sh.which(Config.defaultAudioTranscoder())).strip(),
                 'transcode_output_dir': str(BaseOutputDir / Config.defaultAudioTranscodeSubpath()),
-                'tagger': str(sh.which(Config.defaultAudioTagger())).strip(),
+                'tagger': str(sh.which(Config.getDefaultAudioTagger(Config.defaultAudioTranscoder()))).strip(),
             },
             'video': {
                 'quality': '',
