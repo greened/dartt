@@ -93,46 +93,46 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
               ('dartt', 'not non-python code', 'dartt',
                ["pass", "musicbrainz.org/password"]) ],
             # Config subpath
-            ([ ('', str(Config.defaultUserConfigSubpath)) ] +
-             [ (str(P), str(P)) for P in Config.userConfigSearchSubpaths ]),
+            ([ ('', str(Config.defaultUserConfigSubpath())) ] +
+             [ (str(P), str(P)) for P in Config.userConfigSearchSubpaths() ]),
             # Audio quality
-            ([ ('', Config.defaultQuality) ] +
-             [ (Quality, Quality) for Quality in Config.qualities ]),
+            ([ ('', Config.defaultQuality()) ] +
+             [ (Quality, Quality) for Quality in Config.qualities() ]),
             # Audio ripper
-            ([ ('', Config.defaultAudioRipper) ] +
-             [ (Ripper, Ripper) for Ripper in Config.audioRippers ]),
+            ([ ('', Config.defaultAudioRipper()) ] +
+             [ (Ripper, Ripper) for Ripper in Config.audioRippers() ]),
             # Audio archive
-            [ ('', str(Config.defaultAudioArchiveSubpath)),
-              (str(Config.defaultAudioArchiveSubpath),
-               str(Config.defaultAudioArchiveSubpath)) ],
+            [ ('', str(Config.defaultAudioArchiveSubpath())),
+              (str(Config.defaultAudioArchiveSubpath()),
+               str(Config.defaultAudioArchiveSubpath())) ],
             # Audio transcoder
-            ([ ('', Config.defaultAudioTranscoder) ] +
-             [ (Coder, Coder) for Coder in Config.audioTranscoders ]),
+            ([ ('', Config.defaultAudioTranscoder()) ] +
+             [ (Coder, Coder) for Coder in Config.audioTranscoders() ]),
             # Audio transcode subpath
-            [ ('', str(Config.defaultAudioTranscodeSubpath)),
-              (str(Config.defaultAudioTranscodeSubpath),
-               str(Config.defaultAudioTranscodeSubpath)) ],
+            [ ('', str(Config.defaultAudioTranscodeSubpath())),
+              (str(Config.defaultAudioTranscodeSubpath()),
+               str(Config.defaultAudioTranscodeSubpath())) ],
             # Video quality
-            ([ ('', Config.defaultQuality) ] +
-             [ (Quality, Quality) for Quality in Config.qualities ]),
+            ([ ('', Config.defaultQuality()) ] +
+             [ (Quality, Quality) for Quality in Config.qualities() ]),
             # Video ripper
-            ([ ('', Config.defaultVideoRipper) ] +
-             [ (Ripper, Ripper) for Ripper in Config.videoRippers ]),
+            ([ ('', Config.defaultVideoRipper()) ] +
+             [ (Ripper, Ripper) for Ripper in Config.videoRippers() ]),
             # Video archive
-            [ ('', str(Config.defaultVideoArchiveSubpath)),
-              (str(Config.defaultVideoArchiveSubpath),
-               str(Config.defaultVideoArchiveSubpath)) ],
+            [ ('', str(Config.defaultVideoArchiveSubpath())),
+              (str(Config.defaultVideoArchiveSubpath()),
+               str(Config.defaultVideoArchiveSubpath())) ],
             # Video transcoder
-            ([ ('', Config.defaultVideoTranscoder) ] +
-             [ (Coder, Coder) for Coder in Config.videoTranscoders ]),
+            ([ ('', Config.defaultVideoTranscoder()) ] +
+             [ (Coder, Coder) for Coder in Config.videoTranscoders() ]),
             # Movie transcode subpath
-            [ ('', str(Config.defaultMovieTranscodeSubpath)),
-              (str(Config.defaultMovieTranscodeSubpath),
-               str(Config.defaultMovieTranscodeSubpath))],
+            [ ('', str(Config.defaultMovieTranscodeSubpath())),
+              (str(Config.defaultMovieTranscodeSubpath()),
+               str(Config.defaultMovieTranscodeSubpath()))],
             # TV transcode subpath
-            [ ('', str(Config.defaultTVTranscodeSubpath)),
-              (str(Config.defaultTVTranscodeSubpath),
-               str(Config.defaultTVTranscodeSubpath)) ]
+            [ ('', str(Config.defaultTVTranscodeSubpath())),
+              (str(Config.defaultTVTranscodeSubpath()),
+               str(Config.defaultTVTranscodeSubpath())) ]
         ]
     )
 )
@@ -213,20 +213,20 @@ def test_config_gen(
                 'y',                # Say that we want to create a config.
                 getValueKey(
                     ConfigSubpath,
-                    [ str(P) for P in Config.userConfigSearchSubpaths ]
+                    [ str(P) for P in Config.userConfigSearchSubpaths() ]
                 )
             ] + MusicbrainzInput +
             [
                 str(BaseOutputDir), # Specify base directory.
-                getValueKey(AudioRipper, Config.audioRippers),
+                getValueKey(AudioRipper, Config.audioRippers()),
                 defaultInputOrPath(AudioArchiveSubpath),
-                getValueKey(AudioTranscoder, Config.audioTranscoders),
-                getValueKey(AudioQuality, Config.qualities),
+                getValueKey(AudioTranscoder, Config.audioTranscoders()),
+                getValueKey(AudioQuality, Config.qualities()),
                 defaultInputOrPath(AudioTranscodeSubpath),
-                getValueKey(VideoRipper, Config.videoRippers),
+                getValueKey(VideoRipper, Config.videoRippers()),
                 defaultInputOrPath(VideoArchiveSubpath),
-                getValueKey(VideoTranscoder, Config.videoTranscoders),
-                getValueKey(VideoQuality, Config.qualities),
+                getValueKey(VideoTranscoder, Config.videoTranscoders()),
+                getValueKey(VideoQuality, Config.qualities()),
                 defaultInputOrPath(MovieTranscodeSubpath),
                 defaultInputOrPath(TVTranscodeSubpath)
             ]
@@ -341,7 +341,7 @@ def test_write(
         HomeDir = tmp_path / 'home'
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath
+        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -464,7 +464,7 @@ def test_reconfig(
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath
+        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -478,12 +478,12 @@ def test_reconfig(
                 '',
                 '',
                 '',
-                getValueKey('Low', Config.qualities),
+                getValueKey('Low', Config.qualities()),
                 '',
                 '',
                 '',
                 '',
-                getValueKey('High', Config.qualities),
+                getValueKey('High', Config.qualities()),
                 '',
                 ''
             ]
@@ -569,11 +569,11 @@ def test_partial_config_gen(
                 'password_cmd': ["pass", "musicbrainz.org/password"],
             },
             'audio': {
-                'quality': Config.defaultQuality,
-                'ripper': str(sh.which(Config.defaultAudioRipper)).strip(),
-                'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath),
-                'transcoder': str(sh.which(Config.defaultAudioTranscoder)).strip(),
-                'transcode_output_dir': str(BaseOutputDir / Config.defaultAudioTranscodeSubpath),
+                'quality': Config.defaultQuality(),
+                'ripper': str(sh.which(Config.defaultAudioRipper())).strip(),
+                'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath()),
+                'transcoder': str(sh.which(Config.defaultAudioTranscoder())).strip(),
+                'transcode_output_dir': str(BaseOutputDir / Config.defaultAudioTranscodeSubpath()),
             },
             'video': {
                 'quality': '',
@@ -589,7 +589,7 @@ def test_partial_config_gen(
             }
         }
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath
+        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
 
         conf = Config()
 
@@ -679,7 +679,7 @@ def test_reconfig_bad_default(
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath
+        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -693,12 +693,12 @@ def test_reconfig_bad_default(
                 '0',
                 '',
                 '',
-                getValueKey('Low', Config.qualities),
+                getValueKey('Low', Config.qualities()),
                 '',
                 '',
                 '',
                 '',
-                getValueKey('High', Config.qualities),
+                getValueKey('High', Config.qualities()),
                 '',
                 ''
             ]

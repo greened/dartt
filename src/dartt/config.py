@@ -37,7 +37,6 @@ class Config:
     """
 
     @classmethod
-    @property
     def userConfigSearchSubpaths(cls):
         """ Return the possible subpaths for user's config under $HOME.
 
@@ -49,7 +48,6 @@ class Config:
                  Path('.dartt') / 'config.toml' ]
 
     @classmethod
-    @property
     def defaultUserConfigSubpath(cls):
         """ Return the defaul subpath for user's config under $HOME.
 
@@ -57,10 +55,9 @@ class Config:
         :returns: The default subpath to search for the user's config
 
         """
-        return cls.userConfigSearchSubpaths[0]
+        return cls.userConfigSearchSubpaths()[0]
 
     @classmethod
-    @property
     def configSearchPaths(cls):
         """ Return all possible paths for config files.
 
@@ -70,10 +67,9 @@ class Config:
         """
         return ([ Path('/etc/dartt/config.toml') ] +
                 [ Path.home() / subpath
-                  for subpath in cls.userConfigSearchSubpaths])
+                  for subpath in cls.userConfigSearchSubpaths()])
 
     @classmethod
-    @property
     def qualities(cls):
         """ Return all transcoding qualities.
 
@@ -84,7 +80,6 @@ class Config:
         return [ 'Very High', 'High', 'Medium', 'Low' ]
 
     @classmethod
-    @property
     def defaultQuality(cls):
         """ Return the default transcoding quality.
 
@@ -95,7 +90,6 @@ class Config:
         return 'Very High'
 
     @classmethod
-    @property
     def audioRippers(cls):
         """ Return all supported audio rippers.
 
@@ -106,7 +100,6 @@ class Config:
         return [ 'cdparanoia' ]
 
     @classmethod
-    @property
     def defaultAudioRipper(cls):
         """ Return the default audio ripper.
 
@@ -114,10 +107,9 @@ class Config:
         :returns: The default audio ripper
 
         """
-        return cls.audioRippers[0]
+        return cls.audioRippers()[0]
 
     @classmethod
-    @property
     def defaultAudioArchiveSubpath(cls):
         """ Return the default subpath under the base path for archived audio.
 
@@ -128,7 +120,6 @@ class Config:
         return Path('archive') / 'audio'
 
     @classmethod
-    @property
     def audioTranscoders(cls):
         """ Return all supported audio transcoders.
 
@@ -140,7 +131,6 @@ class Config:
                  'twolame', 'tta', 'wavpack' ]
 
     @classmethod
-    @property
     def defaultAudioTranscoder(cls):
         """ Return the default audio transcoder.
 
@@ -148,10 +138,9 @@ class Config:
         :returns: The default audio transcoder
 
         """
-        return cls.audioTranscoders[2]
+        return cls.audioTranscoders()[2]
 
     @classmethod
-    @property
     def defaultAudioTranscodeSubpath(cls):
         """ Return the default subpath under the base path for transcoded audio.
 
@@ -162,7 +151,6 @@ class Config:
         return Path('music')
 
     @classmethod
-    @property
     def videoRippers(cls):
         """ Return all supported video rippers.
 
@@ -173,7 +161,6 @@ class Config:
         return [ 'makemkvcon' ]
 
     @classmethod
-    @property
     def defaultVideoRipper(cls):
         """ Return the default video ripper.
 
@@ -181,10 +168,9 @@ class Config:
         :returns: The default video ripper
 
         """
-        return cls.videoRippers[0]
+        return cls.videoRippers()[0]
 
     @classmethod
-    @property
     def defaultVideoArchiveSubpath(cls):
         """ Return the default subpath under the base path for archived video.
 
@@ -195,7 +181,6 @@ class Config:
         return Path('archive') / 'video'
 
     @classmethod
-    @property
     def videoTranscoders(cls):
         """ Return all supported video transcoders.
 
@@ -206,7 +191,6 @@ class Config:
         return [ 'HandbrakeCLI' ]
 
     @classmethod
-    @property
     def defaultVideoTranscoder(cls):
         """ Return the default video transcoder.
 
@@ -214,10 +198,9 @@ class Config:
         :returns: The default video transcoder
 
         """
-        return cls.videoTranscoders[0]
+        return cls.videoTranscoders()[0]
 
     @classmethod
-    @property
     def defaultMovieTranscodeSubpath(cls):
         """Return the default subpath under the base path for transcoded
         movies.
@@ -229,7 +212,6 @@ class Config:
         return Path('video') / 'movies'
 
     @classmethod
-    @property
     def defaultTVTranscodeSubpath(cls):
         """Return the default subpath under the base path for transcoded
         television shows.
@@ -255,11 +237,11 @@ class Config:
 
         self._items = dict()
 
-        if not any(Config.exists() for Config in self.configSearchPaths):
+        if not any(Config.exists() for Config in self.configSearchPaths()):
             if utils.yesno('No configuration found, create one'):
                 self._update(self._create())
 
-        for ConfigFile in self.configSearchPaths:
+        for ConfigFile in self.configSearchPaths():
             if ConfigFile.exists():
                 with open(ConfigFile, 'rb') as File:
                     self._items.update(tomllib.load(File))
@@ -269,7 +251,7 @@ class Config:
             tomli_w.dump(self._items, ConfigFile)
 
     def reconfig(self):
-        for Subpath in self.userConfigSearchSubpaths:
+        for Subpath in self.userConfigSearchSubpaths():
             ConfigFile =  Path.home() / Subpath
             if ConfigFile.exists():
                 with open(ConfigFile, 'rb') as File:
@@ -277,7 +259,7 @@ class Config:
                     return
 
         # No config file found.
-        self._update(Path.home() / self.defaultUserConfigSubpath)
+        self._update(Path.home() / self.defaultUserConfigSubpath())
 
     def getAudioRipperType(self) -> str:
         return Path(self._items['audio']['ripper']).name
@@ -332,6 +314,7 @@ class Config:
                     'Musicbrainz password command',
                     (str(self._items['musicbrainz']['password_cmd']) or
                      '["pass", "musicbrainz.org/password"]')
+
                 )
                 try:
                     PassCmdList = ast.literal_eval(PassCmd)
@@ -361,10 +344,10 @@ class Config:
             )
         self._items['base_output_dir'] = BaseOutputDirectory
 
-        AudioRippers = [Audio for Audio in self.audioRippers if found(Audio)]
+        AudioRippers = [Audio for Audio in self.audioRippers() if found(Audio)]
         if AudioRippers:
-            DefaultAudioRipper = (self.defaultAudioRipper
-                                  if self.defaultAudioRipper in AudioRippers
+            DefaultAudioRipper = (self.defaultAudioRipper()
+                                  if self.defaultAudioRipper() in AudioRippers
                                   else AudioRippers[0])
             self._items['audio']['ripper'] = str(sh.which(
                 utils.menu(
@@ -375,7 +358,8 @@ class Config:
             )).strip()
 
             DefaultAudioArchiveOutputDirectory = (
-                self._items['base_output_dir'] / self.defaultAudioArchiveSubpath
+                self._items['base_output_dir'] /
+                self.defaultAudioArchiveSubpath()
             )
             self._items['audio']['archive_output_dir'] = (
                 utils.query(
@@ -385,11 +369,11 @@ class Config:
                 )
             )
 
-        AudioTranscoders = [Coder for Coder in self.audioTranscoders
+        AudioTranscoders = [Coder for Coder in self.audioTranscoders()
                             if found(Coder)]
         if AudioTranscoders:
-            DefaultTranscoder = (self.defaultAudioTranscoder
-                                 if self.defaultAudioTranscoder
+            DefaultTranscoder = (self.defaultAudioTranscoder()
+                                 if self.defaultAudioTranscoder()
                                  in AudioTranscoders
                                  else AudioTranscoders[0])
             self._items['audio']['transcoder'] = str(sh.which(
@@ -403,13 +387,13 @@ class Config:
             self._items['audio']['quality'] = (
                 utils.menu(
                     'Default audio quality',
-                    self.qualities,
-                    self._items['audio']['quality'] or self.defaultQuality
+                    self.qualities(),
+                    self._items['audio']['quality'] or self.defaultQuality()
                 )
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultAudioTranscodeSubpath)
+                                   self.defaultAudioTranscodeSubpath())
             self._items['audio']['transcode_output_dir'] = (
                 utils.query(
                     'Default audio transcode directory',
@@ -418,10 +402,10 @@ class Config:
                 )
             )
 
-        VideoRippers = [Video for Video in self.videoRippers if found(Video)]
+        VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
         if VideoRippers:
-            DefaultVideoRipper = (self.defaultVideoRipper
-                                  if self.defaultVideoRipper in VideoRippers
+            DefaultVideoRipper = (self.defaultVideoRipper()
+                                  if self.defaultVideoRipper() in VideoRippers
                                   else VideoRippers[0])
             self._items['video']['ripper'] = str(sh.which(
                 utils.menu(
@@ -432,7 +416,8 @@ class Config:
             )).strip()
 
             DefaultVideoArchiveOutputDirectory = (
-                self._items['base_output_dir'] / self.defaultVideoArchiveSubpath
+                self._items['base_output_dir'] /
+                self.defaultVideoArchiveSubpath()
             )
             self._items['video']['archive_output_dir'] = (
                 utils.query(
@@ -442,11 +427,11 @@ class Config:
                 )
             )
 
-        VideoTranscoders = [Coder for Coder in self.videoTranscoders
+        VideoTranscoders = [Coder for Coder in self.videoTranscoders()
                             if found(Coder)]
         if VideoTranscoders:
-            DefaultTranscoder =  (self.defaultVideoTranscoder
-                                  if self.defaultVideoTranscoder in
+            DefaultTranscoder =  (self.defaultVideoTranscoder()
+                                  if self.defaultVideoTranscoder() in
                                   VideoTranscoders else VideoTranscoders[0])
             self._items['video']['transcoder'] = str(sh.which(
                 utils.menu(
@@ -459,13 +444,13 @@ class Config:
             self._items['video']['quality'] = (
                 utils.menu(
                     'Default video quality',
-                    self.qualities,
-                    self._items['video']['quality'] or self.defaultQuality
+                    self.qualities(),
+                    self._items['video']['quality'] or self.defaultQuality()
                 )
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultMovieTranscodeSubpath)
+                                   self.defaultMovieTranscodeSubpath())
             self._items['video']['movies']['transcode_output_dir'] = (
                 utils.query(
                     'Default movie transcode directory',
@@ -475,7 +460,7 @@ class Config:
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultTVTranscodeSubpath)
+                                   self.defaultTVTranscodeSubpath())
             self._items['video']['tv']['transcode_output_dir'] = (
                 utils.query(
                     'Default TV transcode directory',
@@ -497,8 +482,8 @@ class Config:
         ConfigPath = Path(utils.menu(
             'Config file location',
             [ str(Path.home() / Subpath)
-              for Subpath in self.userConfigSearchSubpaths ],
-            str(Path.home() / self.defaultUserConfigSubpath)
+              for Subpath in self.userConfigSearchSubpaths() ],
+            str(Path.home() / self.defaultUserConfigSubpath())
         ))
 
         ConfigDict = {
