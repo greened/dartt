@@ -139,10 +139,12 @@ class AudioCD(disc.AudioDisc):
             if not TranscodedPath.exists():
                 continue
 
-            Result = Tagger.tag(ArchivedPath, TranscodedPath, Track)
-            assert Result.exists()
+            TagPath = Tagger.getTagPath(ArchivedPath, Track)
+            if not TagPath.exists():
+                Result = Tagger.tag(ArchivedPath, TranscodedPath, Track)
+                assert Result.exists()
 
-            Tracks.append((Result, disc.AudioTrack(Track)))
+            Tracks.append((TagPath, disc.AudioTrack(Track)))
 
         return Tracks
 

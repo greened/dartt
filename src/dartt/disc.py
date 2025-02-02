@@ -65,7 +65,9 @@ class AudioTrack(Track):
     ) -> Path:
         import dartt.tagger as tagger
         Tagger = tagger.createAudioTagger(Config)
-        return Tagger.tag(ArchivePath, TranscodePath, self)
+        TagPath = Tagger.getTagPath(ArchivePath, self)
+        if not TagPath.exists():
+            return Tagger.tag(ArchivePath, TranscodePath, self)
 
     def __repr__(self) -> str:
         return f'{self.Number}. {self.Title} - {self.Artist}'
@@ -100,4 +102,3 @@ class AudioDisc(Disc):
 class VideoDisc(Disc):
     def __init__(self):
         super().__init__()
-

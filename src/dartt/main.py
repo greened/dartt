@@ -143,7 +143,6 @@ def main():
 
         for Drive in OpticalDrives:
             processDevice(Config, Drive, Coll, ParsedArgs)
-
         processCollection(Config, Coll)
         return
 
