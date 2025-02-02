@@ -403,7 +403,7 @@ class MusicBrainz:
             while True:
                 ReleaseTitles = [Release['title'] for Release in Releases]
                 Choice, Result = utils.menu(
-                    f'DiscID {DiscIDDisc.id} releases, select one',
+                    f'DiscID {DiscIDDisc.id} has multiple releases, select one',
                     ReleaseTitles
                 )
                 Release = Releases[Choice]
@@ -414,11 +414,11 @@ class MusicBrainz:
 
         def findMedium(Media: List, Release: dict, DiscIDDisc: discid.Disc):
             for Count, Medium in enumerate(Media):
-                print(f'{Medium["disc-list"]}')
-                assert len(Medium['disc-list']) == 1, 'unexpected multiple discs in medium'
+                if len(Medium['disc-list']) != 1:
+                    print(f'{Medium["disc-list"]}')
+                    raise RuntimeError('unexpected multiple discs in medium')
 
                 MediumDisc = Medium['disc-list'][0]
-                print(f'MediumDisc: {MediumDisc}')
                 if MediumDisc['id'] == DiscIDDisc.id:
                     DiscNum = Count+1
                     return Medium, DiscNum
@@ -530,7 +530,6 @@ class MusicBrainz:
         if Disc:
             # This is a MusicBrainz entry.
             logging.debug(f'DiscID match: {Disc}')
-            print(f'Disc: {Disc}')
             DiscInf, Release = processReleases(
                 Disc, Disc['sectors'], Disc['offset-list'], DiscIDDisc
             )

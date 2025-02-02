@@ -95,7 +95,8 @@ class FlacTranscoder(AudioTranscoder):
 
         TranscodePath.parent.mkdir(parents=True, exist_ok=True)
 
-        print(f'Transcoding audio file {Track.Disc.Artists[0]}: {Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
+        print(f'Transcoding audio file {Track.Disc.Artists[0]}: ' +
+              f'{Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
 
         subprocess.run([self.Flac] + self.Args +
                        [RippedPath, '-o', TranscodePath])
