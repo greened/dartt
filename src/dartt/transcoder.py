@@ -79,15 +79,16 @@ class FlacTranscoder(AudioTranscoder):
         # TODO: Make this configurable.
         Result = (
             Path(self._Config.getAudioTranscodeDir()) /
-            f'{Track.Disc.Artists[0]}' /
-            f'{Track.Disc.Title}'
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
         )
 
         if Track.Disc.DiscNum:
             Result = Result / f'Disc {Track.Disc.DiscNum}'
 
         return (
-            Result / f'{Track.Number:>02}. {Track.Title}.flac'
+            Result / (f'{Track.Number:>02}. ' +
+                      f'{utils.sanitizeFilename(Track.Title)}.flac')
         )
 
     def transcode(self, RippedPath: Path, Track: AudioTrack) -> Path:

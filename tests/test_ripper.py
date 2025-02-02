@@ -30,6 +30,7 @@ import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
+import dartt.utils as utils
 
 def test_rip(
     tmp_path,
@@ -78,9 +79,10 @@ def test_rip(
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
             ExpectedPath = (
                 Path(Config.getAudioArchiveDir()) /
-                f'{CDTrack.Disc.Artists[0]}' /
-                f'{CDTrack.Disc.Title}' /
-                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+                f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
+                f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' /
+                (f'{CDTrack.Number:>02}. ' +
+                 f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
             )
 
             assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
@@ -265,9 +267,10 @@ def test_rip_multiple_media(
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
             ExpectedPath = (
                 Path(Config.getAudioArchiveDir()) /
-                f'{CDTrack.Disc.Artists[0]}' /
-                f'{CDTrack.Disc.Title}' / 'Disc 2' /
-                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+                f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
+                f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' / 'Disc 2' /
+                (f'{CDTrack.Number:>02}. ' +
+                 f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
             )
 
             assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
@@ -327,9 +330,10 @@ def test_rip_extra_args(
         for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
             ExpectedPath = (
                 Path(Config.getAudioArchiveDir()) /
-                f'{CDTrack.Disc.Artists[0]}' /
-                f'{CDTrack.Disc.Title}' /
-                f'{CDTrack.Number:>02}. {CDTrack.Title}.wav'
+                f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
+                f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' /
+                (f'{CDTrack.Number:>02}. ' +
+                 f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
             )
 
             assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath

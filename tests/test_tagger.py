@@ -31,6 +31,7 @@ import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 from dartt.transcoder import FlacTranscoder
 from dartt.tagger import MetaFlacTagger, readTagFile
+import dartt.utils as utils
 
 def test_tag(
         tmp_path,
@@ -82,6 +83,8 @@ def test_tag(
             Tags = {}
             TagPath = Tagger.tag(ArchivePath, TranscodedPath, Track)
             ExpectedInput = TranscodedPath
+            ExpectedTagfile = (ArchivePath.parent /
+                               f'{utils.sanitizeFilename(Track.Title)}.tags')
             ExpectedTags = {
                 'TITLE': f'{Track.Title}',
                 'ALBUM': f'{Track.Disc.Title}',
@@ -91,6 +94,7 @@ def test_tag(
             }
 
             assert ExpectedInput.exists()
+            assert TagPath == ExpectedTagfile
             assert Tags == ExpectedTags
 
 
@@ -223,6 +227,8 @@ def test_tag_disc(
             Tags = {}
             TagPath = Tagger.tag(ArchivePath, TranscodedPath, Track)
             ExpectedInput = TranscodedPath
+            ExpectedTagfile = (ArchivePath.parent /
+                               f'{utils.sanitizeFilename(Track.Title)}.tags')
             ExpectedTags = {
                 'TITLE': f'{Track.Title}',
                 'ALBUM': f'{Track.Disc.Title}',
@@ -232,4 +238,5 @@ def test_tag_disc(
             }
 
             assert ExpectedInput.exists()
+            assert TagPath == ExpectedTagfile
             assert Tags == ExpectedTags

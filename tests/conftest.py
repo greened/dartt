@@ -253,7 +253,7 @@ class MockMB:
     def releaseTitle(
             cls
     ):
-        return 'A Great Release'
+        return 'A Great Release ; A Sunny Day'
 
     @classmethod
     def releaseDate(
@@ -283,7 +283,7 @@ class MockMB:
     def releaseArtists(
             cls
     ):
-        return ['A. Great Artist', 'Her Band']
+        return ['A. Great Artist / AGA', 'Her Band / HB']
 
     @classmethod
     def releaseTracks(
@@ -297,7 +297,7 @@ class MockMB:
                     'id': 't0',
                     'length': 20,
                     'title': 'Track 0',
-                    'artist-credit-phrase': 'AGA & Her Band',
+                    'artist-credit-phrase': 'AGA & Her Band / AGAHB',
                 },
             },
             {
@@ -306,7 +306,7 @@ class MockMB:
                 'recording': {
                     'id': 't1',
                     'length': 30,
-                    'title': 'Track 1',
+                    'title': 'Track 1 / Track A',
                     'artist-credit-phrase': 'AGA & Her Band',
                 },
             },
@@ -372,7 +372,7 @@ class MockMB:
                     'id': 't5',
                     'length': 100,
                     'title': 'Track 5',
-                    'artist-credit-phrase': 'AGA & Her Band',
+                    'artist-credit-phrase': 'AGA & Her Band / AGAHB',
                 },
             },
         ]

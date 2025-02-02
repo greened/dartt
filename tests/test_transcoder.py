@@ -30,6 +30,7 @@ import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 from dartt.transcoder import FlacTranscoder
+import dartt.utils as utils
 
 def test_transcode(
         tmp_path,
@@ -77,9 +78,10 @@ def test_transcode(
             ExpectedInput = RippedPath
             ExpectedOutput = (
                 Path(Config.getAudioTranscodeDir()) /
-                f'{Track.Disc.Artists[0]}' /
-                f'{Track.Disc.Title}' /
-                f'{Track.Number:>02}. {Track.Title}.flac'
+                f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+                f'{utils.sanitizeFilename(Track.Disc.Title)}' /
+                (f'{Track.Number:>02}. ' +
+                 f'{utils.sanitizeFilename(Track.Title)}.flac')
             )
 
             assert ExpectedInput.parent != ExpectedOutput.parent
@@ -132,9 +134,10 @@ def test_transcode_multiple_media(
             ExpectedInput = RippedPath
             ExpectedOutput = (
                 Path(Config.getAudioTranscodeDir()) /
-                f'{Track.Disc.Artists[0]}' /
-                f'{Track.Disc.Title}' / 'Disc 2' /
-                f'{Track.Number:>02}. {Track.Title}.flac'
+                f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+                f'{utils.sanitizeFilename(Track.Disc.Title)}' / 'Disc 2' /
+                (f'{Track.Number:>02}. ' +
+                 f'{utils.sanitizeFilename(Track.Title)}.flac')
             )
 
             assert ExpectedInput.parent != ExpectedOutput.parent

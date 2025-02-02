@@ -80,14 +80,16 @@ class MetaFlacTagger(AudioTagger):
         self.MetaFlac = Config.getAudioTaggerCommand()
 
     def getTagPath(self, ArchivePath: Path, Track: AudioTrack) -> Path:
-        return ArchivePath.parent / f'{Track.Title}.tags'
+        return (ArchivePath.parent /
+                f'{utils.sanitizeFilename(Track.Title)}.tags')
 
     def tag(self,
             ArchivePath: Path,
             TranscodePath: Path,
             Track: AudioTrack
     ) -> Path:
-        print(f'Tagging audio file {Track.Disc.Artists[0]}: {Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
+        print(f'Tagging audio file {Track.Disc.Artists[0]}:' +
+              f' {Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
 
         Tags = {
             'TITLE': f'{Track.Title}',

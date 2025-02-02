@@ -112,3 +112,7 @@ def menu(
 
 def printOutputCallback(data: str):
     print(data, end='', flush=True)
+
+def sanitizeFilename(name: str) -> str:
+    translateTable = str.maketrans('/;', '%-')
+    return name.translate(translateTable)
