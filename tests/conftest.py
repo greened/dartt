@@ -623,6 +623,12 @@ class MockDiscID:
                                 map(lambda Track: Track.sectors, self.tracks))
 
     @property
+    def offsets(self):
+        return [
+            offset for offset in map(lambda Track: Track.offset, self.tracks)
+        ]
+
+    @property
     def mcn(self):
         return self._MCN
 

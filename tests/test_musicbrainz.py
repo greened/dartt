@@ -297,8 +297,8 @@ def test_multiple_releases(
 
         Expected = mb.DiscInfo(
             Config['musicbrainz'],
-            None,
-            None,
+            DiscID.sectors,
+            DiscID.offsets,
             MB.releaseID2(),
             MB.releaseDate(),
             MB.releaseArtists(),
@@ -348,8 +348,8 @@ def test_multiple_releases_retry(
 
         Expected = mb.DiscInfo(
             Config['musicbrainz'],
-            None,
-            None,
+            DiscID.sectors,
+            DiscID.offsets,
             MB.releaseID2(),
             MB.releaseDate(),
             MB.releaseArtists(),
@@ -397,8 +397,8 @@ def test_multiple_media(
 
         Expected = mb.DiscInfo(
             Config['musicbrainz'],
-            None,
-            None,
+            DiscID.sectors,
+            DiscID.offsets,
             MB.releaseID(),
             MB.releaseDate(),
             MB.releaseArtists(),
@@ -448,8 +448,8 @@ def test_multiple_media_retry(
 
         Expected = mb.DiscInfo(
             Config['musicbrainz'],
-            None,
-            None,
+            DiscID.sectors,
+            DiscID.offsets,
             MB.releaseID(),
             MB.releaseDate(),
             MB.releaseArtists(),

@@ -555,7 +555,12 @@ class MusicBrainz:
             # This is a MusicBrainz release list.
             logging.debug(f'Release list: {ReleaseList}')
 
-            DiscInf, Release = processReleases(Info, None, None, DiscIDDisc)
+            DiscInf, Release = processReleases(
+                Info,
+                DiscIDDisc.sectors,
+                [Track.offset for Track in DiscIDDisc.tracks],
+                DiscIDDisc
+            )
 
             print(
                 f'DiscID {DiscIDDisc.id} not found for release, consider '
