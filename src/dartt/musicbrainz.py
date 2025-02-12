@@ -222,7 +222,7 @@ class MusicBrainz:
             # Remember me checkbox
             (BrowserCommand.CHECK,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/form/div[3]/label/input'),
+             '/html/body/div[2]/form/div[3]/label/input'),
             # Login button
             (BrowserCommand.CLICK,
              BrowserSearch.XPATH,
@@ -264,35 +264,35 @@ class MusicBrainz:
             # Title field
             (BrowserCommand.FILL,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[1]/td[2]/table/tbody/tr/td/input',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[1]/td[2]/table/tbody/tr/td/input',
              Title),
             # Artist field
             (BrowserCommand.FILL,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[3]/td[2]/div/div[1]/input',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[3]/td[2]/div/div[1]/input',
              Artist),
             # Primary type dropdown
             (BrowserCommand.SELECT,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[11]/td[2]/select',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[11]/td[2]/select',
              # 1 - Album
              '1'),
             # Status dropdown
             (BrowserCommand.SELECT,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[13]/td[2]/select',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[13]/td[2]/select',
              # 1 - Official
              '1'),
             # Language dropdown
             (BrowserCommand.SELECT,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[14]/td[2]/select',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[14]/td[2]/select',
              # 120 - English
              '120'),
             # Script dropdown
             (BrowserCommand.SELECT,
              BrowserSearch.XPATH,
-             '/html/body/div[3]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[15]/td[2]/select',
+             '/html/body/div[2]/div/div[1]/div[1]/fieldset[1]/table/tbody/tr[15]/td[2]/select',
              # 28 - Latin
              '28'),
             (BrowserCommand.CLICK, BrowserSearch.ID, 'ui-id-3'), # Tracklist tab
@@ -300,22 +300,22 @@ class MusicBrainz:
             # Release field ID: import-release
             (BrowserCommand.FILL,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[1]/td[2]/input',
+             '/html/body/div[5]/div[2]/div[3]/table/tbody/tr[1]/td[2]/input',
              Title),
             # Artist field ID: import-artist
             (BrowserCommand.FILL,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[2]/td[2]/input',
+             '/html/body/div[5]/div[2]/div[3]/table/tbody/tr[2]/td[2]/input',
              Artist),
             # Track count field ID: import-track-count
             (BrowserCommand.FILL,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[3]/td[2]/input',
+             '/html/body/div[5]/div[2]/div[3]/table/tbody/tr[3]/td[2]/input',
              str(len(Tracks))),
             # Search button
             (BrowserCommand.CLICK,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[3]/table/tbody/tr[3]/td[3]/button'),
+             '/html/body/div[5]/div[2]/div[3]/table/tbody/tr[3]/td[3]/button'),
         ]
 
     @classmethod
@@ -324,11 +324,11 @@ class MusicBrainz:
             # Select found release.
             (BrowserCommand.CLICK,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[3]/div/a'),
+             '/html/body/div[5]/div[2]/div[3]/div/a'),
             # Add medium button
             (BrowserCommand.CLICK,
              BrowserSearch.XPATH,
-             '/html/body/div[6]/div[2]/div[4]/button[2]'),
+             '/html/body/div[5]/div[2]/div[4]/button[2]'),
         ]
 
     def _submitCDStub(self, DiscID: discid.Disc, CDStub: dict):
@@ -514,8 +514,8 @@ class MusicBrainz:
 
             return DiscInfo(
                 self._Config,
-                None,
-                None,
+                DiscIDDisc.sectors,
+                [Track.offset for Track in DiscIDDisc.tracks],
                 ID,
                 Date,
                 Artists,

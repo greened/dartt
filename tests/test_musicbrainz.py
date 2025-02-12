@@ -584,8 +584,8 @@ def test_submit_cdstub(
 
         Expected = mb.DiscInfo(
             Config['musicbrainz'],
-            None,
-            None,
+            DiscID.sectors,
+            DiscID.offsets,
             MB.infoCDStub['cdstub']['id'],
             None,
             [MB.infoCDStub['cdstub']['artist']],
