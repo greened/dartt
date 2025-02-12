@@ -541,11 +541,11 @@ class MusicBrainz:
             logging.debug(f'CD stub: {CDStub}')
             print(
                 f'DiscID {DiscIDDisc.id} not found and no releases, consider '
-                'submitting to MusicBrainz'
+                'submitting CD stub to MusicBrainz'
             )
             print(f'URL: {DiscIDDisc.submission_url}')
             print(f'CDStub: {CDStub["artist"]} {CDStub["title"]}')
-            if utils.yesno('Submit to MusicBrainz'):
+            if utils.yesno('Submit CD stub to MusicBrainz'):
                 Browser = browser.Browser(self._Config)
                 self._submitCDStub(DiscIDDisc, CDStub)
             return processCDStub(CDStub)
@@ -558,13 +558,13 @@ class MusicBrainz:
             DiscInf, Release = processReleases(Info, None, None, DiscIDDisc)
 
             print(
-                f'DiscID {DiscIDDisc.id} not found, consider submitting to '
-                'MusicBrainz'
+                f'DiscID {DiscIDDisc.id} not found for release, consider '
+                'submitting to MusicBrainz'
             )
             print(f'URL: {DiscIDDisc.submission_url}')
             print(f'Release ID: {DiscInf.ID}')
             print(f'Release title: {DiscInf.Title}')
-            if utils.yesno('Submit to MusicBrainz'):
+            if utils.yesno('Submit DiscID to MusicBrainz'):
                 self._submitRelease(DiscIDDisc, Release)
             return DiscInf
 
