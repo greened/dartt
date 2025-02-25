@@ -283,13 +283,13 @@ class MockMB:
     def releaseSectors(
             cls
     ):
-        return 132
+        return 140
 
     @classmethod
     def releaseOffsets(
             cls
     ):
-        return [0, 12]
+        return [0, 20, 50, 90]
 
     @classmethod
     def releaseArtists(
@@ -373,6 +373,18 @@ class MockMB:
             cls
     ):
         return 'Multi Disc 2'
+
+    @classmethod
+    def releaseSectors2(
+            cls
+    ):
+        return 310
+
+    @classmethod
+    def releaseOffsets2(
+            cls
+    ):
+        return [0, 20, 50, 90, 140, 210]
 
     @classmethod
     def releaseTracks2(
