@@ -21,6 +21,7 @@
 import discid
 import logging
 import musicbrainzngs as mb
+import pprint
 import sh
 import time
 from typing import List
@@ -386,7 +387,7 @@ class MusicBrainz:
             logging.error(f'Musicbrainz error:: {Error}')
             raise Error
 
-        logging.debug(f'MB info: {Info}')
+        logging.debug(f'MB info: {pprint.pformat(Info)}')
 
         def printArtist(Artist: List, Indent: str = ''):
             print(Indent, end='')
@@ -566,7 +567,7 @@ class MusicBrainz:
 
         if Disc:
             # This is a MusicBrainz entry.
-            logging.debug(f'DiscID match: {Disc}')
+            logging.debug(f'DiscID match: {pprint.pformat(Disc)}')
             DiscInf, Release = processReleases(
                 Disc, Disc['sectors'], Disc['offset-list'], DiscIDDisc
             )
