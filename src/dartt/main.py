@@ -22,6 +22,7 @@ import argparse
 from collections.abc import Iterable
 import discid
 from enum import Enum
+from importlib.metadata import version
 import logging
 from pathlib import Path
 import pyudev
@@ -64,6 +65,12 @@ def parseArgs(
         '--id',
         action='store_true',
         default=False
+    )
+
+    Parser.add_argument(
+        '--version',
+        action='version',
+        version=f'dartt {version("dartt")}'
     )
 
     return Parser.parse_args(Args)
