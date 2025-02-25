@@ -56,6 +56,7 @@ def test_lookup(
             MB.releaseTracks(),
             MB.releaseBarcode(),
             None,
+            None,
         )
 
         print(f'Info: {Info}')
@@ -141,6 +142,7 @@ def test_disc_info_to_dict(
             'sectors': Info.Sectors,
             'offsets': Info.Offsets,
             'discnum': 'None',
+            'discnumtitle': 'None',
             'tracks': [
                 {
                     'number': Track.Number,
@@ -306,6 +308,7 @@ def test_multiple_releases(
             MB.releaseTracks2(),
             MB.releaseBarcode2(),
             None,
+            None,
         )
 
         print(f'Info: {Info}')
@@ -357,6 +360,7 @@ def test_multiple_releases_retry(
             MB.releaseTracks2(),
             MB.releaseBarcode2(),
             None,
+            None,
         )
 
         print(f'Info: {Info}')
@@ -405,7 +409,8 @@ def test_multiple_media(
             MB.releaseTitle(),
             MB.releaseTracks2(),
             MB.releaseBarcode(),
-            2,
+            MB.releaseDiscNum2(),
+            MB.releaseDiscNumTitle2(),
         )
 
         print(f'Info: {Info}')
@@ -456,7 +461,8 @@ def test_multiple_media_retry(
             MB.releaseTitle(),
             MB.releaseTracks2(),
             MB.releaseBarcode(),
-            2,
+            MB.releaseDiscNum2(),
+            MB.releaseDiscNumTitle2(),
         )
 
         print(f'Info: {Info}')
@@ -491,6 +497,7 @@ def test_lookup_missing_data(
             MB.releaseArtists(),
             MB.releaseTitle(),
             MB.releaseTracks(),
+            None,
             None,
             None,
         )
@@ -530,7 +537,8 @@ def test_multiple_media_match(
             MB.releaseTitle(),
             MB.releaseTracks2(),
             MB.releaseBarcode(),
-            2,
+            MB.releaseDiscNum2(),
+            MB.releaseDiscNumTitle2(),
         )
 
         print(f'Info: {Info}')
@@ -591,6 +599,7 @@ def test_submit_cdstub(
             [MB.infoCDStub['cdstub']['artist']],
             MB.infoCDStub['cdstub']['title'],
             MB.infoCDStub['cdstub']['track-list'],
+            None,
             None,
             None,
         )

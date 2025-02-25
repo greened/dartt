@@ -100,6 +100,7 @@ class DiscInfo:
             Tracks: list,
             Barcode: str,
             DiscNum: int,
+            DiscNumTitle: str,
     ):
         self._Sectors = Sectors
         self._Offsets = Offsets
@@ -110,6 +111,7 @@ class DiscInfo:
         self._Tracks = [TrackInfo(self, Track) for Track in Tracks]
         self._Barcode = Barcode
         self._DiscNum = DiscNum
+        self._DiscNumTitle = DiscNumTitle
 
     @property
     def ID(self) -> str:
@@ -147,14 +149,21 @@ class DiscInfo:
     def DiscNum(self):
         return self._DiscNum
 
+    @property
+    def DiscNumTitle(self):
+        return self._DiscNumTitle
+
     def __repr__(self) -> str:
         return (
             f'Disc ID: {self.ID} {type(self.ID)}\nTitle: {self.Title} '
             f'{type(self.Title)}\nDiscNum: {self.DiscNum} {type(self.DiscNum)}\n'
+            f'DiscNumTitle: {self.DiscNumTitle} {type(self.DiscNumTitle)}\n'
             f'Barcode: {self.Barcode} {type(self.Barcode)}\nDate: {self.Date} '
             f'{type(self.Date)}\nSectors: {self.Sectors} {type(self.Sectors)}\n'
             f'{self.Artists} {type(self.Artists)}\n{self.Tracks} '
             f'{type(self.Tracks)}\nOffsets: {self.Offsets} {type(self.Offsets)}\n'
+            f'Num: {self._DiscNum} {type(self._DiscNum)}\n'
+            f'NumTitle: {self._DiscNumTitle} {type(self._DiscNumTitle)}\n'
         )
 
     def __eq__(self, Other):
@@ -170,6 +179,10 @@ class DiscInfo:
             (
                 self.DiscNum == Other.DiscNum or
                 (self.DiscNum is None and Other.DiscNum is None)
+            ) and
+            (
+                self.DiscNumTitle == Other.DiscNumTitle or
+                (self.DiscNumTitle is None and Other.DiscNumTitle is None)
             )
         )
 
@@ -418,11 +431,14 @@ class MusicBrainz:
                     print(f'{Medium["disc-list"]}')
                     raise RuntimeError('unexpected multiple discs in medium')
 
+                DiscNum = Medium['position']
+                DiscNumTitle = Medium.get('title', f'Disc {DiscNum}')
+
                 MediumDisc = Medium['disc-list'][0]
                 if MediumDisc['id'] == DiscIDDisc.id:
-                    DiscNum = Count+1
-                    return Medium, DiscNum
-            return None, None
+                    DiscNumTitle = MediumDisc.get('title', DiscNumTitle)
+                    return Medium, DiscNum, DiscNumTitle
+            return None, None, None
 
         def queryMedium(Media: List, Release: dict):
             while True:
@@ -437,9 +453,13 @@ class MusicBrainz:
                 Medium = Media[Choice]
                 print('Chosen medium:')
                 printMedium(Medium, Indent='  ')
+                DiscNum = Medium['position']
+                DiscNumTitle = Medium.get('title', f'Disc {DiscNum}')
                 if utils.yesno('Process this medium'):
-                    DiscNum = Choice+1
-                    return Medium, DiscNum
+                    if len(Medium['disc-list']) == 1:
+                        MediumDisc = Medium['disc-list'][0]
+                        DiscNumTitle = MediumDisc.get('title', DiscNumTitle)
+                    return Medium, DiscNum, DiscNumTitle
 
         def processReleases(
                 Disc: dict, Sectors: int, Offsets: list, DiscIDDisc: discid.Disc
@@ -468,14 +488,22 @@ class MusicBrainz:
             Media = Release['medium-list']
             Medium = Media[0]
             DiscNum = None
+            DiscNumTitle = None
             if len(Media) != 1:
+                logging.debug(f'Found multiple media')
                 Medium = None
 
                 # See if there's a match to the DiscID
-                Medium, DiscNum = findMedium(Media, Release, DiscIDDisc)
+                Medium, DiscNum, DiscNumTitle = findMedium(
+                    Media,
+                    Release,
+                    DiscIDDisc
+                )
 
                 if not Medium:
-                    Medium, DiscNum = queryMedium(Media, Release)
+                    Medium, DiscNum, DiscNumTitle = queryMedium(Media, Release)
+
+                logging.debug(f'Selected disc {DiscNum} {DiscNumTitle}')
 
             TrackList = Medium['track-list']
 
@@ -489,7 +517,8 @@ class MusicBrainz:
                 Title,
                 TrackList,
                 Barcode,
-                DiscNum
+                DiscNum,
+                DiscNumTitle
             ), Release
 
         def processCDStub(Stub: dict):
@@ -511,6 +540,7 @@ class MusicBrainz:
                 TrackList.append(Track)
 
             DiscNum = None
+            DiscNumTitle = None
 
             return DiscInfo(
                 self._Config,
@@ -522,7 +552,8 @@ class MusicBrainz:
                 Title,
                 TrackList,
                 Barcode,
-                DiscNum
+                DiscNum,
+                DiscNumTitle,
             )
 
         Disc = Info.get('disc', None)
@@ -610,7 +641,7 @@ class MusicBrainz:
 def discInfoIsComplete(DiscInf: dict) -> bool:
     Keys = [
         'id', 'title', 'barcode', 'artists', 'date', 'sectors', 'offsets',
-        'discnum', 'tracks'
+        'discnum', 'discnumtitle', 'tracks'
     ]
 
     if any(map(lambda Key: Key not in DiscInf, Keys)):
@@ -638,6 +669,7 @@ def discInfoToDict(DiscInf: DiscInfo):
         'sectors': DiscInf.Sectors,
         'offsets': DiscInf.Offsets,
         'discnum': DiscInf.DiscNum or 'None',
+        'discnumtitle': DiscInf.DiscNumTitle or 'None',
         'tracks': [
             {
                 'number': Track.Number,
@@ -665,6 +697,10 @@ def getDiscInfoFromDict(Config: config.Config, Info: dict):
     if DiscNum == 'None':
         DiscNum = None
 
+    DiscNumTitle = Info['discnumtitle']
+    if DiscNumTitle == 'None':
+        DiscNumTitle = None
+
     return DiscInfo(
         Config['musicbrainz'],
         Info['sectors'],
@@ -676,6 +712,7 @@ def getDiscInfoFromDict(Config: config.Config, Info: dict):
         Info['tracks'],
         Barcode,
         DiscNum,
+        DiscNumTitle,
     )
 
 

@@ -324,13 +324,13 @@ def test_audiocd_multiple_media_dirs(
         ExpectedDiscIDPath = (
             Path(Config.getAudioArchiveDir()) /
             f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'Disc 2' / 'discid.toml'
+            f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discid.toml'
         )
 
         ExpectedDiscInfoPath = (
             Path(Config.getAudioArchiveDir()) /
             f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'Disc 2' / 'discinfo.toml'
+            f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discinfo.toml'
         )
 
         print(f'DiscIDPath: {CD.getDiscIDPath(Config)}')

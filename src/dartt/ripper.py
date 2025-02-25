@@ -95,7 +95,7 @@ class CDParanoiaRipper(AudioRipper):
         )
 
         if Track.Disc.DiscNum:
-            Result = Result / f'Disc {Track.Disc.DiscNum}'
+            Result = Result / Track.Disc.DiscNumTitle
 
         return (
             Result /
@@ -113,6 +113,8 @@ class CDParanoiaRipper(AudioRipper):
             TracksToRip = []
             with chdir(TempDir):
                 print(f'Ripping audio disc "{Disc.getTitle()}"')
+                if Disc.hasNum():
+                    print(f'Disc {Disc.getNum()}')
                 RipAll = True
                 for TrackInfo in Disc.getTrackInfo():
                     print(f'Track {TrackInfo.Number:>02}: {TrackInfo.Title}')

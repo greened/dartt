@@ -58,6 +58,22 @@ class AudioCD(disc.AudioDisc):
     def getTitle(self) -> str:
         return self._DiscInfo.Title
 
+    def hasNum(self) -> bool:
+        return self._DiscInfo.DiscNum != None
+
+    def getNum(self) -> int:
+        assert self.hasNum(), "No disc num"
+        assert self.hasNumTitle(), "No disc num title"
+        return self._DiscInfo.DiscNum
+
+    def hasNumTitle(self) -> bool:
+        return self._DiscInfo.DiscNumTitle != None
+
+    def getNumTitle(self) -> int:
+        assert self.hasNum(), "No disc num"
+        assert self.hasNumTitle(), "No disc num title"
+        return self._DiscInfo.DiscNumTitle
+
     def getArtists(self) -> List[str]:
         return self._DiscInfo.Artists
 
@@ -71,8 +87,8 @@ class AudioCD(disc.AudioDisc):
             f'{self._DiscInfo.Title}'
         )
 
-        if self._DiscInfo.DiscNum:
-            DiscIDDir = DiscIDDir / f'Disc {self._DiscInfo.DiscNum}'
+        if self.hasNum():
+            DiscIDDir = DiscIDDir / self.getNumTitle()
 
         return DiscIDDir / 'discid.toml'
 
@@ -83,8 +99,8 @@ class AudioCD(disc.AudioDisc):
             f'{self._DiscInfo.Title}'
         )
 
-        if self._DiscInfo.DiscNum:
-            DiscInfoDir = DiscInfoDir / f'Disc {self._DiscInfo.DiscNum}'
+        if self.hasNum():
+            DiscInfoDir = DiscInfoDir / self.getNumTitle()
 
         return DiscInfoDir / 'discinfo.toml'
 
@@ -149,8 +165,11 @@ class AudioCD(disc.AudioDisc):
         return Tracks
 
     def __repr__(self):
-        return (
+        Result = (
             f'ID: {self.getDiscID()}\nInfo: {self.getDiscInfo()}\n'
             f'Title: {self.getTitle()}\nArtists: {self.getArtists()}\n'
-            f'Tracks: {self.getTrackInfo()}'
         )
+        if self.hasNum():
+            Result += f'DiscNumTitle: {self.getNumTitle()}\n'
+        Result += f'Tracks: {self.getTrackInfo()}'
+        return Result

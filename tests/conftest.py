@@ -268,6 +268,18 @@ class MockMB:
         return 'ba7c0de'
 
     @classmethod
+    def releaseDiscNum(
+            cls
+    ):
+        return '1'
+
+    @classmethod
+    def releaseDiscNumTitle(
+            cls
+    ):
+        return 'Multi Disc 1'
+
+    @classmethod
     def releaseSectors(
             cls
     ):
@@ -351,6 +363,18 @@ class MockMB:
         return cls.releaseBarcode() + '2'
 
     @classmethod
+    def releaseDiscNum2(
+            cls
+    ):
+        return '2'
+
+    @classmethod
+    def releaseDiscNumTitle2(
+            cls
+    ):
+        return 'Multi Disc 2'
+
+    @classmethod
     def releaseTracks2(
             cls
     ):
@@ -422,9 +446,11 @@ class MockMB:
                     {
                         'format': 'CD',
                         'track-list': self.releaseTracks(),
+                        'position': '1',
+                        'title': self.releaseDiscNumTitle(),
                         'disc-list': [
                             {
-                                'id': 'disc1'
+                                'id': 'disc1',
                             },
                         ],
                     }
@@ -466,9 +492,11 @@ class MockMB:
                 'medium-list': [
                     {
                         'format': 'CD',
+                        'position': '2',
+                        'title': self.releaseDiscNumTitle2(),
                         'disc-list': [
                             {
-                                'id': 'disc2'
+                                'id': 'disc2',
                             },
                         ],
                         'track-list': self.releaseTracks2()

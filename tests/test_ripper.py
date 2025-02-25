@@ -268,7 +268,8 @@ def test_rip_multiple_media(
             ExpectedPath = (
                 Path(Config.getAudioArchiveDir()) /
                 f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
-                f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' / 'Disc 2' /
+                f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' /
+                CDTrack.Disc.DiscNumTitle /
                 (f'{CDTrack.Number:>02}. ' +
                  f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
             )
