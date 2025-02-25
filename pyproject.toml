@@ -181,6 +181,9 @@ exclude_lines = [
   "if TYPE_CHECKING:",
 ]
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.metadata.hooks.vcs]
 Homepage = "https://github.com/greened/dartt#readme"
 source_archive = "https://github.com/greened/dartt/archive/{commit_hash}.zip"

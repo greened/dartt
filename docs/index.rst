@@ -34,6 +34,7 @@ Welcome to dartt's documentation!
    :caption: Contents:
 
    intro.rst
+   install.rst
    authors.rst
    changelog.rst
    license.rst
