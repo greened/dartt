@@ -19,6 +19,7 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 from abc import ABC, abstractmethod
+from deepdiff import DeepDiff
 import logging
 from pathlib import Path
 import tomli_w
@@ -98,6 +99,10 @@ class Collection:
                 if not mb.discInfoIsComplete(DiscInfoMap) and DiscID is not None:
                     print(f'Updating disc info for {DiscID.id}')
                     DiscInfo = self._MB.getDiscInfo(DiscID)
+                    print(DiscInfo.Title)
+                    NewDiscInfoMap = mb.discInfoToDict(DiscInfo)
+                    for Item in DeepDiff(DiscInfoMap, NewDiscInfoMap):
+                        print(f'  Updated item: {Item}')
                     self._writeCacheEntry(DiscID, DiscIDPath, DiscInfo, DiscInfoPath)
                 else:
                     DiscInfo = mb.getDiscInfoFromDict(self._Config, DiscInfoMap)

@@ -1,3 +1,5 @@
+# audiotools @ git+https://github.com/tuffy/python-audio-tools.git@v3.1.1
+deepdiff>=8.1.1
 discid>=1.2.0
 musicbrainzngs>=0.7.1
 pyudev>=0.24.1
