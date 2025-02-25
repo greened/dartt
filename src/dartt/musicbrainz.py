@@ -427,12 +427,18 @@ class MusicBrainz:
 
         def findMedium(Media: List, Release: dict, DiscIDDisc: discid.Disc):
             for Count, Medium in enumerate(Media):
-                if len(Medium['disc-list']) != 1:
+                if len(Medium['disc-list']) > 1:
                     print(f'{Medium["disc-list"]}')
                     raise RuntimeError('unexpected multiple discs in medium')
 
                 DiscNum = Medium['position']
                 DiscNumTitle = Medium.get('title', f'Disc {DiscNum}')
+
+                if not Medium['disc-list']:
+                    # No discs listed with this medium.  We won't be able to
+                    # match one.
+                    print('No discs for selected medium, cannot auto-select')
+                    return None, None, None
 
                 MediumDisc = Medium['disc-list'][0]
                 if MediumDisc['id'] == DiscIDDisc.id:
