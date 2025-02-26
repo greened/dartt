@@ -30,3 +30,6 @@ import dartt.ripper as ripper
 class DVD(disc.VideoDisc):
     def __init__(self):
         super().__init__()
+
+    def getID(self) -> str:
+        return ''

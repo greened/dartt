@@ -52,7 +52,12 @@ class AudioTagger(Tagger):
     ):
         super().__init__(Config)
 
+    @abstractmethod
     def tag(self, Track: AudioTrack) -> Path:
+        pass
+
+    @abstractmethod
+    def tagDisc(self, AudioFile: Path, CueFile: Path):
         pass
 
 class VideoTagger(Tagger):
@@ -83,6 +88,42 @@ class MetaFlacTagger(AudioTagger):
         return (ArchivePath.parent /
                 f'{utils.sanitizeFilename(Track.Title)}.tags')
 
+    def _doTag(
+        self,
+        AudioFile: Path,
+        TagPath: Path,
+        Tags: Dict[str, str]
+    ):
+        # Read existing tags.
+        subprocess.run(
+            [self.MetaFlac, f'--export-tags-to={TagPath}', str(AudioFile)]
+        )
+
+        ExistingTags = readTagFile(TagPath)
+
+        # Set new tags.
+        Args = map(
+            lambda KVPair: (
+                f'--set-tag={KVPair[0]}={KVPair[1]}'
+                if KVPair[0] not in ExistingTags
+                else None
+            ),
+            Tags.items()
+        )
+
+        Args = [Arg for Arg in Args if Arg]
+        for Arg in Args:
+            if Arg:
+                logging.debug(f'Adding tag {Arg}')
+
+        if Args:
+            subprocess.run([self.MetaFlac] + Args + [str(AudioFile)])
+
+        # Export existing and new tags.
+        subprocess.run(
+            [self.MetaFlac, f'--export-tags-to={TagPath}', str(AudioFile)]
+        )
+
     def tag(self,
             ArchivePath: Path,
             TranscodePath: Path,
@@ -101,27 +142,23 @@ class MetaFlacTagger(AudioTagger):
 
         TagPath = self.getTagPath(ArchivePath, Track)
 
-        # Read existing tags.
-        subprocess.run([self.MetaFlac] + [f'--export-tags-to={TagPath}', TranscodePath])
+        self._doTag(TranscodePath, TagPath, Tags)
 
-        ExistingTags = readTagFile(TagPath)
+        return TagPath
 
-        # Set new tags.
-        Args = map(
-            lambda KVPair: f'--set-tag={KVPair[0]}={KVPair[1]}' if KVPair[0] not in ExistingTags else None,
-            Tags.items()
-        )
+    def tagDisc(
+        self,
+        AudioFile: Path,
+        CueFile: Path
+    ) -> Path:
+        TagPath = AudioFile.with_suffix('.tags')
 
-        Args = [Arg for Arg in Args if Arg]
-        for Arg in Args:
-            if Arg:
-                logging.debug(f'Adding tag {Arg}')
+        with open(CueFile, 'r') as Cue:
+            Tags = {
+                'CUESHEET': Cue.read()
+            }
 
-        if Args:
-            subprocess.run([self.MetaFlac] + Args + [TranscodePath])
-
-        # Export existing and new tags.
-        subprocess.run([self.MetaFlac] + [f'--export-tags-to={TagPath}', TranscodePath])
+            self._doTag(AudioFile, TagPath, Tags)
 
         return TagPath
 

@@ -90,6 +90,26 @@ class Config:
         return 'Very High'
 
     @classmethod
+    def audioArchivers(cls):
+        """ Return all supported audio archivers.
+
+        :param cls: The Config class
+        :returns: Supported audio archivers
+
+        """
+        return [ 'cdparanoia' ]
+
+    @classmethod
+    def defaultAudioArchiver(cls):
+        """ Return the default audio archiver.
+
+        :param cls: The Config class
+        :returns: The default audio archiver
+
+        """
+        return cls.audioArchivers()[0]
+
+    @classmethod
     def audioRippers(cls):
         """ Return all supported audio rippers.
 
@@ -315,6 +335,12 @@ class Config:
         # No config file found.
         self._update(Path.home() / self.defaultUserConfigSubpath())
 
+    def getAudioArchiverType(self) -> str:
+        return Path(self._items['audio']['archiver']).name
+
+    def getAudioArchiverCommand(self) -> str:
+        return self._items['audio']['archiver']
+
     def getAudioRipperType(self) -> str:
         return Path(self._items['audio']['ripper']).name
 
@@ -417,6 +443,33 @@ class Config:
             )
         self._items['base_output_dir'] = BaseOutputDirectory
 
+        AudioArchivers = [Archiver for Archiver in self.audioArchivers()
+                          if found(Archiver)]
+        if AudioArchivers:
+            DefaultAudioArchiver = (self.defaultAudioArchiver()
+                                    if self.defaultAudioArchiver()
+                                    in AudioArchivers
+                                    else AudioArchivers[0])
+            self._items['audio']['archiver'] = str(sh.which(
+                utils.menu(
+                    'Default audio archiver',
+                    AudioArchivers,
+                    self.getAudioArchiverType() or DefaultAudioArchiver
+                )[1]
+            )).strip()
+
+            DefaultAudioArchiveOutputDirectory = (
+                self._items['base_output_dir'] /
+                self.defaultAudioArchiveSubpath()
+            )
+            self._items['audio']['archive_output_dir'] = (
+                utils.query(
+                    'Archive directory',
+                    (self._items['audio']['archive_output_dir'] or
+                     str(DefaultAudioArchiveOutputDirectory))
+                )
+            )
+
         AudioRippers = [Audio for Audio in self.audioRippers() if found(Audio)]
         if AudioRippers:
             DefaultAudioRipper = (self.defaultAudioRipper()
@@ -447,18 +500,6 @@ class Config:
                     )) + ' '  # Add space for non-empty default.  Otherwise
                               # query will not accept empty input.
                 ).split()
-            )
-
-            DefaultAudioArchiveOutputDirectory = (
-                self._items['base_output_dir'] /
-                self.defaultAudioArchiveSubpath()
-            )
-            self._items['audio']['archive_output_dir'] = (
-                utils.query(
-                    'Archive directory',
-                    (self._items['audio']['archive_output_dir'] or
-                     str(DefaultAudioArchiveOutputDirectory))
-                )
             )
 
         AudioTranscoders = [Coder for Coder in self.audioTranscoders()
@@ -601,6 +642,7 @@ class Config:
             'base_output_dir': '',
             'audio': {
                 'quality': '',
+                'archiver': '',
                 'ripper': '',
                 'ripper_delay': '',
                 'ripper_args': [],

@@ -99,6 +99,13 @@ class AudioDisc(Disc):
     def getTrackInfo(self):
         pass
 
+    @abstractmethod
+    def writeCue(self, CueFile: Path, AudioFile: Path):
+        pass
+
 class VideoDisc(Disc):
     def __init__(self):
         super().__init__()
+
+    def getID(self) -> int:
+        pass

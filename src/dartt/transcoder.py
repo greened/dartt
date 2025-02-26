@@ -49,6 +49,14 @@ class Transcoder(ABC):
     def transcode(self, Track):
         pass
 
+    @abstractmethod
+    def isLossless(self) -> bool:
+        pass
+
+    @abstractmethod
+    def getFileExtension(self) -> str:
+        pass
+
 class AudioTranscoder(Transcoder):
     def __init__(
             self,
@@ -56,7 +64,12 @@ class AudioTranscoder(Transcoder):
     ):
         super().__init__(Config)
 
-    def transcode(self, Track: AudioTrack) -> Path:
+    @abstractmethod
+    def transcode(self, RippedPath: Path, Track: AudioTrack) -> Path:
+        pass
+
+    @abstractmethod
+    def transcodeDisc(self, TranscodedPath: Path, RippedPath: Path) -> Path:
         pass
 
 class VideoTranscoder(Transcoder):
@@ -104,7 +117,27 @@ class FlacTranscoder(AudioTranscoder):
 
         return TranscodePath
 
-def createAudioTranscoder(Config: config.Config):
+    def transcodeDisc(
+        self,
+        TranscodedPath: Path,
+        RippedPath: Path,
+    ) -> Path:
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        print(f'Transcoding audio file {RippedPath}')
+
+        subprocess.run([self.Flac] + self.Args +
+                       [RippedPath, '-o', TranscodedPath])
+
+        return TranscodedPath
+
+    def isLossless(self) -> bool:
+        return True
+
+    def getFileExtension(self) -> str:
+        return '.flac'
+
+def createAudioTranscoder(Config: config.Config) -> AudioTranscoder:
     if (Config.getAudioTranscoderType() == 'flac'):
         return FlacTranscoder(Config)
 

@@ -28,6 +28,7 @@ import shutil
 from typing import Callable, Dict, Iterable, List, Sequence, Type
 import pytest
 
+from dartt.audiocd import AudioCD
 from dartt.config import Config
 import dartt.browser as browser
 
@@ -194,6 +195,7 @@ def configFactory(
         'base_output_dir': str(tmp_path / 'home/me'),
         'audio': {
             'quality': 'Very High',
+            'archiver': '/usr/bin/cdparanoia',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '0',
             'ripper_args': [],
@@ -873,6 +875,12 @@ class MockCDParanoiaCommand:
         TrackNum = Args[1]
         OutFileName = Args[2]
 
+        if TrackNum == '1-':
+            # Ripping disc-at-once.
+            File = Path(OutFileName)
+            File.touch()
+            return
+
         if TrackNum == '-o':
             assert TrackNum == self._ExtraArgs[0]
             assert OutFileName == self._ExtraArgs[1]
@@ -885,6 +893,19 @@ class MockCDParanoiaCommand:
                 File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
                 print(f'Ripping to {File}')
                 File.touch()
+
+    def runDiscAtOnce(self, CD: AudioCD, Args: Sequence[str]):
+        assert len(Args) == 3
+
+        TrackNum = Args[1]
+        OutFileName = Args[-1]
+
+        assert TrackNum == '1-'
+
+        # Ripping disc-at-once.
+        File = Path(OutFileName)
+        File.touch()
+        return
 
 
 @pytest.fixture
@@ -998,7 +1019,7 @@ class MockMetaFlacCommand:
                 assert Key == '--set-tag'
                 Key, Value = Value.partition('=')[::2]
                 Tags[Key.strip()] = Value.strip()
-            InputTagFile = InputFile.with_suffix('.tags')
+            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
             InputTagFile.touch()
             with open(InputTagFile, 'w') as TagFile:
                 for Key, Value in Tags.items():
@@ -1009,7 +1030,7 @@ class MockMetaFlacCommand:
             TagPath = Path(Args[1].partition('=')[-1])
             InputFile = Path(Args[-1])
             assert InputFile.exists()
-            InputTagFile = InputFile.with_suffix('.tags')
+            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
             print(f'Exporting {InputTagFile} to {TagPath}')
             if InputTagFile.exists():
                 print(f'Copying {InputTagFile} to {TagPath}')

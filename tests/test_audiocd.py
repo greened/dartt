@@ -21,6 +21,7 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 import discid
+from importlib.metadata import version
 from pathlib import Path
 import tomllib
 from typing import Callable
@@ -340,3 +341,75 @@ def test_audiocd_multiple_media_dirs(
         print(f'DiscInfoPath: {CD.getDiscInfoPath(Config)}')
         print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
         assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath
+
+
+def test_audiocd_write_cue(
+    tmp_path,
+    monkeypatch,
+    configFactory: Callable,
+    MBFactory: Callable,
+    devicesFactory: Callable,
+    DiscIDFactory: Callable,
+    commandFactory: Callable,
+    CDParanoiaCommandFactory: Callable,
+    FlacCommandFactory: Callable,
+):
+    Config = configFactory()
+    DiscID = DiscIDFactory()
+    MB = MBFactory()
+    CDParanoiaCommand = CDParanoiaCommandFactory()
+    FlacCommand = FlacCommandFactory()
+
+    with monkeypatch.context() as M:
+        M.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: MB.info
+        )
+        M.setattr(
+            'discid.read', lambda Device: DiscID
+        )
+        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+
+        MBrainz = mb.MusicBrainz(Config)
+        CD = audiocd.AudioCD(DiscID, MBrainz)
+        CDTracks =  CD.getTrackInfo()
+
+        ArchivePath = Path(Config.getAudioArchiveDir())
+        AudioPath = ArchivePath / 'test.flac'
+        CuePath = ArchivePath / 'test.cue'
+
+        DiscPerformer = ' '.join(CD.getDiscInfo().Artists)
+        DiscTitle = CD.getTitle()
+        if CD.hasNum():
+            DiscTitle += f'Disc {CD.DiscNum} - {CD.getNumTitle()}'
+
+        ExpectedCue = f"""REM DISCID {CD.getDiscID().id}
+REM COMMENT "dartt {version("dartt")}"
+CATALOG {CD.getDiscID().mcn}
+PERFORMER "{DiscPerformer}"
+TITLE "{DiscTitle}"
+FILE "{AudioPath}" WAVE
+"""
+
+        assert len(CDTracks) == len(CD.getDiscInfo().Offsets)
+
+        FramesPerSecond = 75
+        for Track, Offset in zip(CDTracks, CD.getDiscInfo().Offsets):
+            Frames = Offset % FramesPerSecond
+            Seconds = Offset // FramesPerSecond
+            Minutes = Seconds // 60
+            Seconds = Seconds % 60
+            ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
+    TITLE "{Track.Title}"
+    PERFORMER "{Track.Artist}"
+    INDEX "{Minutes:0>2}:{Seconds:0>2}:{Frames:0>2}"
+"""
+
+        CD.writeCue(CuePath, AudioPath)
+
+        assert CuePath.exists()
+
+        with open(CuePath, 'r') as CueFile:
+            CueText = CueFile.read()
+
+            assert CueText == ExpectedCue
