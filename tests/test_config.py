@@ -21,12 +21,24 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 import ast
+import copy
 from dartt.config import Config
 from pathlib import Path
 import pytest
 import sh
 import tomllib
 from typing import Callable, List, Sequence
+
+
+def getValueKey(
+        Value: str,
+        Seq: Sequence[str]
+) -> str:
+    Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
+    if Keys:
+        return Keys[0]
+    return ''
+
 
 def config_gen_test_product(Values: List[List]) -> List[List]:
     # Each outer list is a list of values to be tested.  For each outer list,
@@ -52,6 +64,69 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
 
     print(f'OuterResult: {OuterResult}')
     return OuterResult
+
+
+@pytest.fixture
+def ConfigDict(
+        request
+):
+    return {
+        'musicbrainz': {
+            'user': 'dartt',
+            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
+        },
+        'base_output_dir': '/home/me',
+        'audio': {
+            'quality': 'High',
+            'archiver': '/usr/bin/cdparanoia',
+            'archive_output_dir': '/home/me/archive/audio',
+            'ripper': '/usr/bin/cdparanoia',
+            'ripper_delay': '3',
+            'ripper_args': ['-o', '10'],
+            'transcoder': '/usr/bin/oggenc',
+            'transcode_output_dir': '/home/me/music',
+            'tagger': '/usr/bin/metaflac',
+        },
+        'video': {
+            'quality': 'Low',
+            'ripper': '/usr/bin/makemkvcon',
+            'transcoder': '/usr/bin/HandbrakeCLI',
+            'archive_output_dir': '/home/me/archive/video',
+            'tv': {
+                'transcode_output_dir': '/home/me/movies',
+            },
+            'movies': {
+                'transcode_output_dir': '/home/me/tv',
+            }
+        }
+    }
+
+
+@pytest.fixture
+def ConfigInputSequence(
+        request
+):
+    return [
+        '',  # Default config path
+        '',  # Default musicbrainz user
+        '',  # Default base directory
+        '',  # Default archiver
+        '',  # Default audio archive path
+        '',  # Default ripper
+        '5', # Audio ripper delay
+        '-o 20', # Audio ripper args
+        '',  # Default audio transcoder
+        getValueKey('Low', Config.qualities()), # Audio quality
+        '',  # Default audio transcode path
+        '',  # Default audio tagger
+        '',  # Default video ripper
+        '',  # Default video archive path
+        '',  # Default video transcoder
+        getValueKey('High', Config.qualities()), # Video quality
+        '',  # Default movie transcode path
+        ''   # Default TV transcode path
+    ]
+
 
 @pytest.mark.parametrize(
     'MusicbrainzUser, MusicbrainzPasswordCmd, ExpectedMusicbrainzUser, '
@@ -160,7 +235,8 @@ def config_gen_test_product(Values: List[List]) -> List[List]:
 def test_config_gen(
         tmp_path,
         monkeypatch,
-        inputSequenceFactory,
+        InputSequenceFactory,
+        PatchedWhichFactory,
         MusicbrainzUser, MusicbrainzPasswordCmd,
         ExpectedMusicbrainzUser, ExpectedMusicbrainzPasswordCmd,
         ConfigSubpath, ExpectedConfigSubpath,
@@ -180,17 +256,17 @@ def test_config_gen(
         MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,
         TVTranscodeSubpath, ExpectedTVTranscodeSubpath
 ):
+    # Use a fake home directory.
+    HomeDir = tmp_path / 'home'
+    HomeDir.mkdir()
+
+    PatchedWhichFactory(HomeDir)
+
     with monkeypatch.context() as M:
         # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
 
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-        HomeDir.mkdir()
         M.setattr('pathlib.Path.home', lambda: HomeDir)
-
-        # Find all tools.
-        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
 
         BaseOutputDir = HomeDir / 'base'
         BaseOutputDir.mkdir()
@@ -200,15 +276,6 @@ def test_config_gen(
         ) -> str:
             return ('' if Subpath == ''
                     else str(BaseOutputDir / Subpath))
-
-        def getValueKey(
-                Value: str,
-                Seq: Sequence[str]
-        ) -> str:
-            Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
-            if Keys:
-                return Keys[0]
-            return ''
 
         # Create an input sequence.
 
@@ -233,7 +300,7 @@ def test_config_gen(
                         '["pass", "musicbrainz.org/password"]'
                     ]
 
-        Input = inputSequenceFactory(
+        Input = InputSequenceFactory(
             [
                 'y',                # Say that we want to create a config.
                 getValueKey(
@@ -311,10 +378,11 @@ def test_config_gen(
 
         assert ConfigDict == Expected
 
+
 def test_config_dict(
         tmp_path,
         monkeypatch,
-        configFactory
+        ConfigFactory
 ):
 
     ConfigDict = {
@@ -348,7 +416,7 @@ def test_config_dict(
         }
     }
 
-    NewConfig = configFactory(ConfigDict)
+    NewConfig = ConfigFactory(ConfigDict)
 
     assert NewConfig._items == ConfigDict
 
@@ -364,160 +432,104 @@ def test_config_dict(
                 continue
             assert NewDict[K] == Dict[K]
 
+
 def test_write(
         tmp_path,
         monkeypatch,
-        configFactory
+        DefaultConfig,
 ):
-    Config = configFactory()
-
-    ExpectedConfigDict = Config._items
+    ExpectedConfigDict = DefaultConfig._items
 
     with monkeypatch.context() as M:
         # Use a fake home directory.  Config constructor should have created it.
         HomeDir = tmp_path / 'home'
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = HomeDir / DefaultConfig.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
-        Config.write(ConfigPath)
+        DefaultConfig.write(ConfigPath)
 
         with open(ConfigPath, 'rb') as ConfigFile:
             ConfigDict = tomllib.load(ConfigFile)
 
         assert ConfigDict == ExpectedConfigDict
 
+
 def test_api(
         tmp_path,
         monkeypatch,
-        configFactory
+        DefaultConfig
 ):
-    Config = configFactory()
-
-    ExpectedAudioArchiverType = Path(Config._items['audio']['archiver']).name
-    ExpectedAudioRipperType = Path(Config._items['audio']['ripper']).name
-    ExpectedAudioRipperCommand = Config._items['audio']['ripper']
-    ExpectedAudioRipperDelay = int(Config._items['audio']['ripper_delay'])
-    ExpectedAudioRipperArgs = Config._items['audio']['ripper_args']
+    ExpectedAudioArchiverType = Path(
+        DefaultConfig._items['audio']['archiver']
+    ).name
+    ExpectedAudioRipperType = Path(DefaultConfig._items['audio']['ripper']).name
+    ExpectedAudioRipperCommand = DefaultConfig._items['audio']['ripper']
+    ExpectedAudioRipperDelay = int(
+        DefaultConfig._items['audio']['ripper_delay']
+    )
+    ExpectedAudioRipperArgs = DefaultConfig._items['audio']['ripper_args']
     ExpectedAudioTranscoderType = (
-        Path(Config._items['audio']['transcoder']).name
+        Path(DefaultConfig._items['audio']['transcoder']).name
     )
-    ExpectedAudioTranscoderCommand = Config._items['audio']['transcoder']
+    ExpectedAudioTranscoderCommand = DefaultConfig._items['audio']['transcoder']
     ExpectedAudioTaggerType = (
-        Path(Config._items['audio']['tagger']).name
+        Path(DefaultConfig._items['audio']['tagger']).name
     )
-    ExpectedAudioTaggerCommand = Config._items['audio']['tagger']
-    ExpectedAudioArchiveDir = Config._items['audio']['archive_output_dir']
-    assert Config.getAudioArchiverType() == ExpectedAudioArchiverType
-    assert Config.getAudioRipperType() == ExpectedAudioRipperType
-    assert Config.getAudioRipperCommand() == ExpectedAudioRipperCommand
-    assert Config.getAudioRipperDelay() == ExpectedAudioRipperDelay
-    assert Config.getAudioRipperArgs() == ExpectedAudioRipperArgs
-    assert Config.getAudioTranscoderType() == ExpectedAudioTranscoderType
-    assert Config.getAudioTranscoderCommand() == ExpectedAudioTranscoderCommand
-    assert Config.getAudioArchiveDir() == ExpectedAudioArchiveDir
-    assert Config.getAudioTaggerType() == ExpectedAudioTaggerType
-    assert Config.getAudioTaggerCommand() == ExpectedAudioTaggerCommand
+    ExpectedAudioTaggerCommand = DefaultConfig._items['audio']['tagger']
+    ExpectedAudioArchiveDir = DefaultConfig._items['audio']['archive_output_dir']
+    assert DefaultConfig.getAudioArchiverType() == ExpectedAudioArchiverType
+    assert DefaultConfig.getAudioRipperType() == ExpectedAudioRipperType
+    assert DefaultConfig.getAudioRipperCommand() == ExpectedAudioRipperCommand
+    assert DefaultConfig.getAudioRipperDelay() == ExpectedAudioRipperDelay
+    assert DefaultConfig.getAudioRipperArgs() == ExpectedAudioRipperArgs
+    assert DefaultConfig.getAudioTranscoderType() == ExpectedAudioTranscoderType
+    assert DefaultConfig.getAudioTranscoderCommand() == ExpectedAudioTranscoderCommand
+    assert DefaultConfig.getAudioArchiveDir() == ExpectedAudioArchiveDir
+    assert DefaultConfig.getAudioTaggerType() == ExpectedAudioTaggerType
+    assert DefaultConfig.getAudioTaggerCommand() == ExpectedAudioTaggerCommand
 
-    ExpectedVideoRipperType = Path(Config._items['video']['ripper']).name
-    ExpectedVideoRipperCommand = Config._items['video']['ripper']
+    ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
+    ExpectedVideoRipperCommand = DefaultConfig._items['video']['ripper']
     ExpectedVideoTranscoderType = (
-        Path(Config._items['video']['transcoder']).name
+        Path(DefaultConfig._items['video']['transcoder']).name
     )
-    ExpectedVideoTranscoderCommand = Config._items['video']['transcoder']
-    ExpectedVideoArchiveDir = Config._items['video']['archive_output_dir']
-    assert Config.getVideoRipperType() == ExpectedVideoRipperType
-    assert Config.getVideoRipperCommand() == ExpectedVideoRipperCommand
-    assert Config.getVideoTranscoderType() == ExpectedVideoTranscoderType
-    assert Config.getVideoTranscoderCommand() == ExpectedVideoTranscoderCommand
-    assert Config.getVideoArchiveDir() == ExpectedVideoArchiveDir
+    ExpectedVideoTranscoderCommand = DefaultConfig._items['video']['transcoder']
+    ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
+    assert DefaultConfig.getVideoRipperType() == ExpectedVideoRipperType
+    assert DefaultConfig.getVideoRipperCommand() == ExpectedVideoRipperCommand
+    assert DefaultConfig.getVideoTranscoderType() == ExpectedVideoTranscoderType
+    assert DefaultConfig.getVideoTranscoderCommand() == ExpectedVideoTranscoderCommand
+    assert DefaultConfig.getVideoArchiveDir() == ExpectedVideoArchiveDir
+
 
 def test_reconfig(
         tmp_path,
         monkeypatch,
-        configFactory,
-        inputSequenceFactory
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        ConfigInputSequence,
+        PatchedWhichFactory,
 ):
-    ConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'High',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '3',
-            'ripper_args': ['-o', '10'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Low',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/user/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    NewConfigDict = copy.deepcopy(ConfigDict)
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_delay'] = '5'
+    NewConfigDict['audio']['ripper_args'] = ['-o', '20']
+    NewConfigDict['video']['quality'] = 'High'
 
-    NewConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'Low',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '5',
-            'ripper_args': ['-o', '20'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'High',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
-
-    def getValueKey(
-            Value: str,
-            Seq: Sequence[str]
-    ) -> str:
-        Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
-        if Keys:
-            return Keys[0]
-        return ''
+    PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
+
         # Use a fake home directory.
         HomeDir = tmp_path / 'home'
 
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        NewConfig = configFactory(ConfigDict)
+        NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
@@ -527,28 +539,7 @@ def test_reconfig(
 
         NewConfig.write(ConfigPath)
 
-        Input = inputSequenceFactory(
-            [
-                '',  # Default config path
-                '',  # Default musicbrainz user
-                '',  # Default base directory
-                '',  # Default archiver
-                '',  # Default audio archive path
-                '',  # Default ripper
-                '5', # Audio ripper delay
-                '-o 20', # Audio ripper args
-                '',  # Default audio transcoder
-                getValueKey('Low', Config.qualities()), # Audio quality
-                '',  # Default audio transcode path
-                '',  # Default audio tagger
-                '',  # Default video ripper
-                '',  # Default video archive path
-                '',  # Default video transcoder
-                getValueKey('High', Config.qualities()), # Video quality
-                '',  # Default movie transcode path
-                ''   # Default TV transcode path
-            ]
-        )
+        Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
             print(Prompt)
@@ -556,18 +547,15 @@ def test_reconfig(
 
         M.setattr('builtins.input', genInput)
 
-        # Find all tools.
-        M.setattr('sh.which',
-                  lambda Tool: Path('/usr') / 'bin' / Tool)
-
         NewConfig.reconfig()
 
     assert NewConfig._items == NewConfigDict
 
+
 def test_partial_config_gen(
         tmp_path,
         monkeypatch,
-        inputSequenceFactory,
+        InputSequenceFactory,
 ):
     with monkeypatch.context() as M:
         # Force the config to not exist.
@@ -602,7 +590,7 @@ def test_partial_config_gen(
 
         # Create an input sequence.
 
-        Input = inputSequenceFactory(
+        Input = InputSequenceFactory(
             [
                 'y',                # Say that we want to create a config.
                 '',                 # Default config path
@@ -669,82 +657,26 @@ def test_partial_config_gen(
         print(f'Expected: {Expected}')
         assert ConfigDict == Expected
 
+
 def test_reconfig_bad_default(
         tmp_path,
         monkeypatch,
-        configFactory,
-        inputSequenceFactory
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        ConfigInputSequence,
+        PatchedWhichFactory,
 ):
-    ConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'High',
-            'archiver': '/usr/bin/cdparanoia\n',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia\n',
-            'ripper_delay': '2',
-            'ripper_args': ['-o', '5'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Low',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/user/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    NewConfigDict = copy.deepcopy(ConfigDict)
 
-    NewConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'Low',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '6',
-            'ripper_args': ['-o', '10'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'High',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    ConfigDict['audio']['archiver'] = '/usr/bin/cdparanoia\n'
+    ConfigDict['audio']['ripper'] = '/usr/bin/cdparanoia\n'
 
-    def getValueKey(
-            Value: str,
-            Seq: Sequence[str]
-    ) -> str:
-        Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
-        if Keys:
-            return Keys[0]
-        return ''
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_delay'] = '6'
+    NewConfigDict['video']['quality'] = 'High'
+
+    PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
         # Use a fake home directory.
@@ -752,7 +684,7 @@ def test_reconfig_bad_default(
 
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        NewConfig = configFactory(ConfigDict)
+        NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
@@ -762,38 +694,17 @@ def test_reconfig_bad_default(
 
         NewConfig.write(ConfigPath)
 
-        Input = inputSequenceFactory(
-            [
-                '',  # Default config path
-                '',  # Default musicbrainz user
-                '',  # Default base directory
-                '0', # Default audio archiver
-                '',  # Default audio archive path
-                '0', # Default audio ripper
-                '6', # Audio ripper delay
-                '-o 10', # Audio ripper args
-                '',  # Default audio transcoder
-                getValueKey('Low', Config.qualities()), # Audio quality
-                '',  # Default audio transcode path
-                '',  # Default audio tagger
-                '',  # Default video ripper
-                '',  # Default video archive path
-                '',  # Default video transcoder
-                getValueKey('High', Config.qualities()), # Video quality
-                '',  # Default movie transcode path
-                ''   # Default TV transcode path
-            ]
-        )
+        ConfigInputSequence[3] = '0'     # Default audio archiver
+        ConfigInputSequence[5] = '0'     # Default audio ripper
+        ConfigInputSequence[6] = '6'     # Audio ripper delay
+        ConfigInputSequence[7] = '-o 10' # Audio ripper args
+        Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
             print(Prompt)
             return Input.generateInput()
 
         M.setattr('builtins.input', genInput)
-
-        # Find all tools.
-        M.setattr('sh.which',
-                  lambda Tool: Path('/usr') / 'bin' / Tool)
 
         NewConfig.reconfig()
 
@@ -803,79 +714,21 @@ def test_reconfig_bad_default(
 def test_reconfig_bad_input(
         tmp_path,
         monkeypatch,
-        configFactory,
-        inputSequenceFactory
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        PatchedWhichFactory,
 ):
-    ConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'High',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '2',
-            'ripper_args': ['-o', '10'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Low',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/user/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    NewConfigDict = copy.deepcopy(ConfigDict)
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_delay'] = '6'
+    NewConfigDict['audio']['ripper_args'] = ['-o', '15']
+    NewConfigDict['video']['quality'] = 'High'
 
-    NewConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'Low',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '6',
-            'ripper_args': ['-o', '15'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'High',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    ConfigDict['audio']['ripper_delay'] = '2'
+    ConfigDict['audio']['ripper_args'] = ['-o', '10']
 
-    def getValueKey(
-            Value: str,
-            Seq: Sequence[str]
-    ) -> str:
-        Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
-        if Keys:
-            return Keys[0]
-        return ''
+    PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
         # Use a fake home directory.
@@ -883,7 +736,7 @@ def test_reconfig_bad_input(
 
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        NewConfig = configFactory(ConfigDict)
+        NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
@@ -893,7 +746,7 @@ def test_reconfig_bad_input(
 
         NewConfig.write(ConfigPath)
 
-        Input = inputSequenceFactory(
+        Input = InputSequenceFactory(
             [
                 '',  # Default config path
                 '',  # Default musicbrainz user
@@ -927,90 +780,26 @@ def test_reconfig_bad_input(
 
         M.setattr('builtins.input', genInput)
 
-        # Find all tools.
-        M.setattr('sh.which',
-                  lambda Tool: Path('/usr') / 'bin' / Tool)
-
         NewConfig.reconfig()
 
     assert NewConfig._items == NewConfigDict
 
 
-
 def test_reconfig_missing_item(
         tmp_path,
         monkeypatch,
-        configFactory,
-        inputSequenceFactory
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        ConfigInputSequence,
+        PatchedWhichFactory,
 ):
-    ConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'High',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Low',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/user/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
+    NewConfigDict = copy.deepcopy(ConfigDict)
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_delay'] = '6'
+    NewConfigDict['video']['quality'] = 'High'
 
-    NewConfigDict = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/dartt/password"],
-        },
-        'base_output_dir': '/home/me',
-        'audio': {
-            'quality': 'Low',
-            'archiver': '/usr/bin/cdparanoia',
-            'archive_output_dir': '/home/me/archive/audio',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '6',
-            'ripper_args': ['-o', '10'],
-            'transcoder': '/usr/bin/oggenc',
-            'transcode_output_dir': '/home/me/music',
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'High',
-            'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
-        }
-    }
-
-    def getValueKey(
-            Value: str,
-            Seq: Sequence[str]
-    ) -> str:
-        Keys = [ f'{K}' for K,V in enumerate(Seq) if V == Value ]
-        if Keys:
-            return Keys[0]
-        return ''
+    PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
         # Use a fake home directory.
@@ -1018,7 +807,7 @@ def test_reconfig_missing_item(
 
         M.setattr('pathlib.Path.home', lambda: HomeDir)
 
-        NewConfig = configFactory(ConfigDict)
+        NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
@@ -1028,38 +817,18 @@ def test_reconfig_missing_item(
 
         NewConfig.write(ConfigPath)
 
-        Input = inputSequenceFactory(
-            [
-                '',  # Default config path
-                '',  # Default musicbrainz user
-                '',  # Default base directory
-                '0', # Default audio archiver
-                '',  # Default audio archive path
-                '0', # Default audio ripper
-                '6', # Audio ripper delay
-                '-o 10', # Audio ripper args
-                '',  # Default audio transcoder
-                getValueKey('Low', Config.qualities()), # Audio quality
-                '',  # Default audio transcode path
-                '',  # Default audio tagger
-                '',  # Default video ripper
-                '',  # Default video archive path
-                '',  # Default video transcoder
-                getValueKey('High', Config.qualities()), # Video quality
-                '',  # Default movie transcode path
-                ''   # Default TV transcode path
-            ]
-        )
+        ConfigInputSequence[3] = '0'     # Default audio archiver
+        ConfigInputSequence[5] = '0'     # Default audio ripper
+        ConfigInputSequence[6] = '6'     # Audio ripper delay
+        ConfigInputSequence[7] = '-o 10' # Audio ripper args
+
+        Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
             print(Prompt)
             return Input.generateInput()
 
         M.setattr('builtins.input', genInput)
-
-        # Find all tools.
-        M.setattr('sh.which',
-                  lambda Tool: Path('/usr') / 'bin' / Tool)
 
         NewConfig.reconfig()
 

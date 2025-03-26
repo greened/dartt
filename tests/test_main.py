@@ -19,86 +19,60 @@ import dartt.disc as disc
 from dartt.main import main
 import dartt.musicbrainz as mb
 import dartt.ripper as ripper
+import dartt.tagger as tagger
 import dartt.transcoder as transcoder
 
+from . import common
+
+
+@pytest.fixture
+def PatchedDefaultMainCommand(
+        PatchedCommandFactory,
+) -> None:
+    """Patch sh.Command for main tests using defaults.
+
+    :param PatchedCommandFactory: Patcher.
+    :returns: Patches sh.Command for main tests.
+
+    """
+    PatchedCommandFactory(
+        {
+            'eject': '',
+            'pass': 'password',
+        }
+    )
+
+
 def test_main_no_args(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
-    MetaFlacCommandFactory: Callable,
+        tmp_path,
+        monkeypatch,
+        DefaultConfig,
+        DefaultDiscID,
+        DefaultCD,
+        PatchedDefaultDiscID,
+        PatchedDefaultPyUdev,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
 ):
     with monkeypatch.context() as M:
-        # Find all tools.
-        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
+        DiscIDDict = mb.discIDToDict(DefaultDiscID)
 
-        # Skip password prompt.
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        DiscID = DiscIDFactory()
-        DiscIDDict = mb.discIDToDict(DiscID)
-        MB = MBFactory()
-        CDParanoiaCommand = CDParanoiaCommandFactory()
-        FlacCommand = FlacCommandFactory()
-        MetaFlacCommand = MetaFlacCommandFactory()
-        Config = configFactory()
-
-        M.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
-        )
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr('sys.argv', [ sys.argv[0] ])
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
-
-        Tags = {
-            Path(): {}
-        }
-        def runCommand(Args):
-            print(f'Command args: {Args}')
-            TranscodePath = Path()
-            if Args[0] == '/usr/bin/metaflac':
-                if Args[1].startswith('--set-tag'):
-                    TranscodePath = Path(Args[-1])
-                    Tags[TranscodePath] = {}
-            return (CDParanoiaCommand.run(CDTracks, Args)
-                    if Args[0] == '/usr/bin/cdparanoia' else
-                    FlacCommand.run(Args)
-                    if Args[0] == '/usr/bin/flac' else
-                    MetaFlacCommand.run(Args, Tags[TranscodePath])
-                    if Args[0] == '/usr/bin/metaflac'
-                    else commandFactory(Name, 'password'))
-
-        M.setattr(
-            'subprocess.run',
-            lambda Args: runCommand(Args)
-        )
+        CDTracks =  DefaultCD.getTrackInfo()
 
         main()
 
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 
-        RipPath = Path(Config.getAudioArchiveDir())
+        RipPath = Path(DefaultConfig.getAudioArchiveDir())
 
-        # Convert mock DiscID to real DiscID.
+        # Convert mock DiscID to real DscID.
+        print(f'DiscIDDict: {DiscIDDict}')
         ExpectedDiscID = mb.getDiscIDFromDict(DiscIDDict)
 
-        DiscIDPath = CD.getDiscIDPath(Config)
+        DiscIDPath = DefaultCD.getDiscIDPath(DefaultConfig)
         assert DiscIDPath.exists()
         with open(DiscIDPath, 'rb') as InFile:
             ReadDiscIDDict = tomllib.load(InFile)
@@ -106,22 +80,24 @@ def test_main_no_args(
         ReadDiscID = mb.getDiscIDFromDict(ReadDiscIDDict)
         assert mb.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
 
-        Ripper = ripper.CDParanoiaRipper(Config)
-        Transcoder = transcoder.FlacTranscoder(Config)
+        Ripper = ripper.CDParanoiaRipper(DefaultConfig)
+        Transcoder = transcoder.FlacTranscoder(DefaultConfig)
+        Tagger = tagger.MetaFlacTagger(DefaultConfig)
 
-        ExpectedDiscInfo = CD.getDiscInfo()
+        ExpectedDiscInfo = DefaultCD.getDiscInfo()
 
-        DiscInfoPath = CD.getDiscInfoPath(Config)
+        DiscInfoPath = DefaultCD.getDiscInfoPath(DefaultConfig)
         assert DiscInfoPath.exists()
         with open(DiscInfoPath, 'rb') as InFile:
             ReadDiscInfoDict = tomllib.load(InFile)
 
-        ReadDiscInfo = mb.getDiscInfoFromDict(Config, ReadDiscInfoDict)
+        ReadDiscInfo = mb.getDiscInfoFromDict(DefaultConfig, ReadDiscInfoDict)
         assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:
             RippedPath = Ripper.getArchivedPath(Track)
             TranscodedPath = Transcoder.transcode(RippedPath, Track)
+            TagPath = Tagger.getTagPath(RippedPath, Track)
             ExpectedInput = Ripper.getArchivedPath(Track)
             ExpectedOutput = Transcoder.getTranscodedPath(Track)
             assert ExpectedInput.exists()
@@ -133,7 +109,9 @@ def test_main_no_args(
                 'ARTIST': f'{Track.Artist}',
                 'PERFORMER': f'{Track.Artist}',
             }
-            assert Tags[TranscodedPath] == ExpectedTags
+            Tags = tagger.readTagFile(TagPath)
+            assert Tags == ExpectedTags
+
 
 @pytest.mark.parametrize(
     'MsgLevel,Expected,Unexpected',
@@ -143,24 +121,18 @@ def test_main_no_args(
       ('error', [ 'ERROR' ], [ 'DEBUG', 'INFO', 'WARNING' ]) ]
 )
 def test_main_msg_level(
-    monkeypatch,
-    devicesFactory,
-    configFactory,
-    MBFactory: Callable,
-    DiscIDFactory: Callable,
-    caplog,
-    MsgLevel,
-    Expected,
-    Unexpected
+        monkeypatch,
+        DefaultConfig,
+        PatchedDefaultDiscID,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedDefaultPyUdev,
+        caplog,
+        MsgLevel,
+        Expected,
+        Unexpected
 ):
     with monkeypatch.context() as M:
-        Config = configFactory()
-        DiscID = DiscIDFactory()
-        MB = MBFactory()
-
-        # Skip password prompt.
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
         # Make main set the caplog level.
         M.setattr(
             'logging.basicConfig',
@@ -176,21 +148,9 @@ def test_main_msg_level(
             logging.info('info')
             logging.warning('warning')
             logging.error('error')
-            return Config
+            return DefaultConfig
 
         M.setattr('dartt.config.readConfig', genOutput)
-
-        M.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
-        )
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
 
         # Set the message level.
         M.setattr('sys.argv', [ sys.argv[0], '--msg-level', MsgLevel ])
@@ -203,40 +163,15 @@ def test_main_msg_level(
     for Text in Unexpected:
         assert Text not in caplog.text
 
+
 def test_main_no_disc(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
+        tmp_path,
+        monkeypatch,
+        DefaultConfig,
+        DefaultDiscID,
 ):
     with monkeypatch.context() as M:
-        # Find all tools.
-        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
-
-        # Skip password prompt.
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        DiscID = DiscIDFactory()
-        MB = MBFactory()
-        CDParanoiaCommand = CDParanoiaCommandFactory()
-        FlacCommand = FlacCommandFactory()
-        Config = configFactory()
-
-        M.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], '')
-        )
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('discid.read', lambda Device: DiscID)
-        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr('sys.argv', [ sys.argv[0] ])
 
         main()
@@ -244,39 +179,22 @@ def test_main_no_disc(
 
 @pytest.mark.skip
 def test_main_monitor(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
+        tmp_path,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        DefaultDevices,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
 ):
     with monkeypatch.context() as M:
-        # Find all tools.
-        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
-
-        # Skip password prompt.
-        M.setattr(
-            'sh.Command',
-            lambda name: lambda *args: '' if name == 'eject' else 'password'
-        )
-
-        DiscID = DiscIDFactory()
-        MB = MBFactory()
-        CDParanoiaCommand = CDParanoiaCommandFactory()
-        FlacCommand = FlacCommandFactory()
-        Config = configFactory()
-
         Observer = None
         def startObserver(Observe: pyudev.MonitorObserver):
             print('Start observer')
             Observer = Observe
             M.setattr(
                 Observer.monitor, 'poll',
-                lambda timeout: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+                lambda timeout: DefaultDevices
             )
             Observer.start()
 
@@ -308,40 +226,23 @@ def test_main_monitor(
             'dartt.main.processCollection',
             lambda Config, Coll: processCollection(Config, Coll)
         )
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr(
             'sys.argv', [ sys.argv[0], '--monitor', '--msg-level', 'debug' ]
         )
 
         main()
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
-
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac'
-                          else commandFactory(Name, 'password')))
+        CDTracks =  DefaultCD.getTrackInfo()
 
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 
-        RipPath = Path(Config.getAudioArchiveDir())
-        DiscIDPath = CD.getDiscIDPath(Config)
+        RipPath = Path(DefaultConfig.getAudioArchiveDir())
+        DiscIDPath = CD.getDiscIDPath(DefaultConfig)
         assert DiscIDPath.exists()
 
-        Ripper = ripper.CDParanoiaRipper(Config)
-        Transcoder = transcoder.FlacTranscoder(Config)
+        Ripper = ripper.CDParanoiaRipper(DefaultConfig)
+        Transcoder = transcoder.FlacTranscoder(DefaultConfig)
 
         for Track in AudioTracks:
             RippedPath = Ripper.getArchivedPath(Track)
@@ -351,36 +252,24 @@ def test_main_monitor(
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
 
+
 def test_main_id(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    capsys,
+        tmp_path,
+        monkeypatch,
+        DefaultConfig,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedDefaultPyUdev,
+        capsys,
 ):
     with monkeypatch.context() as M:
-        # Find all tools.
-        M.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
-
-        # Skip password prompt.
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        DiscID = DiscIDFactory()
-        Config = configFactory()
-
-        M.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], 'CD')
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('dartt.config.readConfig', lambda: Config)
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr('sys.argv', [ sys.argv[0], '--id' ])
 
         main()
 
         Captured = capsys.readouterr()
 
-        assert DiscID.id in Captured.out
+        assert DefaultDiscID.id in Captured.out

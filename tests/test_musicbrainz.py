@@ -26,162 +26,112 @@ from typing import Callable, Dict, Iterable, Sequence
 
 import dartt.musicbrainz as mb
 
+
 def test_lookup(
-        monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedDefaultMusicBrainz,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+    Expected = mb.DiscInfo(
+        DefaultConfig['musicbrainz'],
+        MusicBrainzMock.releaseSectors(),
+        MusicBrainzMock.releaseOffsets(),
+        MusicBrainzMock.releaseID(),
+        MusicBrainzMock.releaseDate(),
+        MusicBrainzMock.releaseArtists(),
+        MusicBrainzMock.releaseTitle(),
+        MusicBrainzMock.releaseTracks(),
+        MusicBrainzMock.releaseBarcode(),
+        None,
+        None,
+    )
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+    print(f'Info: {Info}')
+    print(f'Expected: {Expected}')
+    assert Info == Expected
 
-        Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            MB.releaseSectors(),
-            MB.releaseOffsets(),
-            MB.releaseID(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle(),
-            MB.releaseTracks(),
-            MB.releaseBarcode(),
-            None,
-            None,
-        )
-
-        print(f'Info: {Info}')
-        print(f'Expected: {Expected}')
-        assert Info == Expected
 
 def test_disc_info(
-        monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedDefaultMusicBrainz,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+    assert Info.ID == MusicBrainzMock.releaseID()
+    assert Info.Title ==  MusicBrainzMock.releaseTitle()
+    assert Info.Barcode ==  MusicBrainzMock.releaseBarcode()
+    assert Info.Artists == MusicBrainzMock.releaseArtists()
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
-
-        assert Info.ID == MB.releaseID()
-        assert Info.Title ==  MB.releaseTitle()
-        assert Info.Barcode ==  MB.releaseBarcode()
-        assert Info.Artists == MB.releaseArtists()
 
 def test_track_info(
-        monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedDefaultMusicBrainz,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+    assert len(Info.Tracks) == len(MusicBrainzMock.releaseTracks())
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
-
-        assert len(Info.Tracks) == len(MB.releaseTracks())
-
-        for Track, MBTrack in zip(Info.Tracks, MB.releaseTracks()):
-            assert Track.Number == MBTrack['number']
-            assert Track.Title == MBTrack['recording']['title']
-            assert Track.Artist == MBTrack['recording']['artist-credit-phrase']
+    for Track, MusicBrainzMockTrack in zip(
+            Info.Tracks, MusicBrainzMock.releaseTracks()
+    ):
+        assert Track.Number == MusicBrainzMockTrack['number']
+        assert Track.Title == MusicBrainzMockTrack['recording']['title']
+        assert Track.Artist == MusicBrainzMockTrack['recording']['artist-credit-phrase']
 
 
 def test_disc_info_to_dict(
-        monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedDefaultMusicBrainz,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
-
-        Expected = {
-            'id': Info.ID,
-            'title': Info.Title,
-            'barcode': Info.Barcode,
-            'artists': Info.Artists,
-            'date': Info.Date,
-            'sectors': Info.Sectors,
-            'offsets': Info.Offsets,
-            'discnum': 'None',
-            'discnumtitle': 'None',
-            'tracks': [
-                {
-                    'number': Track.Number,
+    Expected = {
+        'id': Info.ID,
+        'title': Info.Title,
+        'barcode': Info.Barcode,
+        'artists': Info.Artists,
+        'date': Info.Date,
+        'sectors': Info.Sectors,
+        'offsets': Info.Offsets,
+        'discnum': 'None',
+        'discnumtitle': 'None',
+        'tracks': [
+            {
+                'number': Track.Number,
+                'length': Track.Length,
+                'recording': {
+                    'id': Track.ID,
+                    'title': Track.Title,
+                    'artist-credit-phrase': Track.Artist,
                     'length': Track.Length,
-                    'recording': {
-                        'id': Track.ID,
-                        'title': Track.Title,
-                        'artist-credit-phrase': Track.Artist,
-                        'length': Track.Length,
-                    },
-                } for Track in Info.Tracks
-            ],
-        }
+                },
+            } for Track in Info.Tracks
+        ],
+    }
 
     Result = mb.discInfoToDict(Info)
     assert Result == Expected
 
 
 def test_get_disc_info_from_dict(
-        monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedDefaultMusicBrainz,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
-
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        Expected = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+    Expected = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
     InfoDict = mb.discInfoToDict(Expected)
-    NewInfo = mb.getDiscInfoFromDict(Config, InfoDict)
+    NewInfo = mb.getDiscInfoFromDict(DefaultConfig, InfoDict)
 
     print(f'NewInfo: {NewInfo}')
     print(f'Expected: {Expected}')
@@ -189,19 +139,17 @@ def test_get_disc_info_from_dict(
 
 
 def test_disc_id_to_dict(
-    DiscIDFactory: Callable,
+        DefaultDiscID,
 ):
-    DiscID = DiscIDFactory()
-
     Expected = {
-        'id': DiscID.id,
-        'freedb_id': DiscID.freedb_id,
-        'submission_url': DiscID.submission_url,
-        'toc_string': DiscID.toc_string,
-        'first_track_num': DiscID.first_track_num,
-        'last_track_num': DiscID.last_track_num,
-        'sectors': DiscID.sectors,
-        'mcn': DiscID.mcn,
+        'id': DefaultDiscID.id,
+        'freedb_id': DefaultDiscID.freedb_id,
+        'submission_url': DefaultDiscID.submission_url,
+        'toc_string': DefaultDiscID.toc_string,
+        'first_track_num': DefaultDiscID.first_track_num,
+        'last_track_num': DefaultDiscID.last_track_num,
+        'sectors': DefaultDiscID.sectors,
+        'mcn': DefaultDiscID.mcn,
         'tracks': [
             {
                 'number': Track.number,
@@ -210,16 +158,16 @@ def test_disc_id_to_dict(
                 'seconds': Track.seconds,
                 'isrc': Track.isrc
             }
-            for Track in DiscID.tracks
+            for Track in DefaultDiscID.tracks
         ]
     }
 
-    Result = mb.discIDToDict(DiscID)
+    Result = mb.discIDToDict(DefaultDiscID)
     assert Result == Expected
 
 
 def test_disc_id_to_dict_no_mcn_no_isrc(
-    DiscIDFactory: Callable,
+        DiscIDFactory: Callable,
 ):
     DiscID = DiscIDFactory(IncludeOptional=False)
 
@@ -249,11 +197,9 @@ def test_disc_id_to_dict_no_mcn_no_isrc(
 
 
 def test_get_disc_id_from_dict(
-    DiscIDFactory: Callable,
+        DefaultDiscID,
 ):
-    DiscID = DiscIDFactory()
-
-    Dict = mb.discIDToDict(DiscID)
+    Dict = mb.discIDToDict(DefaultDiscID)
 
     Expected = discid.put(
         Dict['first_track_num'],
@@ -268,16 +214,15 @@ def test_get_disc_id_from_dict(
 
 def test_multiple_releases(
         monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
-        inputSequenceFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        InputSequenceFactory,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.multiinfo)
 
-    Input = inputSequenceFactory([
+    Input = InputSequenceFactory([
         '1', # Select release
         'y', # Confirm release
         'n', # Do not submit
@@ -288,25 +233,20 @@ def test_multiple_releases(
         return Input.generateInput()
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.multiinfo
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
         M.setattr('builtins.input', genInput)
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            DiscID.sectors,
-            DiscID.offsets,
-            MB.releaseID2(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle2(),
-            MB.releaseTracks2(),
-            MB.releaseBarcode2(),
+            DefaultConfig['musicbrainz'],
+            DefaultDiscID.sectors,
+            DefaultDiscID.offsets,
+            MusicBrainzMock.releaseID2(),
+            MusicBrainzMock.releaseDate(),
+            MusicBrainzMock.releaseArtists(),
+            MusicBrainzMock.releaseTitle2(),
+            MusicBrainzMock.releaseTracks2(),
+            MusicBrainzMock.releaseBarcode2(),
             None,
             None,
         )
@@ -318,16 +258,15 @@ def test_multiple_releases(
 
 def test_multiple_releases_retry(
         monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
-        inputSequenceFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        InputSequenceFactory,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.multiinfo)
 
-    Input = inputSequenceFactory([
+    Input = InputSequenceFactory([
         '0', # Select release
         'n', # Wrong release
         '1', # Select release
@@ -340,25 +279,20 @@ def test_multiple_releases_retry(
         return Input.generateInput()
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.multiinfo
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
         M.setattr('builtins.input', genInput)
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            DiscID.sectors,
-            DiscID.offsets,
-            MB.releaseID2(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle2(),
-            MB.releaseTracks2(),
-            MB.releaseBarcode2(),
+            DefaultConfig['musicbrainz'],
+            DefaultDiscID.sectors,
+            DefaultDiscID.offsets,
+            MusicBrainzMock.releaseID2(),
+            MusicBrainzMock.releaseDate(),
+            MusicBrainzMock.releaseArtists(),
+            MusicBrainzMock.releaseTitle2(),
+            MusicBrainzMock.releaseTracks2(),
+            MusicBrainzMock.releaseBarcode2(),
             None,
             None,
         )
@@ -370,16 +304,15 @@ def test_multiple_releases_retry(
 
 def test_multiple_media(
         monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
-        inputSequenceFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        InputSequenceFactory,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.multimedia)
 
-    Input = inputSequenceFactory([
+    Input = InputSequenceFactory([
         '1', # Select medium
         'y', # Confirm medium
         'n', # Do not submit
@@ -390,27 +323,22 @@ def test_multiple_media(
         return Input.generateInput()
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.multimedia
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
         M.setattr('builtins.input', genInput)
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            DiscID.sectors,
-            DiscID.offsets,
-            MB.releaseID(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle(),
-            MB.releaseTracks2(),
-            MB.releaseBarcode(),
-            MB.releaseDiscNum2(),
-            MB.releaseDiscNumTitle2(),
+            DefaultConfig['musicbrainz'],
+            DefaultDiscID.sectors,
+            DefaultDiscID.offsets,
+            MusicBrainzMock.releaseID(),
+            MusicBrainzMock.releaseDate(),
+            MusicBrainzMock.releaseArtists(),
+            MusicBrainzMock.releaseTitle(),
+            MusicBrainzMock.releaseTracks2(),
+            MusicBrainzMock.releaseBarcode(),
+            MusicBrainzMock.releaseDiscNum2(),
+            MusicBrainzMock.releaseDiscNumTitle2(),
         )
 
         print(f'Info: {Info}')
@@ -420,16 +348,15 @@ def test_multiple_media(
 
 def test_multiple_media_retry(
         monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
-        inputSequenceFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        InputSequenceFactory,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.multimedia)
 
-    Input = inputSequenceFactory([
+    Input = InputSequenceFactory([
         '0', # Select medium
         'n', # Wrong medium
         '1', # Select medium
@@ -442,27 +369,22 @@ def test_multiple_media_retry(
         return Input.generateInput()
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.multimedia
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
         M.setattr('builtins.input', genInput)
 
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            DiscID.sectors,
-            DiscID.offsets,
-            MB.releaseID(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle(),
-            MB.releaseTracks2(),
-            MB.releaseBarcode(),
-            MB.releaseDiscNum2(),
-            MB.releaseDiscNumTitle2(),
+            DefaultConfig['musicbrainz'],
+            DefaultDiscID.sectors,
+            DefaultDiscID.offsets,
+            MusicBrainzMock.releaseID(),
+            MusicBrainzMock.releaseDate(),
+            MusicBrainzMock.releaseArtists(),
+            MusicBrainzMock.releaseTitle(),
+            MusicBrainzMock.releaseTracks2(),
+            MusicBrainzMock.releaseBarcode(),
+            MusicBrainzMock.releaseDiscNum2(),
+            MusicBrainzMock.releaseDiscNumTitle2(),
         )
 
         print(f'Info: {Info}')
@@ -472,31 +394,25 @@ def test_multiple_media_retry(
 
 def test_lookup_missing_data(
         monkeypatch,
-        MBFactory,
-        DiscIDFactory,
-        configFactory,
+        MusicBrainzMock,
+        DefaultDiscID,
+        DefaultConfig,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory()
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.infoMissingData)
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoMissingData)
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            MB.releaseSectors(),
-            MB.releaseOffsets(),
-            MB.releaseID(),
+            DefaultConfig['musicbrainz'],
+            MusicBrainzMock.releaseSectors(),
+            MusicBrainzMock.releaseOffsets(),
+            MusicBrainzMock.releaseID(),
             None,
-            MB.releaseArtists(),
-            MB.releaseTitle(),
-            MB.releaseTracks(),
+            MusicBrainzMock.releaseArtists(),
+            MusicBrainzMock.releaseTitle(),
+            MusicBrainzMock.releaseTracks(),
             None,
             None,
             None,
@@ -508,74 +424,54 @@ def test_lookup_missing_data(
 
 
 def test_multiple_media_match(
-        monkeypatch,
-        MBFactory,
+        MusicBrainzMock,
         DiscIDFactory,
-        configFactory,
+        DefaultConfig,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    MB = MBFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.infoMultiDisc)
+
     DiscID = DiscIDFactory(ID='disc2')
-    Config = configFactory()
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoMultiDisc
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
+    print(f'DiscID: {DiscID.id}')
+    Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DiscID)
 
-        print(f'DiscID: {DiscID.id}')
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+    Expected = mb.DiscInfo(
+        DefaultConfig['musicbrainz'],
+        MusicBrainzMock.releaseSectors(),
+        MusicBrainzMock.releaseOffsets(),
+        MusicBrainzMock.releaseID(),
+        MusicBrainzMock.releaseDate(),
+        MusicBrainzMock.releaseArtists(),
+        MusicBrainzMock.releaseTitle(),
+        MusicBrainzMock.releaseTracks2(),
+        MusicBrainzMock.releaseBarcode(),
+        MusicBrainzMock.releaseDiscNum2(),
+        MusicBrainzMock.releaseDiscNumTitle2(),
+    )
 
-        Expected = mb.DiscInfo(
-            Config['musicbrainz'],
-            MB.releaseSectors(),
-            MB.releaseOffsets(),
-            MB.releaseID(),
-            MB.releaseDate(),
-            MB.releaseArtists(),
-            MB.releaseTitle(),
-            MB.releaseTracks2(),
-            MB.releaseBarcode(),
-            MB.releaseDiscNum2(),
-            MB.releaseDiscNumTitle2(),
-        )
-
-        print(f'Info: {Info}')
-        print(f'Expected: {Expected}')
-        assert Info == Expected
+    print(f'Info: {Info}')
+    print(f'Expected: {Expected}')
+    assert Info == Expected
 
 
 def test_submit_cdstub(
         monkeypatch,
-        MBFactory,
+        MusicBrainzMock,
         DiscIDFactory,
-        configFactory,
+        DefaultConfig,
         SplinterBrowserFactory,
-        inputSequenceFactory,
+        InputSequenceFactory,
+        PatchedMusicBrainzFactory: Callable,
+        PatchedSplinterBrowserFactory: Callable,
 ):
-    MB = MBFactory()
-    DiscID = DiscIDFactory(ID='cdstub')
-    Config = configFactory()
+    PatchedMusicBrainzFactory(MusicBrainzMock.infoCDStub)
+
+    Log = []
+    PatchedSplinterBrowserFactory(Log)
 
     with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoCDStub
-        )
-        M.setattr('sh.Command', lambda name: lambda *args: 'password')
-
-        Log = []
-
-        M.setattr(
-            'splinter.Browser',
-            lambda driver_name:
-            SplinterBrowserFactory(
-                driver_name,
-            ).addLog(Log)
-        )
-
-        Input = inputSequenceFactory([
+        Input = InputSequenceFactory([
             'y', # Submit test data
             'y', # Confirm subit
             'n', # Don't submit expected data
@@ -587,18 +483,20 @@ def test_submit_cdstub(
 
         M.setattr('builtins.input', genInput)
 
+        DiscID = DiscIDFactory(ID='cdstub')
         print(f'DiscID: {DiscID.id}')
-        Info = mb.MusicBrainz(Config).getDiscInfo(DiscID)
+
+        Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DiscID)
 
         Expected = mb.DiscInfo(
-            Config['musicbrainz'],
+            DefaultConfig['musicbrainz'],
             DiscID.sectors,
             DiscID.offsets,
-            MB.infoCDStub['cdstub']['id'],
+            MusicBrainzMock.infoCDStub['cdstub']['id'],
             None,
-            [MB.infoCDStub['cdstub']['artist']],
-            MB.infoCDStub['cdstub']['title'],
-            MB.infoCDStub['cdstub']['track-list'],
+            [MusicBrainzMock.infoCDStub['cdstub']['artist']],
+            MusicBrainzMock.infoCDStub['cdstub']['title'],
+            MusicBrainzMock.infoCDStub['cdstub']['track-list'],
             None,
             None,
             None,
@@ -608,7 +506,7 @@ def test_submit_cdstub(
         print(f'Expected: {Expected}')
         assert Info == Expected
 
-        ExpectedLog = mb.MusicBrainz.loginCommands(Config['musicbrainz'])
+        ExpectedLog = mb.MusicBrainz.loginCommands(DefaultConfig['musicbrainz'])
         ExpectedLog += mb.MusicBrainz.CDStubCommands(
             Info.Title, Info.Artists[0], Info.Tracks
         )

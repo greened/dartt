@@ -29,105 +29,59 @@ import pytest
 import sh
 from typing import Callable, Dict, Iterable, Sequence
 
+
 @pytest.mark.parametrize(
     'DeviceNames, DeviceNodes', [ ('sr0', '/dev/sr0'), ('sr1', '/dev/sr1'),
                                   [ ('sr0', '/dev/sr0'), ('sr3', '/dev/sr3') ] ]
 )
 def test_detectOpticalDrives(
         monkeypatch,
-        configFactory,
-        devicesFactory,
-        commandFactory,
+        DefaultConfig,
         DeviceNames,
-        DeviceNodes
+        DeviceNodes,
+        PatchedPyUdevFactory,
 ):
-    monkeypatch.setattr(
-        'pyudev.Context.list_devices',
-        lambda s, **kwargs: devicesFactory(DeviceNames, DeviceNodes, 'CD')
-    )
+    PatchedPyUdevFactory(DeviceNames, DeviceNodes, 'CD')
 
-    Config = configFactory()
+    assert optical.detectOpticalDrives(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    for Device, Name in zip(
+            optical.detectOpticalDrives(DefaultConfig), DeviceNames
+    ):
+        assert Device.id == Name
 
-        assert optical.detectOpticalDrives(Config)
-
-        for Device, Name in zip(optical.detectOpticalDrives(Config), DeviceNames):
-            assert Device.id == Name
 
 @pytest.mark.parametrize(
     'DiscType,ExpectedType', [
         ('CD', AudioCD), ('DVD', DVD), ('BD', BluRay)
     ]
 )
-def test_Device_open(
+def test_device_open(
         monkeypatch,
-        configFactory,
-        devicesFactory,
-        DiscIDFactory,
-        MBFactory,
-        commandFactory,
+        DefaultConfig,
         DiscType,
-        ExpectedType
+        ExpectedType,
+        PatchedPyUdevFactory,
+        PatchedDefaultDiscID,
+        PatchedDefaultMusicBrainz,
 ):
-    monkeypatch.setattr(
-        'pyudev.Context.list_devices',
-        lambda s, **kwargs: devicesFactory(['sr0'], ['/dev/sr0'], DiscType)
-    )
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
 
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
+    assert optical.detectOpticalDrives(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    for Device in optical.detectOpticalDrives(DefaultConfig):
+        assert isinstance(Device.open(), ExpectedType)
 
-        assert optical.detectOpticalDrives(Config)
 
-        for Device in optical.detectOpticalDrives(Config):
-            assert isinstance(Device.open(), ExpectedType)
-
-def test_Device_open_failure(
+def test_device_open_failure(
         monkeypatch,
-        configFactory,
-        devicesFactory,
-        DiscIDFactory,
-        MBFactory,
-        commandFactory
+        DefaultConfig,
+        PatchedPyUdevFactory,
 ):
-    monkeypatch.setattr(
-        'pyudev.Context.list_devices',
-        lambda s, **kwargs: devicesFactory(
-            ['sr0', 'sr6'],
-            ['/dev/sr0', '/dev/sr6'],
-            ''
-        )
-    )
+    PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], '')
 
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
+    assert optical.detectOpticalDrives(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
-
-        assert optical.detectOpticalDrives(Config)
-
-        for Device in optical.detectOpticalDrives(Config):
-            with pytest.raises(RuntimeError):
-                Disc = Device.open()
+    for Device in optical.detectOpticalDrives(DefaultConfig):
+        with pytest.raises(RuntimeError):
+            Disc = Device.open()

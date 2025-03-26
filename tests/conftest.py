@@ -20,17 +20,22 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
-import copy
-from dataclasses import dataclass
-import functools
+import contextlib
+import discid
 from pathlib import Path
 import shutil
-from typing import Callable, Dict, Iterable, List, Sequence, Type
+from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
 import pytest
 
 from dartt.audiocd import AudioCD
 from dartt.config import Config
-import dartt.browser as browser
+from dartt.disc import AudioTrack
+import dartt.musicbrainz as mb
+
+from . import common
+
+## Fixtures to mock user input.
+
 
 class InputLoopCounter:
     """Provide a certain input for some number of input iterations, then change
@@ -86,8 +91,9 @@ class InputLoopCounter:
         # We return FirstInput _Count times, then one more for the SecondInput.
         assert self.value == self._Count + 1
 
+
 @pytest.fixture
-def inputLoopCounterFactory(
+def InputLoopCounterFactory(
         request
 ) -> Callable[[str, str, str], InputLoopCounter]:
     """ Return a factory to create an InputLoopCounter.
@@ -112,6 +118,7 @@ def inputLoopCounterFactory(
         return InputLoopCounter(FirstInput, SecondInput, Count)
 
     return makeInputLoopCounter
+
 
 class InputSequence:
     """Provide a set series of input values."""
@@ -150,8 +157,9 @@ class InputSequence:
         """
         assert len(self._Input) == 0
 
+
 @pytest.fixture
-def inputSequenceFactory(
+def InputSequenceFactory(
         request
 ) -> Callable[[Sequence[str]], InputSequence]:
     """ Return a factory to create an InputSequence.
@@ -173,8 +181,12 @@ def inputSequenceFactory(
 
     return makeInputSequence
 
+
+## Fixtures to mock various pieces of dartt.
+
+
 @pytest.fixture
-def configFactory(
+def ConfigFactory(
         monkeypatch,
         tmp_path,
         request
@@ -185,6 +197,47 @@ def configFactory(
     :param tmp_path: A pytest tmp_path object
     :param request: A pytest request object
     :returns: A Config factory
+
+    """
+
+    def makeConfig(ConfigDict: dict) -> Config:
+        """ Create an InputSequence.
+
+        :param ConfigDict: A dict of config values
+        :returns: A Config
+
+        """
+        with monkeypatch.context() as M:
+            # Force the config to not exist.
+            M.setattr('pathlib.Path.exists', lambda _: False)
+
+            # Use a fake home directory.
+            HomeDir = tmp_path / 'home'
+            HomeDir.mkdir(exist_ok=True)
+            M.setattr('pathlib.Path.home', lambda: HomeDir)
+
+            # Do not prompt for config values.
+            M.setattr('builtins.input', lambda _: 'n')
+
+            NewConfig = Config()
+
+        NewConfig._items.update(ConfigDict)
+        return NewConfig
+
+    return makeConfig
+
+
+
+@pytest.fixture
+def DefaultConfig(
+        tmp_path,
+        ConfigFactory,
+) -> Config:
+    """Return a default Config object.
+
+    :param tmp_path: A pytest tmp_path object
+    :param ConfigFactory: A factory fixture to generate the Config.
+    :returns: A Config object initialized with defaults appropriate for testing.
 
     """
     DefaultConfig = {
@@ -218,833 +271,1159 @@ def configFactory(
         }
     }
 
-    def makeConfig(ConfigDict: dict = DefaultConfig) -> Config:
-        """ Create an InputSequence.
+    return ConfigFactory(DefaultConfig)
 
-        :param ConfigDict: A dict of config values
-        :returns: A Config
-
-        """
-        with monkeypatch.context() as M:
-            # Force the config to not exist.
-            M.setattr('pathlib.Path.exists', lambda _: False)
-
-            # Use a fake home directory.
-            HomeDir = tmp_path / 'home'
-            HomeDir.mkdir(exist_ok=True)
-            M.setattr('pathlib.Path.home', lambda: HomeDir)
-
-            # Do not prompt for config values.
-            M.setattr('builtins.input', lambda _: 'n')
-
-            NewConfig = Config()
-
-        NewConfig._items.update(ConfigDict)
-        return NewConfig
-
-    return makeConfig
-
-class MockMB:
-    @classmethod
-    def releaseID(
-            cls
-    ):
-        return 'release-id'
-
-    @classmethod
-    def releaseTitle(
-            cls
-    ):
-        return 'A Great Release ; A Sunny Day'
-
-    @classmethod
-    def releaseDate(
-            cls
-    ):
-        return 'Yesterday'
-
-    @classmethod
-    def releaseBarcode(
-            cls
-    ):
-        return 'ba7c0de'
-
-    @classmethod
-    def releaseDiscNum(
-            cls
-    ):
-        return '1'
-
-    @classmethod
-    def releaseDiscNumTitle(
-            cls
-    ):
-        return 'Multi Disc 1'
-
-    @classmethod
-    def releaseSectors(
-            cls
-    ):
-        return 140
-
-    @classmethod
-    def releaseOffsets(
-            cls
-    ):
-        return [0, 20, 50, 90]
-
-    @classmethod
-    def releaseArtists(
-            cls
-    ):
-        return ['A. Great Artist / AGA', 'Her Band / HB']
-
-    @classmethod
-    def releaseTracks(
-            cls
-    ):
-        return [
-            {
-                'number': 0,
-                'length': 20,
-                'recording': {
-                    'id': 't0',
-                    'length': 20,
-                    'title': 'Track 0',
-                    'artist-credit-phrase': 'AGA & Her Band / AGAHB',
-                },
-            },
-            {
-                'number': 1,
-                'length': 30,
-                'recording': {
-                    'id': 't1',
-                    'length': 30,
-                    'title': 'Track 1 / Track A',
-                    'artist-credit-phrase': 'AGA & Her Band',
-                },
-            },
-            {
-                'number': 2,
-                'length': 40,
-                'recording': {
-                    'id': 't2',
-                    'length': 40,
-                    'title': 'Track 2',
-                    'artist-credit-phrase': 'AGA & Her Band',
-                },
-            },
-            {
-                'number': 3,
-                'length': 50,
-                'recording': {
-                    'id': 't3',
-                    'length': 50,
-                    'title': 'Track 3',
-                    'artist-credit-phrase': 'AGA & Her Band',
-                },
-            }
-        ]
-
-    @classmethod
-    def releaseID2(
-            cls
-    ):
-        return cls.releaseID() + '-2'
-
-    @classmethod
-    def releaseTitle2(
-            cls
-    ):
-        return cls.releaseTitle() + ' Part 2'
-
-    @classmethod
-    def releaseBarcode2(
-            cls
-    ):
-        return cls.releaseBarcode() + '2'
-
-    @classmethod
-    def releaseDiscNum2(
-            cls
-    ):
-        return '2'
-
-    @classmethod
-    def releaseDiscNumTitle2(
-            cls
-    ):
-        return 'Multi Disc 2'
-
-    @classmethod
-    def releaseSectors2(
-            cls
-    ):
-        return 310
-
-    @classmethod
-    def releaseOffsets2(
-            cls
-    ):
-        return [0, 20, 50, 90, 140, 210]
-
-    @classmethod
-    def releaseTracks2(
-            cls
-    ):
-        return copy.deepcopy(cls.releaseTracks()) + [
-            {
-                'number': 4,
-                'length': 80,
-                'recording': {
-                    'id': 't4',
-                    'length': 80,
-                    'title': 'Track 4',
-                    'artist-credit-phrase': 'AGA & Her Band',
-                },
-            },
-            {
-                'number': 5,
-                'length': 100,
-                'recording': {
-                    'id': 't5',
-                    'length': 100,
-                    'title': 'Track 5',
-                    'artist-credit-phrase': 'AGA & Her Band / AGAHB',
-                },
-            },
-        ]
-
-    @classmethod
-    def stubTracks(
-            cls
-    ):
-        return [
-            {
-                'title': 'Track 0',
-            },
-            {
-                'title': 'Track 1',
-            },
-            {
-                'title': 'Track 2',
-            },
-            {
-                'title': 'Track 3',
-            }
-        ]
-
-    def __init__(
-            self
-    ):
-        self._Releases = [
-            {
-                'id': self.releaseID(),
-                'title': self.releaseTitle(),
-                'date': self.releaseDate(),
-                'barcode': self.releaseBarcode(),
-                'artist-credit': [
-                    {
-                        'artist': {
-                            'name': self.releaseArtists()[0],
-                        },
-                    },
-                    'and',
-                    {
-                        'artist': {
-                            'name': self.releaseArtists()[1],
-                        },
-                    },
-                ],
-                'medium-list': [
-                    {
-                        'format': 'CD',
-                        'track-list': self.releaseTracks(),
-                        'position': '1',
-                        'title': self.releaseDiscNumTitle(),
-                        'disc-list': [
-                            {
-                                'id': 'disc1',
-                            },
-                        ],
-                    }
-                ],
-            }
-        ]
-
-        self._Disc = {
-            'disc': {
-                'sectors': self.releaseSectors(),
-                'offset-list': self.releaseOffsets(),
-                'offset-count': 2,
-                'release-list': self._Releases
-            }
-        }
-
-        self._ReleaseList = {
-            'release-list': copy.deepcopy(self._Releases)
-        }
-        self._ReleaseList['release-list'].append(
-            {
-                'id': self.releaseID2(),
-                'title': self.releaseTitle2(),
-                'date': self.releaseDate(),
-                'barcode': self.releaseBarcode2(),
-                'artist-credit': [
-                    {
-                        'artist': {
-                            'name': self.releaseArtists()[0],
-                        },
-                    },
-                    'and',
-                    {
-                        'artist': {
-                            'name': self.releaseArtists()[1],
-                        },
-                    },
-                ],
-                'medium-list': [
-                    {
-                        'format': 'CD',
-                        'position': '2',
-                        'title': self.releaseDiscNumTitle2(),
-                        'disc-list': [
-                            {
-                                'id': 'disc2',
-                            },
-                        ],
-                        'track-list': self.releaseTracks2()
-                    }
-                ],
-            }
-        )
-
-        self._ReleaseListMultiMedia = {
-            'release-list': copy.deepcopy(self._Releases)
-        }
-        self._ReleaseListMultiMedia['release-list'][0]['medium-list'] += (
-            copy.deepcopy(self._ReleaseList['release-list'][1]['medium-list'])
-        )
-
-        self._ReleasesMissingData = copy.deepcopy(self._Releases)
-        self._ReleasesMissingData[0]['barcode'] = None
-        self._ReleasesMissingData[0]['date'] = None
-
-        self._DiscMissingData = copy.deepcopy(self._Disc)
-        self._DiscMissingData['disc']['release-list'] = self._ReleasesMissingData
-
-        self._DiscMultiDisc = copy.deepcopy(self._Disc)
-        self._DiscMultiDisc['disc']['release-list'] = (
-            copy.deepcopy(self._ReleaseListMultiMedia['release-list'])
-        )
-
-        self._DiscCDStub = {
-            'cdstub': {
-                'id': self.releaseID(),
-                'title': self.releaseTitle(),
-                'artist': self.releaseArtists()[0],
-                'track-list': self.stubTracks(),
-            }
-        }
-
-    @property
-    def info(
-            self
-    ) -> dict:
-        return self._Disc
-
-    @property
-    def multiinfo(
-            self
-    ) -> dict:
-        return self._ReleaseList
-
-    @property
-    def multimedia(
-            self
-    ) -> dict:
-        return self._ReleaseListMultiMedia
-
-    @property
-    def infoMissingData(
-            self
-    ) -> dict:
-        return self._DiscMissingData
-
-    @property
-    def infoMultiDisc(
-            self
-    ) -> dict:
-        return self._DiscMultiDisc
-
-    @property
-    def infoCDStub(
-            self
-    ) -> dict:
-        return self._DiscCDStub
 
 @pytest.fixture
-def MBFactory(
+def MusicBrainzMockFactory(
         request
-) -> Callable[[], MockMB]:
-    def makeMB() -> MockMB:
-        return MockMB()
+) -> Callable[[], common.MockMusicBrainz]:
+    """Generate a factory to create MockMusicBrainz objects.
+
+    :returns: A Callable that generates a MockMusicBrainz objects.
+
+    """
+    def makeMB() -> common.MockMusicBrainz:
+        """Factory to generate a MockMusicBrainz object.
+
+        :returns: A MockMusicBrainz object with some test data.
+
+        """
+        return common.MockMusicBrainz()
 
     return makeMB
 
-@dataclass
-class MockDiscIDTrack:
-    number: int
-    offset: int
-    sectors: int
-    seconds: int
-    isrc: str
 
-    @property
-    def length(self):
-        return self.sectors
+@pytest.fixture
+def MusicBrainzMock(
+        MusicBrainzMockFactory
+) -> common.MockMusicBrainz:
+    """Generate a MockMusicBrainz object for testing.
 
-class MockDiscID:
-    def __init__(self, IncludeOptional=True, ID='frobnitz'):
-        self._ID = ID
-        self._FreeDBID = 'freefrobnitz'
-        self._URL = 'file:///some/bogus/file'
-        self._TOC = 'weevoo'
-        self._MCN = 'XBAZQUUX' if IncludeOptional else None
-        self._Tracks = [
-            MockDiscIDTrack(Number, Offset, Sectors, Seconds, ISrc)
-            for Number, Offset, Sectors, Seconds, ISrc in zip(
-                range(1, 13),
-                [0, 10, 20, 450, 3342, 3389, 5834, 8449, 10234, 13948, 18003,
-                 20349],
-                [323, 342, 3394, 2230, 3304, 39885, 8943, 349, 8944, 7544,
-                 66854, 3382],
-                [23, 449, 594, 54, 339, 684, 342, 154, 285, 684, 899, 342],
-                ['foo' if IncludeOptional else None,
-                 'bar' if IncludeOptional else None,
-                 'baz' if IncludeOptional else None,
-                 'quux' if IncludeOptional else None,
-                 'swiple' if IncludeOptional else None,
-                 'urgh' if IncludeOptional else None,
-                 'hmn' if IncludeOptional else None,
-                 'yeurgh' if IncludeOptional else None,
-                 'toc' if IncludeOptional else None,
-                 'daz' if IncludeOptional else None,
-                 'frob' if IncludeOptional else None,
-                 'nitz' if IncludeOptional else None]
-            )
-        ]
+    :param MusicBrainzMockFactory: The MusicBrainzMockFactory fixture.
+    :returns: A generate MockMusizBrainz object with test data.
 
-    @property
-    def id(self):
-        return self._ID
+    """
+    return MusicBrainzMockFactory()
 
-    @property
-    def freedb_id(self):
-        return self._FreeDBID
-
-    @property
-    def submission_url(self):
-        return self._URL
-
-    @property
-    def toc_string(self):
-        return self._TOC
-
-    @property
-    def first_track_num(self):
-        return 1
-
-    @property
-    def last_track_num(self):
-        return 12
-
-    @property
-    def sectors(self):
-        return functools.reduce(lambda x, y: x + y,
-                                map(lambda Track: Track.sectors, self.tracks))
-
-    @property
-    def offsets(self):
-        return [
-            offset for offset in map(lambda Track: Track.offset, self.tracks)
-        ]
-
-    @property
-    def mcn(self):
-        return self._MCN
-
-    @property
-    def tracks(self):
-        return self._Tracks
 
 @pytest.fixture
 def DiscIDFactory(
         request
-) -> Callable[[], MockDiscID]:
-    def makeDiscID(IncludeOptional=True, ID='frobnitz') -> MockDiscID:
-        return MockDiscID(IncludeOptional, ID)
+) -> Callable[[], common.MockDiscID]:
+    """Return a factory to create MockDiscID objects.
+
+    :returns: A factory that generates MockDiscID objects.
+
+    """
+    def makeDiscID(IncludeOptional=True, ID='frobnitz') -> common.MockDiscID:
+        """Generate a MockDiscID object.
+
+        :param IncludeOptional: Whether to include optional DiscID data.
+        :param ID: A string to use as the DiscID ID.
+        :returns: A MockDiscID object with some test daata.
+
+        """
+        return common.MockDiscID(IncludeOptional, ID)
 
     return makeDiscID
 
-class MockDevice:
-    def __init__(
-            self,
-            Name: str,
-            Node: str,
-            Type: str
-    ):
-        if Type == 'CD':
-            self._Properties = {
-                'ID_CDROM_MEDIA': '1',
-                'ID_CDROM_MEDIA_CD': '1',
-                'ID_CDROM_MEDIA_SESSION_COUNT': '1',
-                'ID_CDROM_MEDIA_TRACK_COUNT': '21',
-                'ID_CDROM_MEDIA_TRACK_COUNT_AUDIO': '21',
-            }
-        elif Type == 'DVD':
-            self._Properties = {
-                'ID_CDROM_MEDIA': '1',
-                'ID_CDROM_MEDIA_DVD': '1',
-                'ID_CDROM_MEDIA_SESSION_COUNT': '21',
-                'ID_CDROM_MEDIA_STATE': 'complete',
-                'ID_CDROM_MEDIA_TRACK_COUNT': '1',
-                'ID_CDROM_MEDIA_TRACK_COUNT_DATA': '1',
-                'ID_FS_APPLICATION_ID': 'DVDAfterEdit',
-                'ID_FS_BLOCKSIZE': '2048',
-                'ID_FS_LABEL': 'A_GOOD_MOVIE',
-                'ID_FS_LABEL_ENC': 'A_GOOD_MOVIE',
-                'ID_FS_LOGICAL_VALUE_ID': 'A_GOOD_MOVIE',
-                'ID_FS_TYPE': 'udf',
-                'ID_FS_USAGE': 'filesystem',
-                'ID_FS_UUID': '33fe932d00000000',
-                'ID_FS_UUID_ENC': '33fe932d00000000',
-                'ID_FS_VERSION': '1.02',
-                'ID_FS_VOLUME_ID': 'A_GOOD_MOVIE',
-                'ID_FS_VOLUME_SET_ID': '33fe932d',
-            }
-        elif Type == 'BD':
-            self._Properties = {
-                'ID_CDROM_MEDIA': '1',
-                'ID_CDROM_MEDIA_BD': '1',
-                'ID_CDROM_MEDIA_SESSION_COUNT': '21',
-                'ID_CDROM_MEDIA_STATE': 'complete',
-                'ID_CDROM_MEDIA_TRACK_COUNT': '1',
-                'ID_CDROM_MEDIA_TRACK_COUNT_DATA': '1',
-                'ID_FS_APPLICATION_ID': 'APPLICATION_ID',
-                'ID_FS_BLOCKSIZE': '2048',
-                'ID_FS_LABEL': 'Another_Good_Movie',
-                'ID_FS_LABEL_ENC': 'Another_Good_Movie',
-                'ID_FS_LOGICAL_VALUE_ID': 'Another_Good_Movie',
-                'ID_FS_TYPE': 'udf',
-                'ID_FS_USAGE': 'filesystem',
-                'ID_FS_UUID': '33fe932d91fa3de2',
-                'ID_FS_UUID_ENC': '33fe932d91fa3de2',
-                'ID_FS_VERSION': '2.50',
-                'ID_FS_VOLUME_ID': 'Another_Good_Movie',
-                'ID_FS_VOLUME_SET_ID': '33FE932D91fA3DE2_VOLUME_SET_ID',
-            }
-        else:
-            self._Properties = {}
-
-        self._Properties['ID_CDROM'] = '1'
-        self._SysName = Name
-        self._DeviceNode = Node
-
-    @property
-    def properties(
-            self
-    ) -> Dict[str, str]:
-        return self._Properties
-
-    def keys(
-            self
-    ) -> Iterable[str]:
-        return self._Properties.keys()
-
-    @property
-    def sys_name(
-            self
-    ) -> str:
-        return self._SysName
-
-    @property
-    def device_node(
-            self
-    ) ->str:
-        return self._DeviceNode
-
-    @property
-    def action(
-            self
-    ) -> str:
-        return 'change'
-
-    @property
-    def subsystem(
-            self
-    ) -> str:
-        return 'block'
-
-    def device_type(
-            self
-    ) -> str:
-        return 'block'
 
 @pytest.fixture
-def deviceFactory(
+def DefaultDiscID(
+        DiscIDFactory
+) -> common.MockDiscID:
+    """Return a default MockDiscID object.
+
+    :returns: A MockDiscID object with test data.
+
+    """
+    return DiscIDFactory()
+
+
+@pytest.fixture
+def DeviceFactory(
         request
-) -> Callable[[Sequence[str]], MockDevice]:
+) -> Callable[[Sequence[str]], common.MockDevice]:
+    """Return a factory to create MockDevice objects.
+
+    :returns: A factory that generates MockDevice objects.
+    """
     def makeDevice(
             Name: str,
             Node: str,
             DiscType: str
-    ) -> MockDevice:
-        return MockDevice(Name, Node, DiscType)
+    ) -> common.MockDevice:
+        """Generate a MockDevice object.
+
+        :param Name: The name of the device to create.
+        :param Node: The device path for the device.
+        :param DiscType: The type of device, CD, DVD, etc.
+        :returns: A MockDevice object.
+
+        """
+        return common.MockDevice(Name, Node, DiscType)
 
     return makeDevice
 
-class MockDevices:
-    def __init__(
-            self,
-            Names: Sequence[str],
-            Nodes: Sequence[str],
-            Type: str
-    ):
-        self._Names = Names
-        self._Nodes = Nodes
-        self._Type = Type
-
-    def match(self, **kwargs):
-        return [ MockDevice(Name, Node, self._Type)
-                 for Name, Node in zip(self._Names, self._Nodes) ]
 
 @pytest.fixture
-def devicesFactory(
+def DevicesFactory(
         request
-) -> Callable[[Sequence[str]], MockDevices]:
+) -> Callable[[Sequence[str]], common.MockDevices]:
+    """Generate a MockDevices object
+
+    :returns: A factory to generate MockDevice objects."""
     def makeDevices(
             Names: Sequence[str],
             Nodes: Sequence[str],
             DiscType: str
-    ) -> MockDevices:
-        return MockDevices(Names, Nodes, DiscType)
+    ) -> common.MockDevices:
+        """A factory to generate MockDevice objects.
+
+        :param Names: A list of names for created devices.
+        :param Nodes: A list of paths for created devices.
+        :param DiscType: A list fo disc types for devices (CD, DVD, etc.).
+        :returns: A MockDevices object.
+
+        """
+        return common.MockDevices(Names, Nodes, DiscType)
 
     return makeDevices
 
+
 @pytest.fixture
-def commandFactory(
+def DefaultDevices(
+        DevicesFactory
+):
+    """Return a default MockDevices object suitable for testing.
+
+    :param: DevicesFactory: The fixture to generate devices.
+    :returns: A MockDevices object with default test data.
+
+    """
+    return DevicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+
+
+@pytest.fixture
+def CommandFactory(
         request
 ) -> Callable[[str, str], Type]:
+    """Return a factory that create MockCommand objects.
+
+    :returns: A factory to generate MockCommand objects.
+    """
     def makeCommand(Command: str, Output: str) -> Type:
-        class MockCommand:
-            def __init__(self, Cmd: str):
-                self._Cmd = Cmd
-                self._Output = Output
+        """A factory to create MockCommand objects.
 
-            def __call__(self, *Args) -> str:
-                return self._Output
+        :param Command: The path of the create MockCommand.
+        :param Output: Output for the MockCommand to generate.
+        :returns: A MockCommand objects.
 
-        return MockCommand
+        """
+        return common.MockCommand(Command, Output)
 
     return makeCommand
-
-class MockCDParanoiaCommand:
-    def __init__(self):
-        self._ExtraArgs = None
-
-    def setExtraArgs(self, Args: list):
-        self._ExtraArgs = Args
-        return self
-
-    def run(self, CDTracks, Args):
-        if '-o' in Args:
-            assert self._ExtraArgs, "Extra args not passed to ripper"
-            assert len(self._ExtraArgs) == 2, "Wrong number of extra args"
-        else:
-            assert not self._ExtraArgs, \
-                "Extra args unexpectedly passed to ripper command"
-
-        if '--batch' in Args:
-            for Track in CDTracks:
-                File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
-                print(f'Ripping to {File}')
-                File.touch()
-            return
-
-        TrackNum = Args[1]
-        OutFileName = Args[2]
-
-        if TrackNum == '1-':
-            # Ripping disc-at-once.
-            File = Path(OutFileName)
-            File.touch()
-            return
-
-        if TrackNum == '-o':
-            assert TrackNum == self._ExtraArgs[0]
-            assert OutFileName == self._ExtraArgs[1]
-
-            TrackNum = Args[3]
-            OutFileName = Args[4]
-
-        for Track in CDTracks:
-            if str(Track.Number) == str(TrackNum):
-                File = Path.cwd() / f'track{Track.Number:02}.cdda.wav'
-                print(f'Ripping to {File}')
-                File.touch()
-
-    def runDiscAtOnce(self, CD: AudioCD, Args: Sequence[str]):
-        assert len(Args) == 3
-
-        TrackNum = Args[1]
-        OutFileName = Args[-1]
-
-        assert TrackNum == '1-'
-
-        # Ripping disc-at-once.
-        File = Path(OutFileName)
-        File.touch()
-        return
 
 
 @pytest.fixture
-def CDParanoiaCommandFactory(
+def CDParanoiaSubprocessFactory(
         request
-) -> Callable[[], MockDiscID]:
-    def makeCommand() -> MockCDParanoiaCommand:
-        return MockCDParanoiaCommand()
+) -> Callable[
+    [common.MockCDParanoiaSubprocessConstructorArg],
+    common.MockCDParanoiaSubprocess
+]:
+    """Return a factory to generate MockCDParanoiaSubprocesss.
 
-    return makeCommand
+    :returns: A Factory to generate MockCDParanoiaSubprocesss.
 
+    """
+    def makeSubprocess(
+            CDTracks: common.MockCDParanoiaSubprocessConstructorArg
+    ) -> common.MockCDParanoiaSubprocess:
+        """Generate MockCDParanoiaSubprocesss.
 
-class MockFlacCommand:
-    def run(self, Args):
-        assert Args[1] == '--best'
-        InputFile = Path(Args[2])
-        assert Args[3] == '-o'
-        OutputFile = Path(Args[4])
-        print(f'Transcoding {InputFile} -> {OutputFile}')
-        InputFile.parent.mkdir(parents=True, exist_ok=True)
-        OutputFile.parent.mkdir(parents=True, exist_ok=True)
-        InputFile.touch()
-        OutputFile.touch()
+        :param CDTracks: A sequence of MockDiscIDTracks to generate mock output.
+        :returns: A MockCDParanoiaSubprocess to generate files based on CDTracks.
+
+        """
+        return common.MockCDParanoiaSubprocess(CDTracks)
+
+    return makeSubprocess
 
 
 @pytest.fixture
-def FlacCommandFactory(
+def DefaultCDParanoiaSubprocess(
+        CDParanoiaSubprocessFactory,
+        DefaultDiscID
+) -> common.MockCDParanoiaSubprocess:
+    """Return a default MockCDParanoiaSubprocess.
+
+    :param CDParanoiaSubprocessFactory: Factory for MockCDParanoiaSubprocesss.
+    :param DefaultDiscID: A MockDiscID with some default data.
+    :returns: A MockCDParanoiaSubprocess that generates default data.
+    """
+    return CDParanoiaSubprocessFactory(DefaultDiscID.tracks)
+
+
+@pytest.fixture
+def FlacSubprocessFactory(
         request
-) -> Callable[[], MockDiscID]:
-    def makeCommand() -> MockFlacCommand:
-        return MockFlacCommand()
+) -> Callable[[], common.MockDiscID]:
+    """Return a factory to generate MockFlacSubprocesss.
 
-    return makeCommand
+    :returns: A Factory to generate MockFlacSubprocesss.
 
-class MockSplinterElement:
-    def __init__(self, ID: browser.BrowserSearch, Name: str, Browser):
-        self._Search = ID
-        self._Name = Name
-        self._Browser = Browser
+    """
+    def makeSubprocess() -> common.MockFlacSubprocess:
+        """Generate a MockFlacSubprocess.
 
-    def __len__(self):
-        return 1
+        :returns: A MockFlacSubprocess.
 
-    def is_empty(self):
-        return False
+        """
+        return common.MockFlacSubprocess()
 
-    def fill(self, Text: str):
-        self._Browser.log(
-            (browser.BrowserCommand.FILL, self._Search, self._Name, Text)
+    return makeSubprocess
+
+
+@pytest.fixture
+def DefaultFlacSubprocess(
+    FlacSubprocessFactory
+) -> common.MockFlacSubprocess:
+    """Generate a default MockFlacSubprocess.
+
+    :param FlacSubprocessFactory: Factory for MockFlacSubprocesss.
+    :returns: A MockFlacSubprocess that generates default data.
+
+    """
+    return FlacSubprocessFactory()
+
+
+@pytest.fixture
+def MusicBrainzFactory(
+        request
+) -> Callable[[Config], mb.MusicBrainz]:
+    """Return a factory that generates MusicBrainz objects.
+
+    :returns: A factory to create MusicBrainz objects.
+
+    """
+    def makeMusicBrainz(
+            Config: Config,
+    ) -> mb.MusicBrainz:
+        """Generate a MusicBrainz object.
+
+        :param Config: A config to use in the generated object.
+        :returns: A MusicBrainz object.
+
+        """
+        return mb.MusicBrainz(
+            Config,
         )
 
-    def click(self):
-        self._Browser.log(
-            (browser.BrowserCommand.CLICK, self._Search, self._Name)
+    return makeMusicBrainz
+
+
+@pytest.fixture
+def DefaultMusicBrainz(
+        MusicBrainzFactory,
+        DefaultConfig,
+) -> mb.MusicBrainz:
+    """Generate a default MusicBrainz object.
+
+    :param MusicBrainzFactory: A fixture to generate MusicBrainz objects.
+    :param DefaultConfig: A default Config fixture.
+    :returns: A MusicBrainz object with a default config.
+
+    """
+    return MusicBrainzFactory(DefaultConfig)
+
+
+@pytest.fixture
+def PatchedMusicBrainzFactory(
+        MusicBrainzMock,
+        monkeypatch,
+) -> Callable[[Dict[str, Dict[str, Any]]], None]:
+    """Return a factory to patch musicbrainzngs routines.
+
+    :param MusicBrainzMock: A fixture used to patch behavior.
+    :param monkeypatch: The patcher.
+    :returns: A factory that patches musicbrainzngs to return test data.
+
+    """
+    def makePatchedMusicBrainz(Info: Dict[str, Dict[str, Any]]) ->  None:
+        monkeypatch.setattr(
+            'musicbrainzngs.get_releases_by_discid',
+            lambda *args, **kwargs: Info
         )
 
-    def select(self, Name: str):
-        self._Browser.log(
-            (browser.BrowserCommand.SELECT, self._Search, self._Name, Name)
+    return makePatchedMusicBrainz
+
+
+@pytest.fixture
+def PatchedDefaultMusicBrainz(
+        PatchedMusicBrainzFactory,
+):
+    """Patch a default musicbrainzngs.
+
+    :param PatchedMusicBrainzFactory: A factory to do the patching.
+
+    """
+    PatchedMusicBrainzFactory(common.MockMusicBrainz().info)
+
+
+@pytest.fixture
+def CDFactory(
+        request
+) -> Callable[[common.MockDiscID, mb.MusicBrainz], AudioCD]:
+    """Return a factory to generate AudioCD objects.
+
+    :returns: A factory to create AudioCD objects.
+    """
+    def makeCD(
+            DiscID: common.MockDiscID,
+            MB: mb.MusicBrainz,
+    ) -> AudioCD:
+        """Generate an AudioCD object.
+
+        :param DiscID: A MockDiscID containing test data.
+        :param MB: A MusicBrainz object.
+        :returns: An AudioCD object with test data.
+
+        """
+        return AudioCD(
+            DiscID,
+            MB
         )
 
-    def check(self):
-        self._Browser.log(
-            (browser.BrowserCommand.CHECK, self._Search, self._Name)
+    return makeCD
+
+
+@pytest.fixture
+def DefaultCD(
+        CDFactory,
+        DefaultDiscID,
+        DefaultMusicBrainz,
+        PatchedDefaultMusicBrainz,
+) -> AudioCD:
+    """Generate a default AudioCD object.
+
+    :param CDFactory: A factory to create AudioCD objects.
+    :param DefaultDiscID: Default disc data to use.
+    :param DefaultMusicBrainz: Default musicbrainz data to use.
+    :param PatchedDefaultMusicBrainz: Fixture patching musicbrainzngs.
+
+    :returns: An AudioCD object containing default test data.
+
+    """
+    return CDFactory(DefaultDiscID, DefaultMusicBrainz)
+
+
+@pytest.fixture
+def TagsFactory(
+        request
+) -> Callable[[AudioCD], Sequence[Dict[str, str]]]:
+    """Return a factory to generate test tag data for an AudioCD.
+
+    :returns: A factory to create a tag dictionary.
+
+    """
+    def makeTags(CD: AudioCD) -> Sequence[Dict[str, str]]:
+        """Generate a dictionary of tags for an AudioCD.
+
+        :param CD: An AudioCD object.
+        :returns: A tag dictionary for the given AudioCD.
+
+        """
+        return [
+            {
+                'TITLE': f'{Track.Title}',
+                'ALBUM': f'{Track.Disc.Title}',
+                'TRACKNUMBER': f'{Track.Number}',
+                'ARTIST': f'{Track.Artist}',
+                'PERFORMER': f'{Track.Artist}',
+            }
+            for Track in CD.getTrackInfo()
+        ]
+    return makeTags
+
+
+@pytest.fixture
+def DefaultTags(
+        TagsFactory,
+        DefaultCD
+) -> Sequence[Dict[str, str]]:
+    """Generate default tag data.
+
+    :param TagsFactory: A factory to create tags dictionaries.
+    :param DefaultCD: A default CD generator.
+
+    :returns: A dictionary containing default test data.
+
+    """
+    return TagsFactory(DefaultCD)
+
+
+@pytest.fixture
+def MetaFlacSubprocessFactory(
+        request
+) -> Callable[
+    [common.MockMetaFlacSubprocessConstructorArg],
+    common.MockMetaFlacSubprocess
+]:
+    """Return a factory to generate MockMetaFlacSubprocesss.
+
+    :returns: A factory to generate MockMetaFlacSubprocesss.
+
+    """
+    def makeSubprocess(
+            Tags: common.MockMetaFlacSubprocessConstructorArg,
+    ) -> common.MockMetaFlacSubprocess:
+        """Generate a MockMetaFlacSubprocess.
+
+        :param Tags: A sequence of tags dictionaries.
+        :returns: A MockMetaFlacSubprocess that uses the given tag data.
+
+        """
+        return common.MockMetaFlacSubprocess(Tags)
+
+    return makeSubprocess
+
+
+@pytest.fixture
+def DefaultMetaFlacSubprocess(
+        MetaFlacSubprocessFactory,
+        DefaultTags
+) -> common.MockMetaFlacSubprocess:
+    """Generate a default MockMetaFlacSubprocess.
+
+    :param MetaFlacSubprocessFactory: A Factory for MockMetaFlacSubprocesss.
+    :param DefaultTags: Default tag data.
+
+    :returns: A MockMetaFlac command that uses default tag data.
+
+    """
+    return MetaFlacSubprocessFactory(DefaultTags)
+
+
+@pytest.fixture
+def RipSubprocessMapFactory(
+        CDParanoiaSubprocessMapFactory,
+) -> Callable[[common.MockCDParanoiaSubprocessConstructorArg], Dict[str, Any]]:
+    """Return a factory to create a command map for ripper tests.
+
+    :param CDParanoiaCommandFactory: Factory to create cdparanoia MockCommand.
+    :returns: A factory to generate the MockCommand dictionary.
+
+    """
+    return CDParanoiaSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedRipSubprocessFactory(
+        PatchedCDParanoiaSubprocessFactory,
+) -> Callable[[common.MockCDParanoiaSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for ripper tests.
+
+    :param CDParanoiaSubprocessFactory: Factory to patch subprocess.run.
+
+    :returns: Patches subprocess.run for ripper tests.
+
+    """
+    return PatchedCDParanoiaSubprocessFactory
+
+
+@pytest.fixture
+def PatchedDefaultRipSubprocess(
+        PatchedDefaultCDParanoiaSubprocess
+) -> None:
+    """Patch subprocess.run with defaults for ripper tests.
+
+    :param PatchedDefaultCDParanoiaSubprocess: Patcher.
+    :returns: Patches subprocess.run for ripper tests.
+
+    """
+    pass
+
+
+@pytest.fixture
+def TranscodeSubprocessMapFactory(
+        CDParanoiaSubprocessMapFactory,
+        FlacSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+    ],
+    Dict[str, Any]
+]:
+    """Return a factory to create a command map for transcoder tests.
+
+    :param CDParanoiaSubprocessMapFactory: Factory for cdparanoia command map.
+    :param FlacSubprocessMapFactory: Factory for flac command map.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param CDParanoiaFactoryArg: Constructor argument for cdparanoia.
+        :param FlacFactoryArg: Constructor argument for flac
+        :returns: A comamnd map for transcoder tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    CDParanoiaSubprocessMapFactory,
+                    FlacSubprocessMapFactory,
+                ],
+                [
+                    CDParanoiaFactoryArg, FlacFactoryArg,
+                ],
+        ):
+            Map = Factory(FactoryArg)
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedTranscodeSubprocessFactory(
+        PatchedSubprocessFactory,
+        TranscodeSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg
+    ],
+    None
+]:
+    """Return a factory to patch subprocess.run for transcoder tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param TranscoderSubprocessMapFactory: Factory to create command map.
+
+    :returns: Patches subprocess.run for transcoder tests.
+
+    """
+    def makeCombinedSubprocess(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+    ) -> None:
+        """Patch subprocess.run for transcoder tests.
+
+        :param CDParanoiaFactoryArg: Constructor args for cdparanoia.
+        :param FlacFactoryArg: Constructor args for flac.
+        :returns: Patches subprocess.run for transcoder tests.
+
+        """
+        Map = TranscodeSubprocessMapFactory(
+            CDParanoiaFactoryArg, FlacFactoryArg,
+        )
+        PatchedSubprocessFactory(Map)
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultTranscodeSubprocess(
+        PatchedTranscodeSubprocessFactory,
+        DefaultDiscID,
+) -> None:
+    """Patch subprocess.run for transcoder tests using defaults.
+
+    :param PatchesTranscoderSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for transcoder tests.
+    :returns: Patches subprocess.run for transcoder tests.
+
+    """
+    PatchedTranscodeSubprocessFactory(
+        CDParanoiaFactoryArg=DefaultDiscID.tracks,
+        FlacFactoryArg=[],
+    )
+
+
+@pytest.fixture
+def TagSubprocessMapFactory(
+        CDParanoiaSubprocessMapFactory,
+        FlacSubprocessMapFactory,
+        MetaFlacSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for tagger tests.
+
+    :param CDParanoiaSubprocessMapFactory: Factory for cdparanoia command map.
+    :param FlacSubprocessMapFactory: Factory for flac command map.
+    :param MetaFlacSubprocessMapFactory: Factory for metaflac command map.
+    :returns: A factory to generate the command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockMetaFlacSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Generate a command map for tagger tests.
+
+        :param CDParanoiaFactoryArg: Constructor argument for cdparanoia.
+        :param FlacFactoryArg: Constructor argument for flac
+        :param MetaFlacFactoryArg: Constructor argument for metaflac
+        :returns: A comamnd map for tagger tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    CDParanoiaSubprocessMapFactory,
+                    FlacSubprocessMapFactory,
+                    MetaFlacSubprocessMapFactory,
+                ],
+                [
+                    CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg
+                ],
+        ):
+            Map = Factory(FactoryArg)
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedTagSubprocessFactory(
+        PatchedSubprocessFactory,
+        TagSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for tagger tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param TagSubprocessMapFactory: Factory to create command map.
+
+    :returns: A factory to patch subprocess.run for tagger tests.
+
+    """
+    def makeCombinedSubprocess(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockMetaFlacSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for tagger tests.
+
+        :param CDParanoiaFactoryArg: Constructor args for cdparanoia.
+        :param FlacFactoryArg: Constructor args for flac.
+        :param MetaFlacFactoryArg: Constructor args for metaflac.
+        :returns: The command map.
+
+        """
+        Map = TagSubprocessMapFactory(
+            CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg
+        )
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultTagSubprocess(
+        PatchedTagSubprocessFactory,
+        DefaultDiscID,
+        DefaultTags,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for tagger tests using defaults.
+
+    :param PatchedTagSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for tagger tests.
+    :param DefaultTags: Default tag info for tagger tests.
+    :returns: The command map.
+
+    """
+    return PatchedTagSubprocessFactory(
+        CDParanoiaFactoryArg=DefaultDiscID.tracks,
+        FlacFactoryArg=[],
+        MetaFlacFactoryArg=DefaultTags,
+    )
+
+
+@pytest.fixture
+def PatchedPyUdevFactory(
+        DevicesFactory,
+        monkeypatch,
+) -> Callable[[Sequence[str], Sequence[str], str], None]:
+    """Return a factory to patch PyUdev functionality
+
+    :param DevicesFactory: A factory to generate MockDevice objects.
+    :param monkeypatch: The patcher.
+    :returns: A factory that patches pyudev functionality.
+
+    """
+    def makePatchedPyUdev(
+            Names: Sequence[str],
+            Nodes: Sequence[str],
+            DiscType: str
+    ) -> None:
+        monkeypatch.setattr(
+            'pyudev.Context.list_devices',
+            lambda s, **kwargs: DevicesFactory(Names, Nodes, DiscType)
         )
 
-class MockSplinterBrowser:
-    def __init__(self, driver_name):
-        pass
+    return makePatchedPyUdev
 
-    def addLog(self, Log):
-        self._Log = Log
-        return self
 
-    def visit(self, URL: str):
-        pass
+@pytest.fixture
+def PatchedDefaultPyUdev(
+        PatchedPyUdevFactory,
+        DefaultDevices,
+) -> None:
+    """Generate a default patched pyudev
 
-    def log(self, Item: tuple):
-        self._Log.append(Item)
+    :param PatchedPyUdevFactory: A factory to generate PyUdev patchers.
+    :param DefaultDevices: Default test data.
+    :returns: Patches pyudev with default device information.
 
-    def getLoc(self):
-        return self._Log
+    """
+    PatchedPyUdevFactory(
+        DefaultDevices.Names, DefaultDevices.Nodes, DefaultDevices.Type
+    )
 
-    def find_by_id(self, Name: str):
-        return MockSplinterElement(browser.BrowserSearch.ID, Name, self)
 
-    def find_by_xpath(self, Name: str):
-        return MockSplinterElement(browser.BrowserSearch.XPATH, Name, self)
+@pytest.fixture
+def PatchedDiscIDFactory(
+        DiscIDFactory,
+        monkeypatch,
+) -> Callable[[bool, str], None]:
+    """Return a factory that patches discid functionality.
+
+    :param DiscIDFactory: Factory for DiscID.
+    :param monkeypatch: The patcher.
+    :returns: A factory to patch discid.
+
+    """
+    def makePatchedDiscID(
+            DiscIDIncludeOptional: bool,
+            DiscIDID: str,
+    ) ->  None:
+        """Patch discid functionality.
+
+        :param DiscIDIncludeOptional: Whether to include optional data.
+        :param DiscIDID: An id to return for patched routines.
+        :returns: Patches discid functionality.
+        """
+        monkeypatch.setattr(
+            'discid.read',
+            lambda Device: DiscIDFactory(DiscIDIncludeOptional, DiscIDID)
+        )
+
+    return makePatchedDiscID
+
+
+@pytest.fixture
+def PatchedDefaultDiscID(
+        PatchedDiscIDFactory,
+        DefaultDiscID,
+) -> None:
+    """Patch default discid functionality.
+
+    :param PatchedDiscIDFactory: A factory to patch discid.
+    :param DefaultDiscID: Default test data.
+    :returns: Patches discid with default test data.
+
+    """
+    PatchedDiscIDFactory(
+        DiscIDIncludeOptional=True, DiscIDID=DefaultDiscID.id
+    )
+
+
+## Fixtures to mokeypatch sh.Command with various mock commands.
+
+
+@pytest.fixture
+def PatchedWhichFactory(
+        monkeypatch,
+) -> Callable[[Path], None]:
+    """Return a factory to patch sh.which to always find tools.
+
+    :param monkeypatch: The patcher.
+    :returns: Patched sh.which.
+
+    """
+    def makePatchedWhich(HomeDir: Path):
+        """Patch sh.which to always find tools in the test environment.
+
+        :param HomeDir: Fake path in test environment.
+
+        """
+        # Find all tools.
+        monkeypatch.setattr('sh.which', lambda Tool: HomeDir / 'bin' / Tool)
+
+    return makePatchedWhich
+
+@pytest.fixture
+def PatchedCommandFactory(
+        CommandFactory,
+        monkeypatch,
+) -> Callable[[Dict[str, str]], None]:
+    """Return a factory to patch sh.Command according to a dictionary.
+
+    :param CommandFactory: Fixture to create MockCommands.
+    :param monkeypatch: The patcher.
+    :returns: Factory to patch sh.Command.
+
+    """
+    def makePatchedCommandFactory(
+            Output: Dict[str, str],
+    ) -> None:
+        """Factory to patch sh.Command according to a dictionary.
+
+        :param Output: Dictionary of command to string to use as output.
+        :returns: Patches sh.Command according to the dictionary.
+        """
+        monkeypatch.setattr(
+            'sh.Command',
+            lambda Name: lambda *Args: CommandFactory(Name, Output[Name])
+        )
+
+    return makePatchedCommandFactory
+
+
+
+@pytest.fixture
+def PatchedEjectCommand(
+        PatchedCommandFactory
+) -> None:
+    """Patch the eject command to do nothing.
+
+    :param PatchedCommandFactory: Factory to patch commands.
+    :returns: Patches eject to do nothing.
+
+    """
+    PatchedCommandFactory({'eject': ''})
+
+
+## Fixtures to mokeypatch subprocess.run with various mock commands.
+
+
+@pytest.fixture
+def PatchedSubprocessFactory(
+        monkeypatch
+) -> Callable[[bool, str], None]:
+    """Create  a factory to patch subprocess.run.
+
+    :param monkeypatch: The patcher.
+    :returns: A factory to patch subprocess.run.
+
+    """
+    def makePatchedSubprocess(
+            SubprocessMap: Dict[str, Any],
+    ) ->  None:
+        """Factory to patch subprocess.run.
+
+        :param SubprocessMap: Map command path to MockSubprocess.
+        :returns: Patches subprocess.run to run the MockSubprocess.
+
+        """
+        monkeypatch.setattr(
+            'subprocess.run',
+            lambda Args: SubprocessMap[Args[0]].run(Args)
+        )
+    return makePatchedSubprocess
+
+
+@pytest.fixture
+def CDParanoiaSubprocessMapFactory(
+        CDParanoiaSubprocessFactory
+) -> Callable[
+    [common.MockCDParanoiaSubprocessConstructorArg],
+    Dict[str, common.MockCDParanoiaSubprocess]
+]:
+    """Return a factory to create a command map for cdparanoia.
+
+    :param CDParanoiaSubprocessFactory: Factory for cdparanoia MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeCDParanoiaSubprocessMap(
+            CDTracks: common.MockCDParanoiaSubprocessConstructorArg,
+    ) -> Dict[str, common.MockCDParanoiaSubprocess]:
+        """Create a command map for cdparanoia.
+
+        :param CDTracks: MockTracks to use with cdparanoia.
+        :returns: Dictionary mapping cdparanoia command to a MockSubprocess.
+
+        """
+        assert CDTracks
+        Subprocess = CDParanoiaSubprocessFactory(CDTracks)
+        return {
+            '/usr/bin/cdparanoia': Subprocess,
+        }
+
+    return makeCDParanoiaSubprocessMap
+
+
+@pytest.fixture
+def PatchedCDParanoiaSubprocessFactory(
+        PatchedSubprocessFactory,
+        CDParanoiaSubprocessMapFactory,
+) -> Callable[[common.MockCDParanoiaSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for cdparanoia.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param CDParanoiaSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for cdparanoia.
+
+    """
+    def makePatchedCDParanoiaSubprocess(
+            CDTracks: common.MockCDParanoiaSubprocessConstructorArg,
+    ) -> None:
+        """Factory to patch subprocess.sh for cdparanoia.
+
+        :param CDTracks: MockTracks to use as cdparanoia input.
+        :returns: Patches subprocess.sh for cdparanoia.
+
+        """
+        PatchedSubprocessFactory(CDParanoiaSubprocessMapFactory(CDTracks))
+    return makePatchedCDParanoiaSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultCDParanoiaSubprocess(
+        PatchedCDParanoiaSubprocessFactory,
+        DefaultDiscID,
+) -> None:
+    """Patch subprocess.run for cdparanoia with test defaults.
+
+    :param PatchedCDParanoiaSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default MockTracks to use as input to cdparanoia.
+
+    :returns: Patches subprocess.run for cdparanoia.
+    """
+    PatchedCDParanoiaSubprocessFactory(DefaultDiscID.tracks)
+
+
+@pytest.fixture
+def FlacSubprocessMapFactory(
+        FlacSubprocessFactory
+) -> Callable[
+    [common.MockFlacSubprocessConstructorArg],
+    Dict[str, common.MockFlacSubprocess]
+]:
+    """Return a factory to create a command map for flac
+
+    :param FlacSubprocessFactory: Factory to create flac MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeFlacSubprocessMap(
+            FlacArg: common.MockCDParanoiaSubprocessConstructorArg
+    ) -> Dict[str, common.MockFlacSubprocess]:
+        """Create a command map for flac.
+
+        :returns: Dictionary mapping flac command to a MockSubprocess.
+
+        """
+        assert len(FlacArg) == 0
+        Subprocess = FlacSubprocessFactory()
+        return {
+            '/usr/bin/flac': Subprocess,
+        }
+
+    return makeFlacSubprocessMap
+
+
+@pytest.fixture
+def PatchedFlacSubprocessFactory(
+        PatchedSubprocessFactory,
+        FlacSubprocessMapFactory,
+) -> Callable[[common.MockFlacSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for flac.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param FlacSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for flac.
+
+    """
+    def makePatchedFlacSubprocess(
+            FlacArg: common.MockFlacSubprocessConstructorArg
+    ) -> None:
+        """Factory to patch subprocess.sh for flac.
+
+        :returns: Patches subprocess.sh for flac.
+
+        """
+        PatchedSubprocessFactory(FlacSubprocessMapFactory(FlacArg))
+
+    return makePatchedFlacSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultFlacSubprocess(
+        PatchedFlacSubprocessFactory,
+) -> None:
+    """Patch subprocess.run for flac with test defaults.
+
+    :param PatchedFlacSubprocessFactory: Patcher.
+
+    :returns: Patches subprocess.run for flac.
+
+    """
+    PatchedFlacSubprocessFactory([])
+
+
+@pytest.fixture
+def MetaFlacSubprocessMapFactory(
+        MetaFlacSubprocessFactory,
+) -> Callable[
+    [common.MockMetaFlacSubprocessConstructorArg],
+    Dict[str, common.MockMetaFlacSubprocess]
+]:
+    """Return a factory to create a command map for metaflac
+
+    :param MetaFlacSubprocessFactory: Factory to create metaflac MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeMetaFlacSubprocessMap(
+            Tags: common.MockFlacSubprocessConstructorArg,
+    ) -> Dict[str, common.MockMetaFlacSubprocess]:
+        """Create a command map for metaflac.
+
+        :param Tags: Sequence of tag dictionaries to use a metaflac output.
+        :returns: Dictionary mapping metaflac command to a MockSubprocess.
+
+        """
+        assert Tags
+        Subprocess = MetaFlacSubprocessFactory(Tags)
+        return {
+            '/usr/bin/metaflac': Subprocess,
+        }
+
+    return makeMetaFlacSubprocessMap
+
+
+@pytest.fixture
+def PatchedMetaFlacSubprocessFactory(
+        PatchedSubprocessFactory,
+        MetaFlacSubprocessMapFactory,
+) -> Callable[[common.MockFlacSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for metaflac.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param MetaFlacSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for metaflac.
+
+    """
+    def makePatchedMetaFlacSubprocess(
+            Tags: common.MockFlacSubprocessConstructorArg
+    ) -> None:
+        """Factory to patch subprocess.sh for metaflac.
+
+        :param Tags: Sequence of tag dictionaries to use a metaflac output.
+        :returns: Patches subprocess.sh for metaflac.
+
+        """
+        PatchedSubprocessFactory(MetaFlacSubprocessMapFactory(Tags))
+
+    return makePatchedMetaFlacSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultMetaFlacSubprocess(
+        PatchedMetaFlacSubprocessFactory,
+        DefaultTags,
+) -> None:
+    """Patch subprocess.run for metaflac with test defaults.
+
+    :param PatchedMetaFlacSubprocessFactory: Patcher.
+
+    :returns: Patches subprocess.run for metaflac.
+
+    """
+    PatchedMetaFlacSubprocessFactory(DefaultTags)
+
 
 @pytest.fixture
 def SplinterBrowserFactory(
         request
-) -> Callable[[str], MockDiscID]:
+) -> Callable[[str], common.MockSplinterBrowser]:
+    """Return a factory to create a MockSplinterBrowser.
+
+    :returns: A factory to generate MockSplinterBrowser objects.
+    """
     def makeCommand(
             driver_name: str,
-    ) -> MockSplinterBrowser:
-        return MockSplinterBrowser(
+    ) -> common.MockSplinterBrowser:
+        """Generate MockSplinterBrowser objects.
+
+        :param DriverName: The splinter driver to  use.
+        :returns: A MockSplinterBrowser.
+        """
+        return common.MockSplinterBrowser(
             driver_name,
         )
 
     return makeCommand
 
 
-class MockMetaFlacCommand:
-    def run(self, Args: List, Tags: Dict[str, str]):
-        if Args[1].startswith('--set-tag'):
-            InputFile = Path(Args[-1])
-            print(f'Tagging {InputFile}')
-            for Arg in Args[1:-1]:
-                Key, Value = Arg.partition('=')[::2]
-                assert Key == '--set-tag'
-                Key, Value = Value.partition('=')[::2]
-                Tags[Key.strip()] = Value.strip()
-            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
-            InputTagFile.touch()
-            with open(InputTagFile, 'w') as TagFile:
-                for Key, Value in Tags.items():
-                    print(f'Writing {Key}={Value} to temp tagfile {InputTagFile}')
-                    TagFile.write(f'{Key}={Value}\n')
-        else:
-            assert Args[1].startswith('--export-tags-to')
-            TagPath = Path(Args[1].partition('=')[-1])
-            InputFile = Path(Args[-1])
-            assert InputFile.exists()
-            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
-            print(f'Exporting {InputTagFile} to {TagPath}')
-            if InputTagFile.exists():
-                print(f'Copying {InputTagFile} to {TagPath}')
-                shutil.copyfile(InputTagFile, TagPath)
-            else:
-                print(f'Touching {TagPath}')
-                TagPath.touch()
+@pytest.fixture
+def DefaultSplinterBrowser(
+        SplinterBrowserFactory
+) -> Callable[[str], common.MockSplinterBrowser]:
+    """Create a default MockSplinterBrowser.
+
+    :param SplinterBrowserFactory: Factory to create MockSplinterBrowser.
+    :returns: A MockSplinterBrowser with test defaults.
+    """
+    return SplinterBrowserFactory()
 
 
 @pytest.fixture
-def MetaFlacCommandFactory(
-        request
-) -> Callable[[], MockMetaFlacCommand]:
-    def makeCommand() -> MockFlacCommand:
-        return MockMetaFlacCommand()
+def PatchedSplinterBrowserFactory(
+        monkeypatch,
+        SplinterBrowserFactory,
+) -> Callable[[List[str]], None]:
+    """Return a factory to patch splinter.Browser to log actions.
 
-    return makeCommand
+    :param monkeypatch: The pathcher.
+    :param SplinterBrowserFactory: Factory to create a browser
+    :returns: Factory to patch splinter.Browser.
+
+    """
+    def makePatchedSplinterBrowser(
+            Log: List[str]
+    ) -> None:
+        """Factory to patch splinter.Browser to log actions.
+
+        :param Log: Sequence in which to log actions.
+        :returns: Patches splinter.Browser to log actions.
+
+        """
+        monkeypatch.setattr(
+            'splinter.Browser',
+            lambda DriverName:
+            SplinterBrowserFactory(
+                DriverName,
+            ).addLog(Log)
+        )
+
+    return makePatchedSplinterBrowser

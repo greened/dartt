@@ -33,383 +33,201 @@ import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
 import dartt.transcoder as transcoder
 
+from . import common
+
+
 def test_audiocd(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
+        MusicBrainzMock,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
-
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-
-        assert CD.getTitle() == MB.releaseTitle()
-        assert CD.getArtists() == MB.releaseArtists()
-        for Track, MBTrack in zip(CD.getTrackInfo(), MB.releaseTracks()):
-            assert Track.Number == MBTrack['number']
-            assert Track.Title == MBTrack['recording']['title']
-            assert Track.Artist == MBTrack['recording']['artist-credit-phrase']
+    assert DefaultCD.getTitle() == MusicBrainzMock.releaseTitle()
+    assert DefaultCD.getArtists() == MusicBrainzMock.releaseArtists()
+    for Track, MBTrack in zip(
+            DefaultCD.getTrackInfo(), MusicBrainzMock.releaseTracks()
+    ):
+        assert Track.Number == MBTrack['number']
+        assert Track.Title == MBTrack['recording']['title']
+        assert Track.Artist == MBTrack['recording']['artist-credit-phrase']
 
 
 def test_audiocd_rip(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultCDParanoiaSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
+    Ripper = CDParanoiaRipper(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    CDTracks =  DefaultCD.getTrackInfo()
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
+    RippedTracks = DefaultCD.rip(DefaultConfig)
 
-        Ripper = CDParanoiaRipper(Config)
+    assert len(RippedTracks) == len(CDTracks)
 
-        RipPath = Path(Config.getAudioArchiveDir())
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          commandFactory(Name, 'password')))
-
-        RippedTracks = CD.rip(Config)
-
-        assert len(RippedTracks) == len(CDTracks)
-
-        for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-            ExpectedPath = Ripper.getArchivedPath(RippedTrack)
-            assert ExpectedPath.exists()
-            assert RippedTrack.Number == CDTrack.Number
-            assert RippedTrack.Title ==  CDTrack.Title
-            assert RippedTrack.Artist == CDTrack.Artist
+    for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
+        ExpectedPath = Ripper.getArchivedPath(RippedTrack)
+        assert ExpectedPath.exists()
+        assert RippedTrack.Number == CDTrack.Number
+        assert RippedTrack.Title ==  CDTrack.Title
+        assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_audiocd_transcode(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultTranscodeSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
+    CDTracks = DefaultCD.getTrackInfo()
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    RippedTracks = DefaultCD.rip(DefaultConfig)
+    assert len(RippedTracks) == len(CDTracks)
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
+    TranscodedTracks = DefaultCD.transcode(DefaultConfig)
+    assert len(TranscodedTracks) == len(CDTracks)
 
-        Ripper = CDParanoiaRipper(Config)
+    Transcoder = transcoder.FlacTranscoder(DefaultConfig)
 
-        RipPath = Path(Config.getAudioArchiveDir())
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac'
-                          else commandFactory(Name, 'password')))
-
-        RippedTracks = CD.rip(Config)
-        assert len(RippedTracks) == len(CDTracks)
-
-        TranscodedTracks = CD.transcode(Config)
-        assert len(TranscodedTracks) == len(CDTracks)
-
-        Transcoder = transcoder.FlacTranscoder(Config)
-
-        for TranscodedTrack, CDTrack in zip(TranscodedTracks, CDTracks):
-            ArchivedPath, TranscodedPath, AudioTrack = TranscodedTrack
-            ExpectedPath = Transcoder.getTranscodedPath(AudioTrack)
-            assert ExpectedPath.exists()
+    for TranscodedTrack, CDTrack in zip(TranscodedTracks, CDTracks):
+        ArchivedPath, TranscodedPath, AudioTrack = TranscodedTrack
+        ExpectedPath = Transcoder.getTranscodedPath(AudioTrack)
+        assert ExpectedPath.exists()
 
 
 def test_audiocd_tag(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
-    MetaFlacCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultTagSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
-    MetaFlacCommand = MetaFlacCommandFactory()
+    CDTracks =  DefaultCD.getTrackInfo()
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    RippedTracks = DefaultCD.rip(DefaultConfig)
+    assert len(RippedTracks) == len(CDTracks)
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
+    TranscodedTracks = DefaultCD.transcode(DefaultConfig)
+    assert len(TranscodedTracks) == len(CDTracks)
 
-        Ripper = CDParanoiaRipper(Config)
+    TaggedTracks = DefaultCD.tag(DefaultConfig)
+    assert len(TaggedTracks) == len(CDTracks)
 
-        RipPath = Path(Config.getAudioArchiveDir())
+    import dartt.tagger as tagger
 
-        Tags = dict()
-
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.run(CDTracks, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          MetaFlacCommand.run(Args, Tags)
-                          if Args[0] == '/usr/bin/metaflac' else
-                          commandFactory(Name, 'password')))
-
-        RippedTracks = CD.rip(Config)
-        assert len(RippedTracks) == len(CDTracks)
-
-        TranscodedTracks = CD.transcode(Config)
-        assert len(TranscodedTracks) == len(CDTracks)
-
-        TaggedTracks = CD.tag(Config)
-        assert len(TaggedTracks) == len(CDTracks)
-
-        import dartt.tagger as tagger
-
-        for TaggedTrack, CDTrack in zip(TaggedTracks, CDTracks):
-            TaggedPath, AudioTrack = TaggedTrack
-            assert TaggedPath.exists()
-            Tags = tagger.readTagFile(TaggedPath)
-            print(f'From {TaggedPath} Got tags: {Tags}')
-            assert Tags['TITLE'] == CDTrack.Title
-            assert Tags['ALBUM'] == CD.getTitle()
-            assert Tags['TRACKNUMBER'] == str(CDTrack.Number)
-            assert Tags['ARTIST'] == CDTrack.Artist
-            assert Tags['PERFORMER'] == CDTrack.Artist
+    for TaggedTrack, CDTrack in zip(TaggedTracks, CDTracks):
+        TaggedPath, AudioTrack = TaggedTrack
+        assert TaggedPath.exists()
+        Tags = tagger.readTagFile(TaggedPath)
+        assert Tags['TITLE'] == CDTrack.Title
+        assert Tags['ALBUM'] == DefaultCD.getTitle()
+        assert Tags['TRACKNUMBER'] == str(CDTrack.Number)
+        assert Tags['ARTIST'] == CDTrack.Artist
+        assert Tags['PERFORMER'] == CDTrack.Artist
 
 
 def test_audiocd_dirs(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
+    ExpectedDiscIDPath = (
+        Path(DefaultConfig.getAudioArchiveDir()) /
+        f'{DefaultCD._DiscInfo.Artists[0]}' /
+        f'{DefaultCD._DiscInfo.Title}' / 'discid.toml'
+    )
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    ExpectedDiscInfoPath = (
+        Path(DefaultConfig.getAudioArchiveDir()) /
+        f'{DefaultCD._DiscInfo.Artists[0]}' /
+        f'{DefaultCD._DiscInfo.Title}' / 'discinfo.toml'
+    )
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    print(f'DiscIDPath: {DefaultCD.getDiscIDPath(DefaultConfig)}')
+    print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
+    assert DefaultCD.getDiscIDPath(DefaultConfig) == ExpectedDiscIDPath
 
-        ExpectedDiscIDPath = (
-            Path(Config.getAudioArchiveDir()) /
-            f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'discid.toml'
-        )
-
-        ExpectedDiscInfoPath = (
-            Path(Config.getAudioArchiveDir()) /
-            f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'discinfo.toml'
-        )
-
-        print(f'DiscIDPath: {CD.getDiscIDPath(Config)}')
-        print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
-        assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
-
-        print(f'DiscInfoPath: {CD.getDiscInfoPath(Config)}')
-        print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
-        assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath
+    print(f'DiscInfoPath: {DefaultCD.getDiscInfoPath(DefaultConfig)}')
+    print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
+    assert DefaultCD.getDiscInfoPath(DefaultConfig) == ExpectedDiscInfoPath
 
 
 def test_audiocd_multiple_media_dirs(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DiscIDFactory,
+        PatchedMusicBrainzFactory: Callable,
 ):
-    Config = configFactory()
+    PatchedMusicBrainzFactory(common.MockMusicBrainz().infoMultiDisc)
+
     DiscID = DiscIDFactory(ID='disc2')
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
+    MBrainz = mb.MusicBrainz(DefaultConfig)
+    CD = audiocd.AudioCD(DiscID, MBrainz)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoMultiDisc
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    ExpectedDiscIDPath = (
+        Path(DefaultConfig.getAudioArchiveDir()) /
+        f'{CD._DiscInfo.Artists[0]}' /
+        f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discid.toml'
+    )
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    ExpectedDiscInfoPath = (
+        Path(DefaultConfig.getAudioArchiveDir()) /
+        f'{CD._DiscInfo.Artists[0]}' /
+        f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discinfo.toml'
+    )
 
-        ExpectedDiscIDPath = (
-            Path(Config.getAudioArchiveDir()) /
-            f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discid.toml'
-        )
+    print(f'DiscIDPath: {CD.getDiscIDPath(DefaultConfig)}')
+    print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
+    assert CD.getDiscIDPath(DefaultConfig) == ExpectedDiscIDPath
 
-        ExpectedDiscInfoPath = (
-            Path(Config.getAudioArchiveDir()) /
-            f'{CD._DiscInfo.Artists[0]}' /
-            f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discinfo.toml'
-        )
-
-        print(f'DiscIDPath: {CD.getDiscIDPath(Config)}')
-        print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
-        assert CD.getDiscIDPath(Config) == ExpectedDiscIDPath
-
-        print(f'DiscInfoPath: {CD.getDiscInfoPath(Config)}')
-        print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
-        assert CD.getDiscInfoPath(Config) == ExpectedDiscInfoPath
+    print(f'DiscInfoPath: {CD.getDiscInfoPath(DefaultConfig)}')
+    print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
+    assert CD.getDiscInfoPath(DefaultConfig) == ExpectedDiscInfoPath
 
 
 def test_audiocd_write_cue(
-    tmp_path,
-    monkeypatch,
-    configFactory: Callable,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
+    CDTracks =  DefaultCD.getTrackInfo()
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
+    AudioPath = ArchivePath / 'test.flac'
+    CuePath = ArchivePath / 'test.cue'
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
+    DiscPerformer = ' '.join(DefaultCD.getDiscInfo().Artists)
+    DiscTitle = DefaultCD.getTitle()
+    if DefaultCD.hasNum():
+        DiscTitle += f'Disc {DefaultCD.DiscNum} - {DefaultCD.getNumTitle()}'
 
-        ArchivePath = Path(Config.getAudioArchiveDir())
-        AudioPath = ArchivePath / 'test.flac'
-        CuePath = ArchivePath / 'test.cue'
-
-        DiscPerformer = ' '.join(CD.getDiscInfo().Artists)
-        DiscTitle = CD.getTitle()
-        if CD.hasNum():
-            DiscTitle += f'Disc {CD.DiscNum} - {CD.getNumTitle()}'
-
-        ExpectedCue = f"""REM DISCID {CD.getDiscID().id}
+    ExpectedCue = f"""REM DISCID {DefaultCD.getDiscID().id}
 REM COMMENT "dartt {version("dartt")}"
-CATALOG {CD.getDiscID().mcn}
+CATALOG {DefaultCD.getDiscID().mcn}
 PERFORMER "{DiscPerformer}"
 TITLE "{DiscTitle}"
 FILE "{AudioPath}" WAVE
 """
 
-        assert len(CDTracks) == len(CD.getDiscInfo().Offsets)
+    assert len(CDTracks) == len(DefaultCD.getDiscInfo().Offsets)
 
-        FramesPerSecond = 75
-        for Track, Offset in zip(CDTracks, CD.getDiscInfo().Offsets):
-            Frames = Offset % FramesPerSecond
-            Seconds = Offset // FramesPerSecond
-            Minutes = Seconds // 60
-            Seconds = Seconds % 60
-            ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
+    FramesPerSecond = 75
+    for Track, Offset in zip(CDTracks, DefaultCD.getDiscInfo().Offsets):
+        Frames = Offset % FramesPerSecond
+        Seconds = Offset // FramesPerSecond
+        Minutes = Seconds // 60
+        Seconds = Seconds % 60
+        ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
     TITLE "{Track.Title}"
     PERFORMER "{Track.Artist}"
     INDEX "{Minutes:0>2}:{Seconds:0>2}:{Frames:0>2}"
 """
 
-        CD.writeCue(CuePath, AudioPath)
+    DefaultCD.writeCue(CuePath, AudioPath)
 
-        assert CuePath.exists()
+    assert CuePath.exists()
 
-        with open(CuePath, 'r') as CueFile:
-            CueText = CueFile.read()
+    with open(CuePath, 'r') as CueFile:
+        CueText = CueFile.read()
 
-            assert CueText == ExpectedCue
+    assert CueText == ExpectedCue

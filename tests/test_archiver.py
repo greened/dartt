@@ -23,8 +23,9 @@
 from importlib.metadata import version
 import itertools
 from pathlib import Path
+import pytest
 import sh
-from typing import Callable, Dict, Iterable, Sequence
+from typing import Any, Callable, Dict, Iterable, Sequence
 
 import dartt.audiocd as audiocd
 import dartt.disc as disc
@@ -34,7 +35,17 @@ from dartt.archiver import CDParanoiaArchiver
 import dartt.transcoder as transcoder
 import dartt.utils as utils
 
+from . import common
+
+
 def getExpectedCue(CD: audiocd.AudioCD, ExpectedArchivedFile: Path):
+    """Generate an expected cue file contents string.
+
+    :param CD: An AudioCD being processed.
+    :param ExpectedArchivedFile: The expected archive file name.
+
+    :returns: A string of the cue file contents.
+    """
     CDTracks =  CD.getTrackInfo()
 
     DiscPerformer = ' '.join(CD.getDiscInfo().Artists)
@@ -57,6 +68,8 @@ FILE "{ExpectedArchivedFile}" WAVE
         Frames = Offset % FramesPerSecond
         Seconds = Offset // FramesPerSecond
         Minutes = Seconds // 60
+        Seconds = Seconds % 60
+
         ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
     TITLE "{Track.Title}"
     PERFORMER "{Track.Artist}"
@@ -66,288 +79,293 @@ FILE "{ExpectedArchivedFile}" WAVE
     return ExpectedCue
 
 
+@pytest.fixture
+def ArchiveSubprocessMapFactory(
+        CDParanoiaSubprocessMapFactory,
+        FlacSubprocessMapFactory,
+        MetaFlacSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for archive tests.
+
+    :param CDParamoiaSubprocessMapFactory: Factory for cdparanoia subprocess map
+    :param FlacSubprocessMapFactory: Factory for flac subprocess map
+    :param MetaFlacSubprocessMapFactory: Factory for metaflac subprocess map
+    :returns: A command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockMetaFlacSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param CDParanoiaFactoryArg: Constructor argument for cdparanoia.
+        :param FlacFactoryArg: Constructor argument for flac
+        :param MetaFlacFactoryArg: Constructor argument for metaflac
+        :returns: A comamnd map for transcoder tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    CDParanoiaSubprocessMapFactory,
+                    FlacSubprocessMapFactory,
+                    MetaFlacSubprocessMapFactory,
+                ],
+                [CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg],
+        ):
+            Map = Factory(FactoryArg)
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedArchiveSubprocessFactory(
+        PatchedSubprocessFactory,
+        ArchiveSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for archiver tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param ArchiveSubprocessMapFactory: Factory to create command map.
+
+    :returns: A factory to patch subprocess.run for archiver tests.
+
+    """
+    def makeCombinedSubprocess(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for archiver tests.
+
+        :param CDParanoiaFactoryArg: Constructor args for cdparanoia.
+        :param FlacFactoryArg: Constructor args for flac.
+        :param MetaFlacFactoryArg: Constructor args for metaflac.
+        :returns: The command map.
+
+        """
+        Map = ArchiveSubprocessMapFactory(
+            CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg,
+        )
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultArchiveSubprocess(
+        PatchedArchiveSubprocessFactory,
+        DefaultDiscID,
+        DefaultCD,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for archiver tests.
+    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedArchiveSubprocessFactory(
+
+        CDParanoiaFactoryArg=DefaultDiscID.tracks,
+        FlacFactoryArg=[],
+        MetaFlacFactoryArg=[
+            {
+                'CUESHEET': getExpectedCue(
+                    DefaultCD,
+                    (
+                        Path(DefaultConfig['audio']['archive_output_dir']) /
+                        utils.sanitizeFilename(DefaultCD.getArtists()[0]) /
+                        utils.sanitizeFilename(DefaultCD.getTitle())
+                    ),
+                ),
+            },
+        ],
+    )
+
+
 def test_archive(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
-    MetaFlacCommandFactory: Callable,
+        tmp_path,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
-    MetaFlacCommand = MetaFlacCommandFactory()
+    """Test that basic archiving works."""
+    Archiver = CDParanoiaArchiver(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
 
-        Archiver = CDParanoiaArchiver(Config)
+    assert ExpectedArchivedFile.suffix == '.flac'
 
-        ArchivePath = Path(Config.getAudioArchiveDir())
+    CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-        ExpectedArchivedFile = Archiver.getArchivedPath(CD)
+    ExpectedTagfile = (ExpectedArchivedFile.parent /
+                       f'{utils.sanitizeFilename(DefaultCD.getTitle())}.tags')
 
-        assert ExpectedArchivedFile.suffix == '.flac'
+    Tags = {}
+    ArchivedFile = Archiver.archive(DefaultCD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
 
-        CueFile = ExpectedArchivedFile.with_suffix('.cue')
+    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
-        ExpectedTagfile = (ExpectedArchivedFile.parent /
-                           f'{utils.sanitizeFilename(CD.getTitle())}.tags')
+    assert CueFile.exists()
 
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.runDiscAtOnce(CD, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          MetaFlacCommand.run(Args, Tags)
-                          if Args[0] == '/usr/bin/metaflac' else
-                          commandFactory(Name, 'password')))
+    with open(CueFile, 'r') as Cue:
+        CueText = Cue.read()
 
-        Tags = {}
-        ArchivedFile = Archiver.archive(CD)
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
-
-        ExpectedCue = getExpectedCue(CD, ExpectedArchivedFile)
-
-        assert CueFile.exists()
-
-        with open(CueFile, 'r') as Cue:
-            CueText = Cue.read()
-
-            assert CueText == ExpectedCue
+        assert CueText == ExpectedCue
 
 
 def test_archive_lossy(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
-    MetaFlacCommandFactory: Callable,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
-    MetaFlacCommand = MetaFlacCommandFactory()
+    """Test that archiving with a lossy transcoder results in archiving the
+    ripped WAV file.
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
-        M.setattr(
-            'dartt.transcoder.FlacTranscoder.isLossless', lambda Trans: False
-        )
+    """
+    monkeypatch.setattr(
+        'dartt.transcoder.FlacTranscoder.isLossless', lambda Trans: False
+    )
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
 
-        Archiver = CDParanoiaArchiver(Config)
+    ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
-        ArchivePath = Path(Config.getAudioArchiveDir())
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
 
-        ExpectedArchivedFile = Archiver.getArchivedPath(CD)
+    assert ExpectedArchivedFile.suffix == '.wav'
 
-        assert ExpectedArchivedFile.suffix == '.wav'
+    CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-        CueFile = ExpectedArchivedFile.with_suffix('.cue')
+    ExpectedTagfile = (ExpectedArchivedFile.parent /
+                       f'{utils.sanitizeFilename(DefaultCD.getTitle())}.tags')
 
-        ExpectedTagfile = (ExpectedArchivedFile.parent /
-                           f'{utils.sanitizeFilename(CD.getTitle())}.tags')
+    Tags = {}
+    ArchivedFile = Archiver.archive(DefaultCD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
 
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.runDiscAtOnce(CD, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          MetaFlacCommand.run(Args, Tags)
-                          if Args[0] == '/usr/bin/metaflac' else
-                          commandFactory(Name, 'password')))
+    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
-        Tags = {}
-        ArchivedFile = Archiver.archive(CD)
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
+    assert CueFile.exists()
 
-        ExpectedCue = getExpectedCue(CD, ExpectedArchivedFile)
+    with open(CueFile, 'r') as Cue:
+        CueText = Cue.read()
 
-        assert CueFile.exists()
-
-        with open(CueFile, 'r') as Cue:
-            CueText = Cue.read()
-
-            assert CueText == ExpectedCue
+        assert CueText == ExpectedCue
 
 
 def test_rearchive(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    CDParanoiaCommandFactory: Callable,
-    FlacCommandFactory: Callable,
-    MetaFlacCommandFactory: Callable,
-    inputSequenceFactory,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        InputSequenceFactory,
+        PatchedDefaultArchiveSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    CDParanoiaCommand = CDParanoiaCommandFactory()
-    FlacCommand = FlacCommandFactory()
-    MetaFlacCommand = MetaFlacCommandFactory()
+    """Test that archiving an existing file works.
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    """
+    Archiver = CDParanoiaArchiver(DefaultConfig)
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
 
-        Archiver = CDParanoiaArchiver(Config)
+    assert ExpectedArchivedFile.suffix == '.flac'
 
-        ExpectedArchivedFile = Archiver.getArchivedPath(CD)
+    CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-        assert ExpectedArchivedFile.suffix == '.flac'
+    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (CDParanoiaCommand.runDiscAtOnce(CD, Args)
-                          if Args[0] == '/usr/bin/cdparanoia' else
-                          FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          MetaFlacCommand.run(Args, Tags)
-                          if Args[0] == '/usr/bin/metaflac' else
-                          commandFactory(Name, 'password')))
+    # Make the archive exist.
+    ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
+    ExpectedArchivedFile.touch()
+    CueFile.touch()
 
-        CueFile = ExpectedArchivedFile.with_suffix('.cue')
+    # Say that we want to re-archive existing discs.
+    Input = InputSequenceFactory(['y'])
 
-        ExpectedCue = getExpectedCue(CD, ExpectedArchivedFile)
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
 
-        # Make the archive exit.
-        ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-        ExpectedArchivedFile.touch()
-        CueFile.touch()
+    monkeypatch.setattr('builtins.input', genInput)
 
-        # Say that we want to re-archive existing discs.
-        Input = inputSequenceFactory(['y'])
+    Tags = {}
+    ArchivedFile = Archiver.archive(DefaultCD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
 
-        def genInput(Prompt: str):
-            print(Prompt)
-            return Input.generateInput()
+    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
-        M.setattr('builtins.input', genInput)
+    assert CueFile.exists()
 
-        Tags = {}
-        ArchivedFile = Archiver.archive(CD)
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
+    with open(CueFile, 'r') as Cue:
+        CueText = Cue.read()
 
-        ExpectedCue = getExpectedCue(CD, ExpectedArchivedFile)
-
-        assert CueFile.exists()
-
-        with open(CueFile, 'r') as Cue:
-            CueText = Cue.read()
-
-            assert CueText == ExpectedCue
+        assert CueText == ExpectedCue
 
 
 def test_rearchive_no(
-    tmp_path,
-    monkeypatch,
-    configFactory,
-    MBFactory: Callable,
-    devicesFactory: Callable,
-    DiscIDFactory: Callable,
-    commandFactory: Callable,
-    inputSequenceFactory,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        InputSequenceFactory,
+        PatchedDefaultArchiveSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
+    """Test that choosing not to rearchive does not generate a new archive."""
+    Archiver = CDParanoiaArchiver(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
-        )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
+    assert ExpectedArchivedFile.suffix == '.flac'
 
-        Archiver = CDParanoiaArchiver(Config)
+    CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-        ExpectedArchivedFile = Archiver.getArchivedPath(CD)
+    # Make the archive exit.
+    ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
+    ExpectedArchivedFile.touch()
+    CueFile.touch()
 
-        assert ExpectedArchivedFile.suffix == '.flac'
+    # Say that we want to skip re-archiving existing discs.
+    Input = InputSequenceFactory(['n'])
 
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (commandFactory(Name, 'password')))
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
 
-        CueFile = ExpectedArchivedFile.with_suffix('.cue')
+    monkeypatch.setattr('builtins.input', genInput)
 
-        # Make the archive exit.
-        ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-        ExpectedArchivedFile.touch()
-        CueFile.touch()
+    ArchivedFile = Archiver.archive(DefaultCD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
+    assert CueFile.exists()
 
-        # Say that we want to skip re-archiving existing discs.
-        Input = inputSequenceFactory(['n'])
-
-        def genInput(Prompt: str):
-            print(Prompt)
-            return Input.generateInput()
-
-        M.setattr('builtins.input', genInput)
-
-        ArchivedFile = Archiver.archive(CD)
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
-        assert CueFile.exists()
-
-        assert ArchivedFile.stat().st_size == 0
-        assert CueFile.stat().st_size == 0
+    assert ArchivedFile.stat().st_size == 0
+    assert CueFile.stat().st_size == 0

@@ -1,0 +1,795 @@
+#!/usr/bin/env python3
+#
+# SPDX-FileCopyrightText: 2023-present David A. Greene <dag@obbligato.org>
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Copyright 2023 David A. Greene
+
+# This file is part of dartt
+
+# dartt is free software: you can redistribute it and/or modify it under the
+# terms of the GNU Affero General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option) any
+# later version.
+
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+# You should have received a copy of the GNU Affero General Public License along
+# with dartt. If not, see <https://www.gnu.org/licenses/>.
+
+from abc import abstractmethod
+import copy
+from dataclasses import dataclass
+import functools
+import itertools
+from pathlib import Path
+import shutil
+from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
+
+import dartt.browser as browser
+
+
+class MockTrack:
+    def __init__(self, Title: str, Number: int, Length: int, ISrc: str):
+        self._Title = Title
+        self._Number = Number
+        self._Length = Length
+        self._ISrc = ISrc
+
+    @property
+    def Title(self) -> str:
+        return self._Title
+
+    @property
+    def Number(self) -> int:
+        return self._Number
+
+    @property
+    def Length(self) -> int:
+        return self._Length
+
+    @property
+    def ISrc(self) -> str:
+        return self._ISrc
+
+
+class MockTracks:
+    def __init__(self, Tracks: Sequence[MockTrack]):
+        self._Tracks = Tracks
+
+    @property
+    def Tracks(self) -> Sequence[MockTrack]:
+        return self._Tracks
+
+
+def Release1Tracks() -> MockTracks:
+    """Generate a MockTracks item for use in various fixtures.
+
+    :returns: A MockTracks item with some test data.
+
+    """
+    return MockTracks([
+        MockTrack(Title, Number, Length, ISrc)
+        for Title, Number, Length, ISrc in [
+                ('Track 0', 0, 2000, 'foo'),
+                ('Track 1 / Track A', 1, 30, 'bar'),
+                ('Track 2', 2, 4000, 'baz'),
+                ('Track 3', 3, 5000, 'quux'),
+        ]
+    ])
+
+
+def Release2Tracks() -> MockTracks:
+    """Generate a MockTracks item for use in various fixtures.
+
+    :returns: A MockTracks item with some alternative test data.
+
+    """
+    Tracks = Release1Tracks().Tracks
+    Tracks.append([
+        MockTrack(Title, Numnber, Length, ISrc)
+        for Title, Number, Length, ISrc in [
+                ('Track 4', 4, 8000, 'frob'),
+                ('Track 5', 5, 10000, 'yeurgh'),
+        ]
+    ])
+    return MockTracks(Tracks)
+
+
+@dataclass
+class MockDiscIDTrack:
+    number: int
+    offset: int
+    sectors: int
+    seconds: int
+    isrc: str
+
+    @property
+    def length(self):
+        return self.sectors
+
+
+class MockDiscID:
+    def __init__(self, IncludeOptional=True, ID='frobnitz'):
+        self._ID = ID
+        self._FreeDBID = 'freefrobnitz'
+        self._URL = 'file:///some/bogus/file'
+        self._TOC = 'weevoo'
+        self._MCN = 'XBAZQUUX' if IncludeOptional else None
+        FramesPerSecond = 75
+        self._Tracks = [
+            MockDiscIDTrack(
+                Track.Number,
+                Offset,
+                Track.Length,
+                Track.Length // FramesPerSecond,
+                Track.ISrc if IncludeOptional else None,
+            )
+            for Track, Offset
+            in zip(
+                Release1Tracks().Tracks,
+                itertools.accumulate(
+                    [Track.Length for Track in Release1Tracks().Tracks]
+                )
+            )
+        ]
+
+    @property
+    def id(self):
+        return self._ID
+
+    @property
+    def freedb_id(self):
+        return self._FreeDBID
+
+    @property
+    def submission_url(self):
+        return self._URL
+
+    @property
+    def toc_string(self):
+        return self._TOC
+
+    @property
+    def first_track_num(self):
+        return 1
+
+    @property
+    def last_track_num(self):
+        return len(self._Tracks)
+
+    @property
+    def sectors(self):
+        return functools.reduce(lambda x, y: x + y,
+                                map(lambda Track: Track.sectors, self.tracks))
+
+    @property
+    def offsets(self):
+        return [
+            offset for offset in map(lambda Track: Track.offset, self.tracks)
+        ]
+
+    @property
+    def mcn(self):
+        return self._MCN
+
+    @property
+    def tracks(self):
+        return self._Tracks
+
+
+type MockCDParanoiaSubprocessConstructorArg = Sequence[MockDiscIDTrack]
+type MockFlacSubprocessConstructorArg = Any
+type MockMetaFlacSubprocessConstructorArg = Sequence[Dict[str, str]]
+
+class MockCommand:
+    def __init__(self, Cmd: str, Output: str):
+        self._Cmd = Cmd
+        self._Output = Output
+
+    def __call__(self, *Args) -> str:
+        return self._Output
+
+
+class MockSubprocess:
+    def __init__(self):
+        self.argnum = 0
+
+    def cycle(self):
+        self.argnum += 1
+
+    def reset(self):
+        self.argnum = 0
+
+    @abstractmethod
+    def run(self, Args: Sequence[str]):
+        pass
+
+
+class MockCDParanoiaSubprocess(MockSubprocess):
+    def __init__(self, CDTracks: Sequence[MockDiscIDTrack]):
+        super().__init__()
+        self._Tracks = CDTracks
+
+    def run(self, Args: Sequence[str]):
+        ext = 'wav'
+        if '-f' in Args:
+            ext = 'aiff'
+
+        Tracks = list()
+        if '--batch' in Args:
+            Tracks = [str(Track.number) for Track in self._Tracks]
+
+        PosArgs = filter(lambda arg: not arg.startswith('-'), Args)
+        Command = next(PosArgs)
+        try:
+            TrackNum = next(PosArgs)
+        except StopIteration:
+            TrackNum = None
+
+        try:
+            OutFileName = next(PosArgs)
+        except StopIteration:
+            OutFileName = f'cdda.{ext}'
+
+        if TrackNum == '1-':
+            # Ripping disc-at-once.
+            File = Path(OutFileName)
+            File.touch()
+            return
+
+        if TrackNum:
+            assert TrackNum.isdigit()
+            # Should not use --batch with a track number.
+            assert not Tracks
+            Tracks.append(TrackNum)
+        else:
+            # Should have used --batch.
+            assert Tracks
+
+        for Track in self._Tracks:
+            if str(Track.number) in Tracks:
+                File = Path.cwd() / f'track{Track.number:02}.cdda.{ext}'
+                print(f'Ripping to {File}')
+                File.touch()
+
+
+class MockFlacSubprocess(MockSubprocess):
+    def __init__(self):
+        super().__init__()
+
+    def run(self, Args: Sequence[str]):
+        assert Args[1] == '--best'
+        InputFile = Path(Args[2])
+        assert Args[3] == '-o'
+        OutputFile = Path(Args[4])
+        print(f'Transcoding {InputFile} -> {OutputFile}')
+        InputFile.parent.mkdir(parents=True, exist_ok=True)
+        OutputFile.parent.mkdir(parents=True, exist_ok=True)
+        InputFile.touch()
+        OutputFile.touch()
+
+
+class MockMetaFlacSubprocess(MockSubprocess):
+    def __init__(self, Tags: Sequence[Dict[str, str]]):
+        super().__init__()
+        self.Tags = Tags
+
+    def run(self, Args: Sequence[str]):
+        Tags = self.Tags[self.argnum]
+
+        if Args[1].startswith('--set-tag'):
+            InputFile = Path(Args[-1])
+            print(f'Tagging {InputFile}')
+            for Arg in Args[1:-1]:
+                Key, Value = Arg.partition('=')[::2]
+                assert Key == '--set-tag'
+                Key, Value = Value.partition('=')[::2]
+                Tags[Key.strip()] = Value.strip()
+            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
+            InputTagFile.touch()
+            with open(InputTagFile, 'w') as TagFile:
+                for Key, Value in Tags.items():
+                    print(f'Writing {Key}={Value} to temp tagfile {InputTagFile}')
+                    TagFile.write(f'{Key}={Value}\n')
+        else:
+            assert Args[1].startswith('--export-tags-to')
+            TagPath = Path(Args[1].partition('=')[-1])
+            InputFile = Path(Args[-1])
+            assert InputFile.exists()
+            InputTagFile = InputFile.parent / (InputFile.name + '.tags')
+            print(f'Exporting {InputTagFile} to {TagPath}')
+            if InputTagFile.exists():
+                print(f'Copying {InputTagFile} to {TagPath}')
+                shutil.copyfile(InputTagFile, TagPath)
+            else:
+                print(f'Touching {TagPath}')
+                TagPath.touch()
+
+
+class MockMusicBrainz:
+    @classmethod
+    def releaseID(
+            cls
+    ):
+        return 'release-id'
+
+    @classmethod
+    def releaseTitle(
+            cls
+    ):
+        return 'A Great Release ; A Sunny Day'
+
+    @classmethod
+    def releaseDate(
+            cls
+    ):
+        return 'Yesterday'
+
+    @classmethod
+    def releaseBarcode(
+            cls
+    ):
+        return 'ba7c0de'
+
+    @classmethod
+    def releaseDiscNum(
+            cls
+    ):
+        return '1'
+
+    @classmethod
+    def releaseDiscNumTitle(
+            cls
+    ):
+        return 'Multi Disc 1'
+
+    @classmethod
+    def releaseSectors(
+            cls
+    ):
+        return functools.reduce(
+            lambda x, y: x + y,
+            [Track.Length for Track in Release1Tracks().Tracks]
+        )
+
+    @classmethod
+    def releaseOffsets(
+            cls
+    ):
+        return [
+            Offset for Offset in itertools.accumulate(
+                [Track.Length for Track in Release1Tracks().Tracks]
+            )
+        ]
+
+    @classmethod
+    def releaseArtists(
+            cls
+    ):
+        return ['A. Great Artist / AGA', 'Her Band / HB']
+
+    @classmethod
+    def _genTracks(
+            cls,
+            Tracks: MockTracks
+    ):
+        return [
+            {
+                'number': Track.Number,
+                'length': Track.Length,
+                'recording': {
+                    'id': f't{Track.Number}',
+                    'length': Track.Length,
+                    'title': Track.Title,
+                    'artist-credit-phrase': 'AGA & Her Band / AGAHB',
+                },
+            } for Track in Tracks.Tracks
+        ]
+
+    @classmethod
+    def releaseTracks(
+            cls
+    ):
+        return cls._genTracks(Release1Tracks())
+
+    @classmethod
+    def releaseID2(
+            cls
+    ):
+        return cls.releaseID() + '-2'
+
+    @classmethod
+    def releaseTitle2(
+            cls
+    ):
+        return cls.releaseTitle() + ' Part 2'
+
+    @classmethod
+    def releaseBarcode2(
+            cls
+    ):
+        return cls.releaseBarcode() + '2'
+
+    @classmethod
+    def releaseDiscNum2(
+            cls
+    ):
+        return '2'
+
+    @classmethod
+    def releaseDiscNumTitle2(
+            cls
+    ):
+        return 'Multi Disc 2'
+
+    @classmethod
+    def releaseSectors2(
+            cls
+    ):
+        return functools.reduce(
+            [Track.Length for Track in Release2Tracks().Tracks]
+        )
+
+    @classmethod
+    def releaseOffsets2(
+            cls
+    ):
+        return itertools.accumulate(
+            [Track.Length for Track in Release2Tracks().Tracks]
+        )
+
+    @classmethod
+    def releaseTracks2(
+            cls
+    ):
+        return cls._genTracks(Release1Tracks())
+
+    @classmethod
+    def stubTracks(
+            cls
+    ):
+        return [
+            {
+                'title': 'Track 0',
+            },
+            {
+                'title': 'Track 1',
+            },
+            {
+                'title': 'Track 2',
+            },
+            {
+                'title': 'Track 3',
+            }
+        ]
+
+    def __init__(
+            self
+    ):
+        self._Releases = [
+            {
+                'id': self.releaseID(),
+                'title': self.releaseTitle(),
+                'date': self.releaseDate(),
+                'barcode': self.releaseBarcode(),
+                'artist-credit': [
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[0],
+                        },
+                    },
+                    'and',
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[1],
+                        },
+                    },
+                ],
+                'medium-list': [
+                    {
+                        'format': 'CD',
+                        'track-list': self.releaseTracks(),
+                        'position': '1',
+                        'title': self.releaseDiscNumTitle(),
+                        'disc-list': [
+                            {
+                                'id': 'disc1',
+                            },
+                        ],
+                    }
+                ],
+            }
+        ]
+
+        self._Disc = {
+            'disc': {
+                'sectors': self.releaseSectors(),
+                'offset-list': self.releaseOffsets(),
+                'offset-count': len(self.releaseOffsets()),
+                'release-list': self._Releases
+            }
+        }
+
+        self._ReleaseList = {
+            'release-list': copy.deepcopy(self._Releases)
+        }
+        self._ReleaseList['release-list'].append(
+            {
+                'id': self.releaseID2(),
+                'title': self.releaseTitle2(),
+                'date': self.releaseDate(),
+                'barcode': self.releaseBarcode2(),
+                'artist-credit': [
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[0],
+                        },
+                    },
+                    'and',
+                    {
+                        'artist': {
+                            'name': self.releaseArtists()[1],
+                        },
+                    },
+                ],
+                'medium-list': [
+                    {
+                        'format': 'CD',
+                        'position': '2',
+                        'title': self.releaseDiscNumTitle2(),
+                        'disc-list': [
+                            {
+                                'id': 'disc2',
+                            },
+                        ],
+                        'track-list': self.releaseTracks2()
+                    }
+                ],
+            }
+        )
+
+        self._ReleaseListMultiMedia = {
+            'release-list': copy.deepcopy(self._Releases)
+        }
+        self._ReleaseListMultiMedia['release-list'][0]['medium-list'] += (
+            copy.deepcopy(self._ReleaseList['release-list'][1]['medium-list'])
+        )
+
+        self._ReleasesMissingData = copy.deepcopy(self._Releases)
+        self._ReleasesMissingData[0]['barcode'] = None
+        self._ReleasesMissingData[0]['date'] = None
+
+        self._DiscMissingData = copy.deepcopy(self._Disc)
+        self._DiscMissingData['disc']['release-list'] = self._ReleasesMissingData
+
+        self._DiscMultiDisc = copy.deepcopy(self._Disc)
+        self._DiscMultiDisc['disc']['release-list'] = (
+            copy.deepcopy(self._ReleaseListMultiMedia['release-list'])
+        )
+
+        self._DiscCDStub = {
+            'cdstub': {
+                'id': self.releaseID(),
+                'title': self.releaseTitle(),
+                'artist': self.releaseArtists()[0],
+                'track-list': self.stubTracks(),
+            }
+        }
+
+    @property
+    def info(
+            self
+    ) -> dict:
+        return self._Disc
+
+    @property
+    def multiinfo(
+            self
+    ) -> dict:
+        return self._ReleaseList
+
+    @property
+    def multimedia(
+            self
+    ) -> dict:
+        return self._ReleaseListMultiMedia
+
+    @property
+    def infoMissingData(
+            self
+    ) -> dict:
+        return self._DiscMissingData
+
+    @property
+    def infoMultiDisc(
+            self
+    ) -> dict:
+        return self._DiscMultiDisc
+
+    @property
+    def infoCDStub(
+            self
+    ) -> dict:
+        return self._DiscCDStub
+
+
+class MockDevice:
+    def __init__(
+            self,
+            Name: str,
+            Node: str,
+            Type: str
+    ):
+        if Type == 'CD':
+            self._Properties = {
+                'ID_CDROM_MEDIA': '1',
+                'ID_CDROM_MEDIA_CD': '1',
+                'ID_CDROM_MEDIA_SESSION_COUNT': '1',
+                'ID_CDROM_MEDIA_TRACK_COUNT': '21',
+                'ID_CDROM_MEDIA_TRACK_COUNT_AUDIO': '21',
+            }
+        elif Type == 'DVD':
+            self._Properties = {
+                'ID_CDROM_MEDIA': '1',
+                'ID_CDROM_MEDIA_DVD': '1',
+                'ID_CDROM_MEDIA_SESSION_COUNT': '21',
+                'ID_CDROM_MEDIA_STATE': 'complete',
+                'ID_CDROM_MEDIA_TRACK_COUNT': '1',
+                'ID_CDROM_MEDIA_TRACK_COUNT_DATA': '1',
+                'ID_FS_APPLICATION_ID': 'DVDAfterEdit',
+                'ID_FS_BLOCKSIZE': '2048',
+                'ID_FS_LABEL': 'A_GOOD_MOVIE',
+                'ID_FS_LABEL_ENC': 'A_GOOD_MOVIE',
+                'ID_FS_LOGICAL_VALUE_ID': 'A_GOOD_MOVIE',
+                'ID_FS_TYPE': 'udf',
+                'ID_FS_USAGE': 'filesystem',
+                'ID_FS_UUID': '33fe932d00000000',
+                'ID_FS_UUID_ENC': '33fe932d00000000',
+                'ID_FS_VERSION': '1.02',
+                'ID_FS_VOLUME_ID': 'A_GOOD_MOVIE',
+                'ID_FS_VOLUME_SET_ID': '33fe932d',
+            }
+        elif Type == 'BD':
+            self._Properties = {
+                'ID_CDROM_MEDIA': '1',
+                'ID_CDROM_MEDIA_BD': '1',
+                'ID_CDROM_MEDIA_SESSION_COUNT': '21',
+                'ID_CDROM_MEDIA_STATE': 'complete',
+                'ID_CDROM_MEDIA_TRACK_COUNT': '1',
+                'ID_CDROM_MEDIA_TRACK_COUNT_DATA': '1',
+                'ID_FS_APPLICATION_ID': 'APPLICATION_ID',
+                'ID_FS_BLOCKSIZE': '2048',
+                'ID_FS_LABEL': 'Another_Good_Movie',
+                'ID_FS_LABEL_ENC': 'Another_Good_Movie',
+                'ID_FS_LOGICAL_VALUE_ID': 'Another_Good_Movie',
+                'ID_FS_TYPE': 'udf',
+                'ID_FS_USAGE': 'filesystem',
+                'ID_FS_UUID': '33fe932d91fa3de2',
+                'ID_FS_UUID_ENC': '33fe932d91fa3de2',
+                'ID_FS_VERSION': '2.50',
+                'ID_FS_VOLUME_ID': 'Another_Good_Movie',
+                'ID_FS_VOLUME_SET_ID': '33FE932D91fA3DE2_VOLUME_SET_ID',
+            }
+        else:
+            self._Properties = {}
+
+        self._Properties['ID_CDROM'] = '1'
+        self._SysName = Name
+        self._DeviceNode = Node
+
+    @property
+    def properties(
+            self
+    ) -> Dict[str, str]:
+        return self._Properties
+
+    def keys(
+            self
+    ) -> Iterable[str]:
+        return self._Properties.keys()
+
+    @property
+    def sys_name(
+            self
+    ) -> str:
+        return self._SysName
+
+    @property
+    def device_node(
+            self
+    ) ->str:
+        return self._DeviceNode
+
+    @property
+    def action(
+            self
+    ) -> str:
+        return 'change'
+
+    @property
+    def subsystem(
+            self
+    ) -> str:
+        return 'block'
+
+    def device_type(
+            self
+    ) -> str:
+        return 'block'
+
+
+class MockDevices:
+    def __init__(
+            self,
+            Names: Sequence[str],
+            Nodes: Sequence[str],
+            Type: str
+    ):
+        self.Names = Names
+        self.Nodes = Nodes
+        self.Type = Type
+
+    def match(self, **kwargs):
+        return [ MockDevice(Name, Node, self.Type)
+                 for Name, Node in zip(self.Names, self.Nodes) ]
+
+
+class MockSplinterElement:
+    def __init__(self, ID: browser.BrowserSearch, Name: str, Browser):
+        self._Search = ID
+        self._Name = Name
+        self._Browser = Browser
+
+    def __len__(self):
+        return 1
+
+    def is_empty(self):
+        return False
+
+    def fill(self, Text: str):
+        self._Browser.log(
+            (browser.BrowserCommand.FILL, self._Search, self._Name, Text)
+        )
+
+    def click(self):
+        self._Browser.log(
+            (browser.BrowserCommand.CLICK, self._Search, self._Name)
+        )
+
+    def select(self, Name: str):
+        self._Browser.log(
+            (browser.BrowserCommand.SELECT, self._Search, self._Name, Name)
+        )
+
+    def check(self):
+        self._Browser.log(
+            (browser.BrowserCommand.CHECK, self._Search, self._Name)
+        )
+
+
+class MockSplinterBrowser:
+    def __init__(self, driver_name):
+        pass
+
+    def addLog(self, Log):
+        self._Log = Log
+        return self
+
+    def visit(self, URL: str):
+        pass
+
+    def log(self, Item: tuple):
+        self._Log.append(Item)
+
+    def getLoc(self):
+        return self._Log
+
+    def find_by_id(self, Name: str):
+        return MockSplinterElement(browser.BrowserSearch.ID, Name, self)
+
+    def find_by_xpath(self, Name: str):
+        return MockSplinterElement(browser.BrowserSearch.XPATH, Name, self)

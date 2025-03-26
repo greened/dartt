@@ -23,6 +23,7 @@
 import dartt.utils as utils
 import pytest
 
+
 @pytest.mark.parametrize(
     'Value,Expected',
     [('y', True), ('Y', True), ('yes', True), ('YES', True), ('n', False),
@@ -36,11 +37,12 @@ def test_yesno(
     monkeypatch.setattr('builtins.input', lambda _: Value)
     assert utils.yesno(f'Test {Value}') == Expected
 
+
 def test_yesno_loop(
         monkeypatch,
-        inputLoopCounterFactory
+        InputLoopCounterFactory
 ):
-    LoopCounter = inputLoopCounterFactory('bogus', 'y', 1)
+    LoopCounter = InputLoopCounterFactory('bogus', 'y', 1)
     monkeypatch.setattr(
         'builtins.input',
         lambda _, LoopCounter = LoopCounter: LoopCounter.generateInput()
@@ -50,6 +52,7 @@ def test_yesno_loop(
     assert Result == True
 
     LoopCounter.validate()
+
 
 @pytest.mark.parametrize(
     'Value',
@@ -69,6 +72,7 @@ def test_query(
     Captured = capsys.readouterr()
     assert Captured.out == f'{Value}: \n'
     assert Result == Value
+
 
 @pytest.mark.parametrize(
     'Default',
@@ -96,6 +100,7 @@ def test_query_default(
     assert Captured.out == f'{Value} [{Default}]: \n'
     assert Result == Expected
 
+
 @pytest.mark.parametrize(
     'Value,Expected',
     [('0', 'one'), ('1', 'two'), ('2', 'three')]
@@ -112,6 +117,7 @@ def test_menu(
     assert Captured.out == f'[0] one\n[1] two\n[2] three\n'
     assert Result == Expected
     assert Choice == int(Value)
+
 
 @pytest.mark.parametrize(
     'Default',
@@ -137,11 +143,12 @@ def test_menu_default(
     assert Captured.out == '[0] one\n[1] two\n[2] three\n'
     assert Result == Expected
 
+
 def test_menu_loop(
         monkeypatch,
-        inputLoopCounterFactory
+        InputLoopCounterFactory
 ):
-    LoopCounter = inputLoopCounterFactory('9', '2', 1)
+    LoopCounter = InputLoopCounterFactory('9', '2', 1)
     monkeypatch.setattr(
         'builtins.input',
         lambda _, LoopCounter = LoopCounter: LoopCounter.generateInput()

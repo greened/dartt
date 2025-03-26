@@ -84,7 +84,10 @@ class CDParanoiaRipper(AudioRipper):
         self.ExtraArgs = Config.getAudioRipperArgs()
 
     def getRippedPath(self, TempDir: Path, Track: AudioTrack):
-        return TempDir / f'track{Track.Number:>02}.cdda.wav'
+        RippedPath = TempDir / f'track{Track.Number:>02}.cdda.wav'
+        if '-f' in self.ExtraArgs:
+            RippedPath = RippedPath.with_suffix('.aiff')
+        return RippedPath
 
     def getArchivedPath(self, Track: AudioTrack):
         # TODO: Make configurable.
@@ -97,10 +100,15 @@ class CDParanoiaRipper(AudioRipper):
         if Track.Disc.DiscNum:
             Result = Result / Track.Disc.DiscNumTitle
 
-        return (
+        Result = (
             Result /
             f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}.wav'
         )
+
+        if '-f' in self.ExtraArgs:
+            Result = Result.with_suffix('.aiff')
+
+        return Result
 
     def rip(self, Disc: AudioDisc) -> List[AudioTrack]:
         logging.debug(

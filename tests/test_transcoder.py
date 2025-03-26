@@ -21,8 +21,9 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 from pathlib import Path
+import pytest
 import sh
-from typing import Callable, Dict, Iterable, Sequence
+from typing import Any, Callable, Dict, Iterable, Sequence
 
 import dartt.audiocd as audiocd
 import dartt.disc as disc
@@ -32,114 +33,72 @@ from dartt.ripper import CDParanoiaRipper
 from dartt.transcoder import FlacTranscoder
 import dartt.utils as utils
 
+from . import common
+
+
 def test_transcode(
         tmp_path,
-        monkeypatch,
-        configFactory,
-        MBFactory: Callable,
-        devicesFactory: Callable,
-        DiscIDFactory: Callable,
-        commandFactory: Callable,
-        FlacCommandFactory: Callable,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultTranscodeSubprocess,
 ):
-    Config = configFactory()
-    DiscID = DiscIDFactory()
-    MB = MBFactory()
-    FlacCommand = FlacCommandFactory()
+    CDTracks =  DefaultCD.getTrackInfo()
+    Ripper = CDParanoiaRipper(DefaultConfig)
+    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
+    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
+    Transcoder = FlacTranscoder(DefaultConfig)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.info
+    Ripper.rip(DefaultCD)
+    for Track in AudioTracks:
+        RippedPath = Ripper.getArchivedPath(Track)
+        TranscodedPath = Transcoder.transcode(RippedPath, Track)
+        ExpectedInput = RippedPath
+        ExpectedOutput = (
+            Path(DefaultConfig.getAudioTranscodeDir()) /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}' /
+            (f'{Track.Number:>02}. ' +
+             f'{utils.sanitizeFilename(Track.Title)}.flac')
         )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
-        Ripper = CDParanoiaRipper(Config)
-        TranscodeDir = Path(Config.getAudioTranscodeDir())
-        AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-        Transcoder = FlacTranscoder(Config)
-
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          commandFactory(Args, 'password')))
-
-        Ripper.rip(CD)
-        for Track in AudioTracks:
-            RippedPath = Ripper.getArchivedPath(Track)
-            TranscodedPath = Transcoder.transcode(RippedPath, Track)
-            ExpectedInput = RippedPath
-            ExpectedOutput = (
-                Path(Config.getAudioTranscodeDir()) /
-                f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-                f'{utils.sanitizeFilename(Track.Disc.Title)}' /
-                (f'{Track.Number:>02}. ' +
-                 f'{utils.sanitizeFilename(Track.Title)}.flac')
-            )
-
-            assert ExpectedInput.parent != ExpectedOutput.parent
-            assert ExpectedInput.exists()
-            assert ExpectedOutput.exists()
+        assert ExpectedInput.parent != ExpectedOutput.parent
+        assert ExpectedInput.exists()
+        assert ExpectedOutput.exists()
 
 
 def test_transcode_multiple_media(
         tmp_path,
-        monkeypatch,
-        configFactory,
-        MBFactory: Callable,
-        devicesFactory: Callable,
-        DiscIDFactory: Callable,
-        commandFactory: Callable,
-        FlacCommandFactory: Callable,
+        DefaultConfig,
+        DiscIDFactory,
+        DefaultMusicBrainz,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedMusicBrainzFactory: Callable,
+        PatchedDiscIDFactory,
 ):
-    Config = configFactory()
+    PatchedMusicBrainzFactory(common.MockMusicBrainz().infoMultiDisc)
+
     DiscID = DiscIDFactory(ID='disc2')
-    MB = MBFactory()
-    FlacCommand = FlacCommandFactory()
+    PatchedDiscIDFactory(DiscIDIncludeOptional=True, DiscIDID=DiscID.id)
 
-    with monkeypatch.context() as M:
-        M.setattr(
-            'musicbrainzngs.get_releases_by_discid',
-            lambda *args, **kwargs: MB.infoMultiDisc
+    CD = audiocd.AudioCD(DiscID, DefaultMusicBrainz)
+    CDTracks =  CD.getTrackInfo()
+    Ripper = CDParanoiaRipper(DefaultConfig)
+    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
+    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
+    Transcoder = FlacTranscoder(DefaultConfig)
+
+    for Track in AudioTracks:
+        RippedPath = Ripper.getArchivedPath(Track)
+        TranscodedPath = Transcoder.transcode(RippedPath, Track)
+        ExpectedInput = RippedPath
+        ExpectedOutput = (
+            Path(DefaultConfig.getAudioTranscodeDir()) /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}' / 'Disc 2' /
+            (f'{Track.Number:>02}. ' +
+             f'{utils.sanitizeFilename(Track.Title)}.flac')
         )
-        M.setattr(
-            'discid.read', lambda Device: DiscID
-        )
-        M.setattr('sh.Command', lambda Name: commandFactory(Name, 'password'))
 
-        MBrainz = mb.MusicBrainz(Config)
-        CD = audiocd.AudioCD(DiscID, MBrainz)
-        CDTracks =  CD.getTrackInfo()
-        Ripper = CDParanoiaRipper(Config)
-        TranscodeDir = Path(Config.getAudioTranscodeDir())
-        AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-        Transcoder = FlacTranscoder(Config)
-
-        M.setattr(
-            'subprocess.run',
-            lambda Args: (FlacCommand.run(Args)
-                          if Args[0] == '/usr/bin/flac' else
-                          commandFactory(Args, 'password')))
-
-        for Track in AudioTracks:
-            RippedPath = Ripper.getArchivedPath(Track)
-            TranscodedPath = Transcoder.transcode(RippedPath, Track)
-            ExpectedInput = RippedPath
-            ExpectedOutput = (
-                Path(Config.getAudioTranscodeDir()) /
-                f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-                f'{utils.sanitizeFilename(Track.Disc.Title)}' / 'Disc 2' /
-                (f'{Track.Number:>02}. ' +
-                 f'{utils.sanitizeFilename(Track.Title)}.flac')
-            )
-
-            assert ExpectedInput.parent != ExpectedOutput.parent
-            assert ExpectedInput.exists()
-            assert ExpectedOutput.exists()
+        assert ExpectedInput.parent != ExpectedOutput.parent
+        assert ExpectedInput.exists()
+        assert ExpectedOutput.exists()
