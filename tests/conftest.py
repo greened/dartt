@@ -404,6 +404,27 @@ def CommandFactory(fs) -> Callable[[str, str], Type]:
 
 
 @pytest.fixture
+def EchoSubprocessFactory(fs) -> Callable[
+    [],
+    common.MockEchoSubprocess
+]:
+    """Return a factory to generate MockEchoSubprocesss.
+
+    :returns: A Factory to generate MockEchoSubprocesss.
+
+    """
+    def makeSubprocess() -> common.MockEchoSubprocess:
+        """Generate MockEchoSubprocesss.
+
+        :returns: A MockEchoSubprocess to echo input.
+
+        """
+        return common.MockEchoSubprocess()
+
+    return makeSubprocess
+
+
+@pytest.fixture
 def CDParanoiaSubprocessFactory(fs) -> Callable[
     [common.MockCDParanoiaSubprocessConstructorArg],
     common.MockCDParanoiaSubprocess
@@ -677,7 +698,7 @@ def RipSubprocessMapFactory(
 ) -> Callable[[common.MockCDParanoiaSubprocessConstructorArg], Dict[str, Any]]:
     """Return a factory to create a command map for ripper tests.
 
-    :param CDParanoiaCommandFactory: Factory to create cdparanoia MockCommand.
+    :param CDParanoiaSubprocessMapFactory: Factory for cdparanoia MockCommand.
     :returns: A factory to generate the MockCommand dictionary.
 
     """
@@ -690,7 +711,7 @@ def PatchedRipSubprocessFactory(
 ) -> Callable[[common.MockCDParanoiaSubprocessConstructorArg], None]:
     """Return a factory to patch subprocess.run for ripper tests.
 
-    :param CDParanoiaSubprocessFactory: Factory to patch subprocess.run.
+    :param PatchedCDParanoiaSubprocessFactory: Factory to patch subprocess.run.
 
     :returns: Patches subprocess.run for ripper tests.
 
@@ -700,7 +721,7 @@ def PatchedRipSubprocessFactory(
 
 @pytest.fixture
 def PatchedDefaultRipSubprocess(
-        PatchedDefaultCDParanoiaSubprocess
+        PatchedDefaultCDParanoiaSubprocess,
 ) -> None:
     """Patch subprocess.run with defaults for ripper tests.
 
@@ -1164,7 +1185,7 @@ def PatchedSubprocessFactory(
     def makePatchedSubprocess(
             SubprocessMap: Dict[str, Any],
     ) ->  None:
-        """Factory to patch subprocess.run.
+        """Factory to patch subprocess.run and subprocess.Popen.
 
         :param SubprocessMap: Map command path to MockSubprocess.
         :returns: Patches subprocess.run to run the MockSubprocess.
@@ -1174,7 +1195,64 @@ def PatchedSubprocessFactory(
             'subprocess.run',
             lambda Args: SubprocessMap[Args[0]].run(Args)
         )
+        monkeypatch.setattr(
+            'subprocess.Popen',
+            lambda Args, *Rest, **KWArgs: SubprocessMap[Args[0]].popen(
+                Args, *Rest, **KWArgs
+            )
+        )
+
     return makePatchedSubprocess
+
+
+@pytest.fixture
+def EchoSubprocessMapFactory(
+        EchoSubprocessFactory
+) -> Callable[
+    [],
+    Dict[str, common.MockEchoSubprocess]
+]:
+    """Return a factory to create a command map for echo.
+
+    :param EchoSubprocessFactory: Factory for echo MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeEchoSubprocessMap() -> Dict[str, common.MockEchoSubprocess]:
+        """Create a command map for echo.
+
+        :returns: Dictionary mapping echo command to a MockSubprocess.
+
+        """
+        Subprocess = EchoSubprocessFactory()
+        return {
+            '/usr/bin/echo': Subprocess,
+        }
+
+    return makeEchoSubprocessMap
+
+
+@pytest.fixture
+def PatchedEchoSubprocessFactory(
+        PatchedSubprocessFactory,
+        EchoSubprocessMapFactory,
+) -> Callable[[], None]:
+    """Return a factory to patch subprocess.run for echo.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param EchoSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for echo.
+
+    """
+    def makePatchedEchoSubprocess() -> None:
+        """Factory to patch subprocess.sh for echo.
+
+        :returns: Patches subprocess.run for echo.
+
+        """
+        PatchedSubprocessFactory(EchoSubprocessMapFactory())
+    return makePatchedEchoSubprocess
 
 
 @pytest.fixture

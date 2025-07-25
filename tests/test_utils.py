@@ -158,3 +158,30 @@ def test_menu_loop(
     assert Result == 'three'
 
     LoopCounter.validate()
+
+
+def test_capture_command(
+        PatchedEchoSubprocessFactory,
+):
+    ExpectedOutput = 'Hello, World!'
+    PatchedEchoSubprocessFactory()
+
+    Output = utils.captureCommand(f'/usr/bin/echo {ExpectedOutput}')
+
+    assert Output == ExpectedOutput
+
+
+def test_capture_command_show_output(
+        capsys,
+        PatchedEchoSubprocessFactory,
+):
+    ExpectedOutput = 'Hello, World!'
+    PatchedEchoSubprocessFactory()
+
+    Output = utils.captureCommand(f'/usr/bin/echo {ExpectedOutput}', show_output=True)
+
+    assert Output == ExpectedOutput
+
+    Captured = capsys.readouterr()
+
+    assert Captured.out == ExpectedOutput

@@ -23,6 +23,8 @@ Utility functions for common tasks.
 """
 
 from collections.abc import Mapping, Sequence
+import shlex
+import subprocess
 
 def yesno(
         Msg: str
@@ -116,3 +118,36 @@ def printOutputCallback(data: str):
 def sanitizeFilename(name: str) -> str:
     translateTable = str.maketrans('/;', '%-')
     return name.translate(translateTable)
+
+
+def captureCommand(command: str,
+                   show_output=False,
+                   show_error=True) -> str:
+    """Run a command and capture its standard output.
+
+    command: The command to run.
+
+    show_output: Whether to display the command output as well as return it.
+
+    show_error: Whether to show any standard error output.
+
+    """
+    cmd_args = shlex.split(command)
+
+    proc = subprocess.Popen(cmd_args, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE)
+
+    # Wait for it to finish.
+    out, err = proc.communicate()
+
+    rc = proc.poll()
+
+    if rc != 0:
+        if show_error:
+            print(err, end='', flush=True)
+        raise Exception('{}: Process exited with code {}\nSTDOUT: {}\nSTDERR: {}'.format(command, rc, out, err))
+
+    if show_output:
+        print(out.decode(), end='', flush=True)
+
+    return out.decode()

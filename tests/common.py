@@ -209,6 +209,22 @@ class MockSubprocess:
     def run(self, Args: Sequence[str]):
         pass
 
+    def popen(self, Args: Sequence[str], stdout, stderr):
+        assert stdout == subprocess.PIPE
+        assert stderr == subprocess.PIPE
+        self.Output = self.run(Args)
+        return self
+
+    def communicate(self):
+        return (self.Output.encode(), ''.encode())
+
+    def poll(self):
+        return 0
+
+class MockEchoSubprocess(MockSubprocess):
+    def run(self, Args: Sequence[str]):
+        return ' '.join(Args[1:])
+
 
 class MockCDParanoiaSubprocess(MockSubprocess):
     def __init__(self, CDTracks: Sequence[MockDiscIDTrack]):
