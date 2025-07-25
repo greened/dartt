@@ -25,6 +25,7 @@ from dartt.audiocd import AudioCD
 from dartt.dvd import DVD
 from dartt.bluray import BluRay
 import discid
+import pyfakefs
 import pytest
 import sh
 from typing import Callable, Dict, Iterable, Sequence
@@ -35,6 +36,7 @@ from typing import Callable, Dict, Iterable, Sequence
                                   [ ('sr0', '/dev/sr0'), ('sr3', '/dev/sr3') ] ]
 )
 def test_detectOpticalDrives(
+        fs,
         monkeypatch,
         DefaultConfig,
         DeviceNames,
@@ -57,6 +59,7 @@ def test_detectOpticalDrives(
     ]
 )
 def test_device_open(
+        fs,
         monkeypatch,
         DefaultConfig,
         DiscType,
@@ -74,6 +77,7 @@ def test_device_open(
 
 
 def test_device_open_failure(
+        fs,
         monkeypatch,
         DefaultConfig,
         PatchedPyUdevFactory,

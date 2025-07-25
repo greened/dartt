@@ -208,7 +208,6 @@ def PatchedDefaultArchiveSubprocess(
 
 
 def test_archive(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,

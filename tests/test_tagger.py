@@ -38,7 +38,6 @@ from . import common
 
 
 def test_tag(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,
@@ -75,7 +74,6 @@ def test_tag(
 
 
 def test_no_dup_tags(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,
@@ -123,7 +121,6 @@ def test_no_dup_tags(
 
 
 def test_tag_disc(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,

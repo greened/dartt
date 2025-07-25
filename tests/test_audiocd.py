@@ -36,7 +36,6 @@ from . import common
 
 
 def test_audiocd(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         MusicBrainzMock,
@@ -52,7 +51,6 @@ def test_audiocd(
 
 
 def test_audiocd_rip(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultCDParanoiaSubprocess,
@@ -74,7 +72,6 @@ def test_audiocd_rip(
 
 
 def test_audiocd_transcode(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
@@ -96,7 +93,6 @@ def test_audiocd_transcode(
 
 
 def test_audiocd_tag(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,
@@ -126,7 +122,6 @@ def test_audiocd_tag(
 
 
 def test_audiocd_dirs(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
 ):
@@ -152,7 +147,6 @@ def test_audiocd_dirs(
 
 
 def test_audiocd_multiple_media_dirs(
-        tmp_path,
         DefaultConfig,
         DiscIDFactory,
         PatchedMusicBrainzFactory: Callable,
@@ -185,7 +179,6 @@ def test_audiocd_multiple_media_dirs(
 
 
 def test_audiocd_write_cue(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
 ):

@@ -35,7 +35,6 @@ from dartt.ripper import CDParanoiaRipper
 
 
 def test_collection(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,

@@ -37,7 +37,6 @@ from . import common
 
 
 def test_transcode(
-        tmp_path,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
@@ -67,7 +66,6 @@ def test_transcode(
 
 
 def test_transcode_multiple_media(
-        tmp_path,
         DefaultConfig,
         DiscIDFactory,
         DefaultMusicBrainz,

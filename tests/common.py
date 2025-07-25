@@ -20,14 +20,15 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
-from abc import abstractmethod
+from abc import ABC, abstractmethod
 import copy
 from dataclasses import dataclass
 import functools
 import itertools
+import os
 from pathlib import Path
-import shutil
 from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
+import xmltodict
 
 import dartt.browser as browser
 
@@ -304,6 +305,7 @@ class MockMetaFlacSubprocess(MockSubprocess):
             print(f'Exporting {InputTagFile} to {TagPath}')
             if InputTagFile.exists():
                 print(f'Copying {InputTagFile} to {TagPath}')
+                import shutil
                 shutil.copyfile(InputTagFile, TagPath)
             else:
                 print(f'Touching {TagPath}')
@@ -812,3 +814,82 @@ class MockPyUdevMonitor:
 class MockPyUdevObserver:
     def __init__(self):
         pass
+
+
+class MockFSTree(ABC):
+    def __init__(self):
+        pass
+
+    @abstractmethod
+    def make(self, Root: Path):
+        pass
+
+    @abstractmethod
+    def rm(self):
+        pass
+
+
+class MockBDTree(MockFSTree):
+    def __init__(self):
+        super().__init__()
+        self._Dict = {
+            'disclib': {
+                '@xmlns': 'urn:BDA:bdmv;disclib',
+                '@xmlns:xsi': 'http://www.w3.org/2001/XMLSchema-instance',
+                '@xsi:schemaLocation': 'urn:BDA:bdmv;disclib disclib.xsd',
+                'di:discinfo': {
+                    '@xmlns:di': 'urn:BDA:bdmv;discinfo',
+                    'di:title': {
+                        'di:name': 'Fake BD - Season 1',
+                        'di:numSets': '4',
+                        'di:setNumber': '1'
+                    },
+                    'di:description': {
+                        'di:thumbnail': [
+                            {
+                                '@href': './Fake_BD_LRG.jpg',
+                                '@size': '640x360'
+                            },
+                            {
+                                '@href': './Fake_BD_SML.jpg',
+                                '@size': '416x240'
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+
+    def make(self, Root: Path):
+        self._Dir = Root / 'FAKE_BD'
+        MetaDir = self._Dir / 'BDMV' / 'META' / 'DL'
+        MetaDir.mkdir(parents=True)
+        with open(MetaDir / 'bdmt_eng.xml', 'w') as XML:
+            XML.write(xmltodict.unparse(self._Dict, pretty=True))
+
+    def rm(self):
+        import shutil
+        shutil.rmtree(self._Dir)
+
+
+def removeDirectoryTree(path):
+    """
+    Recursively removes a directory tree, its subdirectories, and files.
+    """
+    if not os.path.exists(path):
+        return
+
+    if os.path.isfile(path):
+        os.remove(path)
+        return
+
+    # If it's a directory, iterate through its contents
+    for item in os.listdir(path):
+        item_path = os.path.join(path, item)
+        if os.path.isfile(item_path):
+            os.remove(item_path)
+        elif os.path.isdir(item_path):
+            removeDirectoryTree(item_path)  # Recursive call for subdirectories
+
+    # After all contents are removed, delete the directory itself
+    os.rmdir(path)

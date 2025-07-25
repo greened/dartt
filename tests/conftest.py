@@ -22,9 +22,10 @@
 
 import contextlib
 import discid
+import importlib
 from pathlib import Path
-import shutil
 from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
+import pyfakefs
 import pytest
 
 from dartt.audiocd import AudioCD
@@ -94,12 +95,9 @@ class InputLoopCounter:
 
 
 @pytest.fixture
-def InputLoopCounterFactory(
-        request
-) -> Callable[[str, str, str], InputLoopCounter]:
+def InputLoopCounterFactory() -> Callable[[str, str, str], InputLoopCounter]:
     """ Return a factory to create an InputLoopCounter.
 
-    :param request: A pytest request object
     :returns: An InputLoopCounter factory
 
     """
@@ -160,12 +158,9 @@ class InputSequence:
 
 
 @pytest.fixture
-def InputSequenceFactory(
-        request
-) -> Callable[[Sequence[str]], InputSequence]:
+def InputSequenceFactory() -> Callable[[Sequence[str]], InputSequence]:
     """ Return a factory to create an InputSequence.
 
-    :param request: A pytest request object
     :returns: An InputSequence factory
 
     """
@@ -188,15 +183,13 @@ def InputSequenceFactory(
 
 @pytest.fixture
 def ConfigFactory(
+        fs,
         monkeypatch,
-        tmp_path,
-        request
 ) -> Callable[[dict], Config]:
     """ Return a factory to create a Config.
 
+    :param fs: pyfakefs filesystem.
     :param monkeypatch: A monkeypatcher
-    :param tmp_path: A pytest tmp_path object
-    :param request: A pytest request object
     :returns: A Config factory
 
     """
@@ -212,11 +205,6 @@ def ConfigFactory(
             # Force the config to not exist.
             M.setattr('pathlib.Path.exists', lambda _: False)
 
-            # Use a fake home directory.
-            HomeDir = tmp_path / 'home'
-            HomeDir.mkdir(exist_ok=True)
-            M.setattr('pathlib.Path.home', lambda: HomeDir)
-
             # Do not prompt for config values.
             M.setattr('builtins.input', lambda _: 'n')
 
@@ -231,12 +219,10 @@ def ConfigFactory(
 
 @pytest.fixture
 def DefaultConfig(
-        tmp_path,
         ConfigFactory,
 ) -> Config:
     """Return a default Config object.
 
-    :param tmp_path: A pytest tmp_path object
     :param ConfigFactory: A factory fixture to generate the Config.
     :returns: A Config object initialized with defaults appropriate for testing.
 
@@ -246,28 +232,28 @@ def DefaultConfig(
             'user': 'dartt',
             'password_cmd': ["pass", "musicbrainz.org/password"],
         },
-        'base_output_dir': str(tmp_path / 'home/me'),
+        'base_output_dir': str(Path.home()),
         'audio': {
             'quality': 'Very High',
             'archiver': '/usr/bin/cdparanoia',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '0',
             'ripper_args': [],
-            'archive_output_dir': str(tmp_path / 'home/me/archive/audio'),
+            'archive_output_dir': str(Path.home() / 'archive/audio'),
             'transcoder': '/usr/bin/flac',
-            'transcode_output_dir': str(tmp_path / 'home/me/music'),
+            'transcode_output_dir': str(Path.home() / 'music'),
             'tagger': '/usr/bin/metaflac',
         },
         'video': {
             'quality': 'Very High',
             'ripper': 'makemkvcon',
-            'archive_output_dir': str(tmp_path / 'home/me/archive/video'),
+            'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
             'tv': {
-                'transcode_output_dir': str(tmp_path / 'home/me/movies'),
+                'transcode_output_dir': str(Path.home() / 'movies'),
             },
             'movies': {
-                'transcode_output_dir': str(tmp_path / 'home/me/tv'),
+                'transcode_output_dir': str(Path.home() / 'tv'),
             }
         }
     }
@@ -276,9 +262,7 @@ def DefaultConfig(
 
 
 @pytest.fixture
-def MusicBrainzMockFactory(
-        request
-) -> Callable[[], common.MockMusicBrainz]:
+def MusicBrainzMockFactory() -> Callable[[], common.MockMusicBrainz]:
     """Generate a factory to create MockMusicBrainz objects.
 
     :returns: A Callable that generates a MockMusicBrainz objects.
@@ -309,9 +293,7 @@ def MusicBrainzMock(
 
 
 @pytest.fixture
-def DiscIDFactory(
-        request
-) -> Callable[[], common.MockDiscID]:
+def DiscIDFactory() -> Callable[[], common.MockDiscID]:
     """Return a factory to create MockDiscID objects.
 
     :returns: A factory that generates MockDiscID objects.
@@ -343,9 +325,7 @@ def DefaultDiscID(
 
 
 @pytest.fixture
-def DeviceFactory(
-        request
-) -> Callable[[Sequence[str]], common.MockDevice]:
+def DeviceFactory() -> Callable[[Sequence[str]], common.MockDevice]:
     """Return a factory to create MockDevice objects.
 
     :returns: A factory that generates MockDevice objects.
@@ -369,9 +349,7 @@ def DeviceFactory(
 
 
 @pytest.fixture
-def DevicesFactory(
-        request
-) -> Callable[[Sequence[str]], common.MockDevices]:
+def DevicesFactory(fs) -> Callable[[Sequence[str]], common.MockDevices]:
     """Generate a MockDevices object
 
     :returns: A factory to generate MockDevice objects."""
@@ -407,9 +385,7 @@ def DefaultDevices(
 
 
 @pytest.fixture
-def CommandFactory(
-        request
-) -> Callable[[str, str], Type]:
+def CommandFactory(fs) -> Callable[[str, str], Type]:
     """Return a factory that create MockCommand objects.
 
     :returns: A factory to generate MockCommand objects.
@@ -428,9 +404,7 @@ def CommandFactory(
 
 
 @pytest.fixture
-def CDParanoiaSubprocessFactory(
-        request
-) -> Callable[
+def CDParanoiaSubprocessFactory(fs) -> Callable[
     [common.MockCDParanoiaSubprocessConstructorArg],
     common.MockCDParanoiaSubprocess
 ]:
@@ -468,9 +442,7 @@ def DefaultCDParanoiaSubprocess(
 
 
 @pytest.fixture
-def FlacSubprocessFactory(
-        request
-) -> Callable[[], common.MockDiscID]:
+def FlacSubprocessFactory(fs) -> Callable[[], common.MockDiscID]:
     """Return a factory to generate MockFlacSubprocesss.
 
     :returns: A Factory to generate MockFlacSubprocesss.
@@ -501,9 +473,7 @@ def DefaultFlacSubprocess(
 
 
 @pytest.fixture
-def MusicBrainzFactory(
-        request
-) -> Callable[[Config], mb.MusicBrainz]:
+def MusicBrainzFactory() -> Callable[[Config], mb.MusicBrainz]:
     """Return a factory that generates MusicBrainz objects.
 
     :returns: A factory to create MusicBrainz objects.
@@ -574,9 +544,7 @@ def PatchedDefaultMusicBrainz(
 
 
 @pytest.fixture
-def CDFactory(
-        request
-) -> Callable[[common.MockDiscID, mb.MusicBrainz], AudioCD]:
+def CDFactory() -> Callable[[common.MockDiscID, mb.MusicBrainz], AudioCD]:
     """Return a factory to generate AudioCD objects.
 
     :returns: A factory to create AudioCD objects.
@@ -621,9 +589,7 @@ def DefaultCD(
 
 
 @pytest.fixture
-def TagsFactory(
-        request
-) -> Callable[[AudioCD], Sequence[Dict[str, str]]]:
+def TagsFactory() -> Callable[[AudioCD], Sequence[Dict[str, str]]]:
     """Return a factory to generate test tag data for an AudioCD.
 
     :returns: A factory to create a tag dictionary.
@@ -666,9 +632,7 @@ def DefaultTags(
 
 
 @pytest.fixture
-def MetaFlacSubprocessFactory(
-        request
-) -> Callable[
+def MetaFlacSubprocessFactory(fs) -> Callable[
     [common.MockMetaFlacSubprocessConstructorArg],
     common.MockMetaFlacSubprocess
 ]:
@@ -1128,7 +1092,6 @@ def PatchedCommandFactory(
     return makePatchedCommandFactory
 
 
-
 @pytest.fixture
 def PatchedEjectCommand(
         PatchedCommandFactory
@@ -1147,10 +1110,12 @@ def PatchedEjectCommand(
 
 @pytest.fixture
 def PatchedSubprocessFactory(
-        monkeypatch
+        fs,
+        monkeypatch,
 ) -> Callable[[bool, str], None]:
     """Create  a factory to patch subprocess.run.
 
+    :param fs: pyfakefs filesystem.
     :param monkeypatch: The patcher.
     :returns: A factory to patch subprocess.run.
 
@@ -1387,9 +1352,7 @@ def PatchedDefaultMetaFlacSubprocess(
 
 
 @pytest.fixture
-def SplinterBrowserFactory(
-        request
-) -> Callable[[str], common.MockSplinterBrowser]:
+def SplinterBrowserFactory() -> Callable[[str], common.MockSplinterBrowser]:
     """Return a factory to create a MockSplinterBrowser.
 
     :returns: A factory to generate MockSplinterBrowser objects.
@@ -1467,4 +1430,16 @@ def PatchedDarttVersion(
         importlib.metadata,
         'version',
         lambda PackageName: '1.0.1'
+    )
+
+
+@pytest.fixture(autouse=True)
+def PatchedRmtree(monkeypatch) -> None:
+    """Always patch tempfile._rmtree due to a bug interacting with pyfakefs.
+
+    :param monkeypatch: The pathcher.
+
+    """
+    monkeypatch.setattr(
+        'tempfile._rmtree', lambda Tree, **KWArgs: common.removeDirectoryTree(Tree)
     )

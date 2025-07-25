@@ -22,6 +22,7 @@
 
 import itertools
 from pathlib import Path
+import pyfakefs
 import pytest
 import sh
 from typing import Any, Callable, Dict, Iterable, Sequence
@@ -37,7 +38,7 @@ from . import  common
 
 
 def test_rip(
-        tmp_path,
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultRipSubprocess,
@@ -69,7 +70,7 @@ def test_rip(
 
 
 def test_rerip(
-        tmp_path,
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -107,7 +108,7 @@ def test_rerip(
 
 
 def test_rerip_none(
-        tmp_path,
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -142,7 +143,7 @@ def test_rerip_none(
 
 
 def test_rip_multiple_media(
-        tmp_path,
+        fs,
         DefaultConfig,
         DiscIDFactory: Callable,
         DefaultMusicBrainz,
@@ -185,7 +186,7 @@ def test_rip_multiple_media(
 
 
 def test_rip_extra_args(
-        tmp_path,
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultRipSubprocess,
@@ -220,7 +221,7 @@ def test_rip_extra_args(
 
 
 def test_rerip_extra_args(
-        tmp_path,
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,

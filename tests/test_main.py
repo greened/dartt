@@ -7,6 +7,7 @@
 import logging
 from pathlib import Path
 import  tomllib
+import pyfakefs
 import pytest
 import pyudev
 import sys
@@ -44,7 +45,6 @@ def PatchedDefaultMainCommand(
 
 
 def test_main_no_args(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -121,6 +121,7 @@ def test_main_no_args(
       ('error', [ 'ERROR' ], [ 'DEBUG', 'INFO', 'WARNING' ]) ]
 )
 def test_main_msg_level(
+        fs,
         monkeypatch,
         DefaultConfig,
         PatchedDefaultDiscID,
@@ -165,7 +166,6 @@ def test_main_msg_level(
 
 
 def test_main_no_disc(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -180,7 +180,6 @@ def test_main_no_disc(
 
 @pytest.mark.skip
 def test_main_monitor(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -255,7 +254,6 @@ def test_main_monitor(
 
 
 def test_main_id(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,

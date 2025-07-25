@@ -26,7 +26,6 @@ import dartt.musicbrainz as mb
 from pathlib import Path
 import sh
 import subprocess
-from tempfile import  TemporaryDirectory
 from typing import List
 
 import dartt.config as config

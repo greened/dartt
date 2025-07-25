@@ -61,8 +61,10 @@ source = "vcs"
 dependencies = [
   "coverage[toml]>=6.5",
   "pytest",
-  "pytest-profiling"
+  "pytest-profiling",
+  "pyfakefs",
 ]
+
 [tool.hatch.envs.default.scripts]
 test = "pytest {args:tests}"
 test-cov = "coverage run -m pytest {args:tests}"
@@ -106,6 +108,7 @@ all = [
 
 [tool.hatch.envs.hatch-test]
 extra-dependencies = [
+    "pyfakefs",
     "pytest-mock",
 ]
 
@@ -244,3 +247,6 @@ files = ["requirements.txt"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dartt"]
+
+[tool.pytest.ini_options]
+pythonpath = "src"

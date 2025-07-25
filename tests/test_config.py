@@ -233,7 +233,7 @@ def ConfigInputSequence(
     )
 )
 def test_config_gen(
-        tmp_path,
+        fs,
         monkeypatch,
         InputSequenceFactory,
         PatchedWhichFactory,
@@ -256,20 +256,14 @@ def test_config_gen(
         MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,
         TVTranscodeSubpath, ExpectedTVTranscodeSubpath
 ):
-    # Use a fake home directory.
-    HomeDir = tmp_path / 'home'
-    HomeDir.mkdir()
-
-    PatchedWhichFactory(HomeDir)
+    PatchedWhichFactory(Path.home())
 
     with monkeypatch.context() as M:
         # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
 
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
-
-        BaseOutputDir = HomeDir / 'base'
-        BaseOutputDir.mkdir()
+        BaseOutputDir = Path.home() / 'base'
+        BaseOutputDir.mkdir(parents=True)
 
         def defaultInputOrPath(
                 Subpath: str
@@ -369,7 +363,7 @@ def test_config_gen(
             },
         }
 
-        ConfigPath = HomeDir / ExpectedConfigSubpath
+        ConfigPath = Path.home() / ExpectedConfigSubpath
 
         conf = Config()
 
@@ -380,7 +374,6 @@ def test_config_gen(
 
 
 def test_config_dict(
-        tmp_path,
         monkeypatch,
         ConfigFactory
 ):
@@ -434,18 +427,13 @@ def test_config_dict(
 
 
 def test_write(
-        tmp_path,
         monkeypatch,
         DefaultConfig,
 ):
     ExpectedConfigDict = DefaultConfig._items
 
     with monkeypatch.context() as M:
-        # Use a fake home directory.  Config constructor should have created it.
-        HomeDir = tmp_path / 'home'
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
-
-        ConfigPath = HomeDir / DefaultConfig.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / DefaultConfig.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -458,7 +446,6 @@ def test_write(
 
 
 def test_api(
-        tmp_path,
         monkeypatch,
         DefaultConfig
 ):
@@ -506,7 +493,6 @@ def test_api(
 
 
 def test_reconfig(
-        tmp_path,
         monkeypatch,
         ConfigFactory,
         ConfigDict,
@@ -523,17 +509,11 @@ def test_reconfig(
     PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
-
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
-
         NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -553,18 +533,13 @@ def test_reconfig(
 
 
 def test_partial_config_gen(
-        tmp_path,
+        fs,
         monkeypatch,
         InputSequenceFactory,
 ):
     with monkeypatch.context() as M:
         # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
-
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-        HomeDir.mkdir()
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
 
         class MockStdOut:
             def decode(self, kind, cmd) -> str:
@@ -581,12 +556,12 @@ def test_partial_config_gen(
         def which(Tool: str):
             if Tool == 'makemkvcon' or Tool == 'HandbrakeCLI':
                 raise sh.ErrorReturnCode_1(Tool, MockStdOut(), MockStdOut())
-            return HomeDir / 'bin' / Tool
+            return Path.home() / 'bin' / Tool
 
         M.setattr('sh.which', which)
 
-        BaseOutputDir = HomeDir / 'base'
-        BaseOutputDir.mkdir()
+        BaseOutputDir = Path.home() / 'base'
+        BaseOutputDir.mkdir(parents=True)
 
         # Create an input sequence.
 
@@ -646,7 +621,7 @@ def test_partial_config_gen(
             }
         }
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
 
         conf = Config()
 
@@ -659,7 +634,7 @@ def test_partial_config_gen(
 
 
 def test_reconfig_bad_default(
-        tmp_path,
+        fs,
         monkeypatch,
         ConfigFactory,
         ConfigDict,
@@ -679,16 +654,12 @@ def test_reconfig_bad_default(
     PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
 
         NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -712,7 +683,7 @@ def test_reconfig_bad_default(
 
 
 def test_reconfig_bad_input(
-        tmp_path,
+        fs,
         monkeypatch,
         ConfigFactory,
         ConfigDict,
@@ -731,16 +702,12 @@ def test_reconfig_bad_input(
     PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
 
         NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
@@ -786,7 +753,7 @@ def test_reconfig_bad_input(
 
 
 def test_reconfig_missing_item(
-        tmp_path,
+        fs,
         monkeypatch,
         ConfigFactory,
         ConfigDict,
@@ -802,16 +769,11 @@ def test_reconfig_missing_item(
     PatchedWhichFactory(Path('/usr'))
 
     with monkeypatch.context() as M:
-        # Use a fake home directory.
-        HomeDir = tmp_path / 'home'
-
-        M.setattr('pathlib.Path.home', lambda: HomeDir)
-
         NewConfig = ConfigFactory(ConfigDict)
 
         assert NewConfig._items == ConfigDict
 
-        ConfigPath = HomeDir / Config.defaultUserConfigSubpath()
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
 
         ConfigPath.parent.mkdir(parents=True)
 
