@@ -21,7 +21,6 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 import discid
-from importlib.metadata import version
 from pathlib import Path
 import tomllib
 from typing import Callable
@@ -190,6 +189,8 @@ def test_audiocd_write_cue(
         DefaultConfig,
         DefaultCD,
 ):
+    from importlib.metadata import version
+
     CDTracks =  DefaultCD.getTrackInfo()
 
     ArchivePath = Path(DefaultConfig.getAudioArchiveDir())

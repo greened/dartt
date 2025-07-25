@@ -20,7 +20,6 @@
 
 from abc import ABC, abstractmethod
 import discid
-from importlib.metadata import version
 import logging
 from pathlib import Path
 from typing import List, Tuple
@@ -115,6 +114,7 @@ class AudioCD(disc.AudioDisc):
 
         FramesPerSecond = 75
         with open(CueFile, "w") as Cue:
+            from importlib.metadata import version
             Cue.write(f'REM DISCID {self.getDiscID().id}\n')
             Cue.write(f'REM COMMENT "dartt {version("dartt")}"\n')
             Cue.write(f'CATALOG {self.getDiscID().mcn}\n')

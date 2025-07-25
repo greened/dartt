@@ -22,7 +22,6 @@ import argparse
 from collections.abc import Iterable
 import discid
 from enum import Enum
-from importlib.metadata import version
 import logging
 from pathlib import Path
 import pyudev
@@ -67,6 +66,7 @@ def parseArgs(
         default=False
     )
 
+    from importlib.metadata import version
     Parser.add_argument(
         '--version',
         action='version',

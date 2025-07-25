@@ -20,7 +20,6 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
-from importlib.metadata import version
 import itertools
 from pathlib import Path
 import pytest
@@ -46,6 +45,8 @@ def getExpectedCue(CD: audiocd.AudioCD, ExpectedArchivedFile: Path):
 
     :returns: A string of the cue file contents.
     """
+    from importlib.metadata import version
+
     CDTracks =  CD.getTrackInfo()
 
     DiscPerformer = ' '.join(CD.getDiscInfo().Artists)

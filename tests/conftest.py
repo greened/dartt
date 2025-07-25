@@ -1451,3 +1451,20 @@ def PatchedSplinterBrowserFactory(
         )
 
     return makePatchedSplinterBrowser
+
+
+@pytest.fixture(autouse=True)
+def PatchedDarttVersion(
+        monkeypatch
+) -> Callable[[str], None]:
+    """Return a factory to patch importlib.metadata.version to return a version.
+
+    :param monkeypatch: The pathcher.
+    :returns: Factory to patch import.metadata.version.
+
+    """
+    monkeypatch.setattr(
+        importlib.metadata,
+        'version',
+        lambda PackageName: '1.0.1'
+    )
