@@ -793,3 +793,22 @@ class MockSplinterBrowser:
 
     def find_by_xpath(self, Name: str):
         return MockSplinterElement(browser.BrowserSearch.XPATH, Name, self)
+
+
+class MockPyUdevContext:
+    def __init__(self, Devices: MockDevices):
+        self._Devices = Devices
+        pass
+
+    def list_devices(self, subsystem, DEVTYPE):
+        return self._Devices
+
+
+class MockPyUdevMonitor:
+    def __init__(self):
+        pass
+
+
+class MockPyUdevObserver:
+    def __init__(self):
+        pass

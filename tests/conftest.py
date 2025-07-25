@@ -968,11 +968,13 @@ def PatchedDefaultTagSubprocess(
 def PatchedPyUdevFactory(
         DevicesFactory,
         monkeypatch,
+        mocker,
 ) -> Callable[[Sequence[str], Sequence[str], str], None]:
     """Return a factory to patch PyUdev functionality
 
     :param DevicesFactory: A factory to generate MockDevice objects.
     :param monkeypatch: The patcher.
+    :param mocker: pytest-mock mocker.
     :returns: A factory that patches pyudev functionality.
 
     """
@@ -981,9 +983,17 @@ def PatchedPyUdevFactory(
             Nodes: Sequence[str],
             DiscType: str
     ) -> None:
+        mocker.patch(
+            'pyudev.Context', return_value = common.MockPyUdevContext(
+                DevicesFactory(Names, Nodes, DiscType)
+            )
+        )
         monkeypatch.setattr(
-            'pyudev.Context.list_devices',
-            lambda s, **kwargs: DevicesFactory(Names, Nodes, DiscType)
+            'pyudev.Monitor.from_netlink',
+            lambda **kwargs: common.MockPyUdevMonitor()
+        )
+        mocker.patch(
+            'pyudev.MonitorObserver', return_value = common.MockPyUdevObserver
         )
 
     return makePatchedPyUdev
@@ -1004,6 +1014,19 @@ def PatchedDefaultPyUdev(
     PatchedPyUdevFactory(
         DefaultDevices.Names, DefaultDevices.Nodes, DefaultDevices.Type
     )
+
+
+@pytest.fixture
+def PatchedEmptyPyUdev(
+        PatchedPyUdevFactory,
+) -> None:
+    """Generate an empty patched pyudev
+
+    :param PatchedPyUdevFactory: A factory to generate PyUdev patchers.
+    :returns: Patches pyudev with empty device information.
+
+    """
+    PatchedPyUdevFactory([], [], None)
 
 
 @pytest.fixture

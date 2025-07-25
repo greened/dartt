@@ -104,6 +104,11 @@ all = [
   "typing",
 ]
 
+[tool.hatch.envs.hatch-test]
+extra-dependencies = [
+    "pytest-mock",
+]
+
 [tool.black]
 target-version = ["py313"]
 line-length = 120

@@ -169,6 +169,7 @@ def test_main_no_disc(
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
+        PatchedEmptyPyUdev,
 ):
     with monkeypatch.context() as M:
         M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
