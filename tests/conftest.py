@@ -1105,6 +1105,47 @@ def PatchedEjectCommand(
     PatchedCommandFactory({'eject': ''})
 
 
+@pytest.fixture
+def PatchedUDisksCtlFactory(
+        fs,
+        monkeypatch,
+) -> Callable[[Dict[str, str]], None]:
+    """Return a factory to patch sh.udisksctl.
+
+    :param fs: pyfakefs filesystem.
+    :param monkeypatch: The patcher.
+    :returns: Factory to patch sh.udisksctl.
+
+    """
+
+    def udisksctl(Tree: common.MockFSTree, *Args):
+        if Args[0] == 'mount':
+            assert Args[1] == '-b'
+            assert Args[3] == '-o'
+            assert Args[4] == 'ro'
+            MountPoint = Args[5]
+            Tree.make(Path(MountPoint))
+        elif Args[0] == 'unmount':
+            Tree.rm()
+        else:
+            raise RuntimeError(f'Unknown udisksctl operation {Args[0]}')
+
+    def makePatchedUDisksCtl(
+            Tree: common.MockFSTree
+    ) -> None:
+        """Factory to patch sh.udisksctl to mount and unmount discs.
+
+        :param Tree: Tree to create on mount
+        :returns: Patches sh.Command to recognize udisksctl operations.
+        """
+        monkeypatch.setattr(
+            'sh.udisksctl',
+            lambda *Args: udisksctl(Tree, *Args)
+        )
+
+    return makePatchedUDisksCtl
+
+
 ## Fixtures to mokeypatch subprocess.run with various mock commands.
 
 

@@ -53,7 +53,10 @@ def test_main_no_args(
         PatchedDefaultPyUdev,
         PatchedDefaultTagSubprocess,
         PatchedDefaultMainCommand,
+        PatchedUDisksCtlFactory,
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     with monkeypatch.context() as M:
         DiscIDDict = mb.discIDToDict(DefaultDiscID)
 
@@ -128,11 +131,14 @@ def test_main_msg_level(
         PatchedDefaultTagSubprocess,
         PatchedDefaultMainCommand,
         PatchedDefaultPyUdev,
+        PatchedUDisksCtlFactory,
         caplog,
         MsgLevel,
         Expected,
         Unexpected
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     with monkeypatch.context() as M:
         # Make main set the caplog level.
         M.setattr(
@@ -169,8 +175,11 @@ def test_main_no_disc(
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
+        PatchedUDisksCtlFactory,
         PatchedEmptyPyUdev,
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     with monkeypatch.context() as M:
         M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr('sys.argv', [ sys.argv[0] ])
@@ -186,7 +195,10 @@ def test_main_monitor(
         DefaultDevices,
         PatchedDefaultTagSubprocess,
         PatchedDefaultMainCommand,
+        PatchedUDisksCtlFactory,
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     with monkeypatch.context() as M:
         Observer = None
         def startObserver(Observe: pyudev.MonitorObserver):
@@ -261,8 +273,11 @@ def test_main_id(
         PatchedDefaultTagSubprocess,
         PatchedDefaultMainCommand,
         PatchedDefaultPyUdev,
+        PatchedUDisksCtlFactory,
         capsys,
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     with monkeypatch.context() as M:
         M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
         M.setattr('sys.argv', [ sys.argv[0], '--id' ])

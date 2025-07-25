@@ -830,8 +830,9 @@ class MockFSTree(ABC):
 
 
 class MockBDTree(MockFSTree):
-    def __init__(self):
+    def __init__(self, NoXML=False):
         super().__init__()
+        self._NoXML = NoXML
         self._Dict = {
             'disclib': {
                 '@xmlns': 'urn:BDA:bdmv;disclib',
@@ -864,6 +865,10 @@ class MockBDTree(MockFSTree):
         self._Dir = Root / 'FAKE_BD'
         MetaDir = self._Dir / 'BDMV' / 'META' / 'DL'
         MetaDir.mkdir(parents=True)
+
+        if self._NoXML:
+            return
+
         with open(MetaDir / 'bdmt_eng.xml', 'w') as XML:
             XML.write(xmltodict.unparse(self._Dict, pretty=True))
 

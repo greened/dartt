@@ -20,16 +20,20 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
-import dartt.optical as optical
-from dartt.audiocd import AudioCD
-from dartt.dvd import DVD
-from dartt.bluray import BluRay
 import discid
+import getpass
+from pathlib import Path
 import pyfakefs
 import pytest
 import sh
 from typing import Callable, Dict, Iterable, Sequence
 
+import dartt.optical as optical
+from dartt.audiocd import AudioCD
+from dartt.dvd import DVD
+from dartt.bluray import BluRay
+
+from . import common
 
 @pytest.mark.parametrize(
     'DeviceNames, DeviceNodes', [ ('sr0', '/dev/sr0'), ('sr1', '/dev/sr1'),
@@ -67,13 +71,17 @@ def test_device_open(
         PatchedPyUdevFactory,
         PatchedDefaultDiscID,
         PatchedDefaultMusicBrainz,
+        PatchedUDisksCtlFactory,
 ):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
     PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
 
     assert optical.detectOpticalDrives(DefaultConfig)
 
     for Device in optical.detectOpticalDrives(DefaultConfig):
-        assert isinstance(Device.open(), ExpectedType)
+        Disc = Device.open()
+        assert isinstance(Disc, ExpectedType)
 
 
 def test_device_open_failure(
@@ -81,11 +89,75 @@ def test_device_open_failure(
         monkeypatch,
         DefaultConfig,
         PatchedPyUdevFactory,
+        PatchedUDisksCtlFactory,
 ):
-    PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], '')
+    PatchedUDisksCtlFactory(common.MockBDTree())
 
+    PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], '')
     assert optical.detectOpticalDrives(DefaultConfig)
 
     for Device in optical.detectOpticalDrives(DefaultConfig):
         with pytest.raises(RuntimeError):
             Disc = Device.open()
+
+
+@pytest.mark.parametrize(
+    'DiscType, MockFS, ExpectedPath', [
+        (
+            'BD',
+            common.MockBDTree(),
+            Path('/media') / getpass.getuser() / 'FAKE_BD'
+        )
+    ]
+)
+def test_device_mount(
+        fs,
+        DefaultConfig,
+        DiscType,
+        MockFS,
+        ExpectedPath,
+        DeviceFactory,
+        PatchedPyUdevFactory,
+        PatchedUDisksCtlFactory,
+):
+    PatchedUDisksCtlFactory(MockFS)
+    #PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
+    Device = DeviceFactory('sr0', '/dev/sr0', DiscType)
+    Drive = optical.OpticalDrive(Device, DefaultConfig)
+
+    MountPoint = Drive.mount()
+    assert str(MountPoint) == str(ExpectedPath)
+    assert MountPoint.exists()
+
+
+@pytest.mark.parametrize(
+    'DiscType, MockFS, ExpectedPath', [
+        (
+            'BD',
+            common.MockBDTree(),
+            Path('/media') / getpass.getuser() / 'FAKE_BD'
+        )
+    ]
+)
+def test_device_umount(
+        fs,
+        DefaultConfig,
+        DiscType,
+        MockFS,
+        ExpectedPath,
+        DeviceFactory,
+        PatchedPyUdevFactory,
+        PatchedUDisksCtlFactory,
+):
+    PatchedUDisksCtlFactory(MockFS)
+    #PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
+    Device = DeviceFactory('sr0', '/dev/sr0', DiscType)
+    Drive = optical.OpticalDrive(Device, DefaultConfig)
+
+    MountPoint = Drive.mount()
+    assert str(MountPoint) == str(ExpectedPath)
+    assert MountPoint.exists()
+
+    Drive.umount()
+
+    assert not MountPoint.exists()

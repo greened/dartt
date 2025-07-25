@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+#
+# SPDX-FileCopyrightText: 2023-present David A. Greene <dag@obbligato.org>
+
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+# Copyright 2023 David A. Greene
+
+# This file is part of dartt
+
+# dartt is free software: you can redistribute it and/or modify it under the
+# terms of the GNU Affero General Public License as published by the Free
+# Software Foundation, either version 3 of the License, or (at your option) any
+# later version.
+
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+# You should have received a copy of the GNU Affero General Public License along
+# with dartt. If not, see <https://www.gnu.org/licenses/>.
+
+import discid
+import getpass
+from pathlib import Path
+import pyfakefs
+import pytest
+import sh
+from typing import Callable, Dict, Iterable, Sequence
+
+import dartt.optical as optical
+from dartt.bluray import BluRay
+
+from . import common
+
+def test_bluray_open(
+        fs,
+        DefaultConfig,
+        PatchedPyUdevFactory,
+        PatchedUDisksCtlFactory,
+):
+    Mock = common.MockBDTree()
+    PatchedUDisksCtlFactory(Mock)
+
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], 'BD')
+
+    assert optical.detectOpticalDrives(DefaultConfig)
+
+    for Device in optical.detectOpticalDrives(DefaultConfig):
+        Disc = Device.open()
+        assert isinstance(Disc, BluRay)
+        assert Disc._XMLDict == Mock._Dict
+
+
+def test_bluray_open_no_xml(
+        fs,
+        DefaultConfig,
+        PatchedPyUdevFactory,
+        PatchedUDisksCtlFactory,
+):
+    Mock = common.MockBDTree(NoXML=True)
+    PatchedUDisksCtlFactory(Mock)
+
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], 'BD')
+
+    assert optical.detectOpticalDrives(DefaultConfig)
+
+    for Device in optical.detectOpticalDrives(DefaultConfig):
+        Disc = Device.open()
+        assert isinstance(Disc, BluRay)
+        Mock = common.MockBDTree()
+        assert not Disc._XMLDict

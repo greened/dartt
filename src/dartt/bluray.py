@@ -22,10 +22,12 @@ from abc import ABC, abstractmethod
 import discid
 import logging
 
+import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
 import dartt.ripper as ripper
 
 class BluRay(disc.VideoDisc):
-    def __init__(self):
+    def __init__(self, XMLDict: dict):
         super().__init__()
+        self._XMLDict = XMLDict
