@@ -21,13 +21,60 @@
 from abc import ABC, abstractmethod
 import discid
 import logging
+from typing import Optional, Tuple
 
 import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
 import dartt.ripper as ripper
+import dartt.utils as utils
 
 class BluRay(disc.VideoDisc):
     def __init__(self, XMLDict: dict):
         super().__init__()
         self._XMLDict = XMLDict
+
+    def _getLib(self) -> dict:
+        return self._XMLDict.setdefault('disclib', dict())
+
+    def _getInfo(self) -> dict:
+        Lib = self._getLib()
+        return Lib.setdefault('di:discinfo', dict())
+
+    def _getTitle(self) -> dict:
+        Info = self._getInfo()
+        return Info.setdefault('di:title', dict())
+
+    def _getName(self) -> Optional[str]:
+        Title = self._getTitle()
+        return Title.get('di:name', None)
+
+    def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
+        '''Return the name and optional season titles for the disc'''
+
+        Name = self._getName()
+
+        if not Name:
+            Name = utils.query('No name metadata found, enter disc name')
+            self._getTitle()['di:name'] = Name
+
+        # If there is some kind of separating punctuation followed by [Ss]eason,
+        # assume it's a TV show and return just the name of the show.
+
+        for Char in '-:;':
+            Parts = Name.split(Char)
+            if len(Parts) == 1:
+                continue
+            for Num, Part in enumerate(Parts[1:], start=1):
+                if (Part.strip().startswith('Season') or
+                    Part.strip().startswith('season')):
+                    Name = Char.join(Parts[:Num])
+                    Season = Char.join(Parts[Num:])
+                    return (Name.strip(), Season.strip())
+
+        return (Name.strip(), None)
+
+
+    def rip(self, Config: config.Config):
+        Ripper = ripper.createVideoRipper(Config)
+        Ripper.rip(self)

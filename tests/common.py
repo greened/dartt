@@ -830,7 +830,7 @@ class MockFSTree(ABC):
 
 
 class MockBDTree(MockFSTree):
-    def __init__(self, NoXML=False):
+    def __init__(self, NoXML=False, SepChar='-', Suffix='Season 1'):
         super().__init__()
         self._NoXML = NoXML
         self._Dict = {
@@ -841,7 +841,7 @@ class MockBDTree(MockFSTree):
                 'di:discinfo': {
                     '@xmlns:di': 'urn:BDA:bdmv;discinfo',
                     'di:title': {
-                        'di:name': 'Fake BD - Season 1',
+                        'di:name': f'Fake BD {SepChar} {Suffix}',
                         'di:numSets': '4',
                         'di:setNumber': '1'
                     },

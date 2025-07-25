@@ -20,8 +20,9 @@
 
 from abc import ABC, abstractmethod
 import discid
-from pathlib import Path
 import logging
+from pathlib import Path
+from typing import Optional, Tuple
 
 import dartt.config as config
 import dartt.musicbrainz as mb
@@ -108,4 +109,8 @@ class VideoDisc(Disc):
         super().__init__()
 
     def getID(self) -> int:
+        pass
+
+    @abstractmethod
+    def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         pass

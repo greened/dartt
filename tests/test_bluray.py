@@ -70,3 +70,74 @@ def test_bluray_open_no_xml(
         assert isinstance(Disc, BluRay)
         Mock = common.MockBDTree()
         assert not Disc._XMLDict
+
+
+@pytest.mark.parametrize(
+    'Separator, Tag, ExpectedName, ExpectedSeason',
+    [
+        ('-', 'Season 1', 'Fake BD', 'Season 1'),
+        (';', 'season 1', 'Fake BD', 'season 1'),
+        (':', 'Season 1', 'Fake BD', 'Season 1'),
+        (':', 'The Beginning', 'Fake BD : The Beginning', None),
+        ('%', 'Season 1', 'Fake BD % Season 1', None)
+    ]
+)
+def test_bluray_get_name_and_season(
+        fs,
+        DefaultConfig,
+        Separator,
+        Tag,
+        ExpectedName,
+        ExpectedSeason,
+):
+    Mock = common.MockBDTree(NoXML=False, SepChar=Separator, Suffix=Tag)
+    Disc = BluRay(Mock._Dict)
+
+    Name, Season = Disc.getNameAndSeason()
+
+    assert Name == ExpectedName
+    assert Season == ExpectedSeason
+
+
+@pytest.mark.parametrize(
+    'Separator, Tag, ExpectedName, ExpectedSeason',
+    [
+        ('-', 'Season 1', 'My Show', 'Season 1'),
+        (';', 'season 1', 'My Show', 'season 1'),
+        (':', 'Season 1', 'My Show', 'Season 1'),
+        (':', 'The Beginning', 'My Show : The Beginning', None),
+        ('%', 'Season 1', 'My Show % Season 1', None)
+    ]
+)
+def test_bluray_get_name_and_season_no_metadata(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        Separator,
+        Tag,
+        ExpectedName,
+        ExpectedSeason,
+        InputSequenceFactory,
+):
+    with monkeypatch.context() as M:
+        Input = InputSequenceFactory([f'My Show {Separator} {Tag}'])
+
+        def genInput(Prompt: str):
+            print(Prompt)
+            return Input.generateInput()
+
+        M.setattr('builtins.input', genInput)
+
+        Disc = BluRay(dict())
+
+        Name, Season = Disc.getNameAndSeason()
+
+        assert Name == ExpectedName
+        assert Season == ExpectedSeason
+
+        # Test that we don't have to input again.
+
+        Name2, Season2 = Disc.getNameAndSeason()
+
+        assert Name2 == ExpectedName
+        assert Season2 == ExpectedSeason
