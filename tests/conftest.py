@@ -29,9 +29,11 @@ import pyfakefs
 import pytest
 
 from dartt.audiocd import AudioCD
+from dartt.bluray import BluRay
 from dartt.config import Config
 from dartt.disc import AudioTrack
 import dartt.musicbrainz as mb
+from dartt.optical import OpticalDrive
 
 from . import common
 
@@ -216,7 +218,6 @@ def ConfigFactory(
     return makeConfig
 
 
-
 @pytest.fixture
 def DefaultConfig(
         ConfigFactory,
@@ -247,6 +248,50 @@ def DefaultConfig(
         'video': {
             'quality': 'Very High',
             'ripper': 'makemkvcon',
+            'archive_output_dir': str(Path.home() / 'archive/video'),
+            'transcoder': 'HandbrakeCLI',
+            'tv': {
+                'transcode_output_dir': str(Path.home() / 'movies'),
+            },
+            'movies': {
+                'transcode_output_dir': str(Path.home() / 'tv'),
+            }
+        }
+    }
+
+    return ConfigFactory(DefaultConfig)
+
+
+@pytest.fixture
+def DefaultDDConfig(
+        ConfigFactory,
+) -> Config:
+    """Return a default Config object.
+
+    :param ConfigFactory: A factory fixture to generate the Config.
+    :returns: A Config object initialized with defaults appropriate for testing.
+
+    """
+    DefaultConfig = {
+        'musicbrainz': {
+            'user': 'dartt',
+            'password_cmd': ["pass", "musicbrainz.org/password"],
+        },
+        'base_output_dir': str(Path.home()),
+        'audio': {
+            'quality': 'Very High',
+            'archiver': '/usr/bin/cdparanoia',
+            'ripper': '/usr/bin/cdparanoia',
+            'ripper_delay': '0',
+            'ripper_args': [],
+            'archive_output_dir': str(Path.home() / 'archive/audio'),
+            'transcoder': '/usr/bin/flac',
+            'transcode_output_dir': str(Path.home() / 'music'),
+            'tagger': '/usr/bin/metaflac',
+        },
+        'video': {
+            'quality': 'Very High',
+            'ripper': '/usr/bin/dd',
             'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
             'tv': {
@@ -325,6 +370,41 @@ def DefaultDiscID(
 
 
 @pytest.fixture
+def BDTreeFactory() -> Callable[[], common.MockBDTree]:
+    """Return a factory to create MockBDTree objects.
+
+    :returns: A factory that generates MockBDTree objects.
+
+    """
+    def makeBDTree(
+            NoXML=False, SepChar='-', Suffix='Season 1'
+    ) -> common.MockDiscID:
+        """Generate a MockBDTree object.
+
+        :param NoXML: Whether to use missing metadata.
+        :param SepChar: A character to separate name and season.
+        :param Suffix: A string to use for the season.
+        :returns: A MockBDTree object with some test daata.
+
+        """
+        return common.MockBDTree(NoXML, SepChar, Suffix)
+
+    return makeBDTree
+
+
+@pytest.fixture
+def DefaultBDTree(
+        BDTreeFactory
+) -> common.MockBDTree:
+    """Return a default MockBDTree object.
+
+    :returns: A MockBDTree object with test data.
+
+    """
+    return BDTreeFactory()
+
+
+@pytest.fixture
 def DeviceFactory() -> Callable[[Sequence[str]], common.MockDevice]:
     """Return a factory to create MockDevice objects.
 
@@ -346,6 +426,11 @@ def DeviceFactory() -> Callable[[Sequence[str]], common.MockDevice]:
         return common.MockDevice(Name, Node, DiscType)
 
     return makeDevice
+
+
+@pytest.fixture
+def DefaultBDDevice(DeviceFactory) -> common.MockDevice:
+    return DeviceFactory('/dev/sr0', '/dev/sr0', 'BD')
 
 
 @pytest.fixture
@@ -425,6 +510,27 @@ def EchoSubprocessFactory(fs) -> Callable[
 
 
 @pytest.fixture
+def BlockdevSubprocessFactory(fs) -> Callable[
+    [],
+    common.MockBlockdevSubprocess
+]:
+    """Return a factory to generate MockBlockdevSubprocesss.
+
+    :returns: A Factory to generate MockBlockdevSubprocesss.
+
+    """
+    def makeSubprocess() -> common.MockBlockdevSubprocess:
+        """Generate MockBlockdevSubprocesss.
+
+        :returns: A MockBlockdevSubprocess to echo input.
+
+        """
+        return common.MockBlockdevSubprocess()
+
+    return makeSubprocess
+
+
+@pytest.fixture
 def CDParanoiaSubprocessFactory(fs) -> Callable[
     [common.MockCDParanoiaSubprocessConstructorArg],
     common.MockCDParanoiaSubprocess
@@ -460,6 +566,42 @@ def DefaultCDParanoiaSubprocess(
     :returns: A MockCDParanoiaSubprocess that generates default data.
     """
     return CDParanoiaSubprocessFactory(DefaultDiscID.tracks)
+
+
+@pytest.fixture
+def DDSubprocessFactory(fs) -> Callable[
+    [common.MockDDSubprocessConstructorArg],
+    common.MockDDSubprocess
+]:
+    """Return a factory to generate MockDDSubprocesss.
+
+    :returns: A Factory to generate MockDDSubprocesss.
+
+    """
+    def makeSubprocess(
+            BD: common.MockDDSubprocessConstructorArg
+    ) -> common.MockDDSubprocess:
+        """Generate MockDDSubprocesss.
+
+        :param BD: A MockBDTree
+        :returns: A MockDDSubprocess to generate files based on BD.
+
+        """
+        return common.MockDDSubprocess(BD)
+
+    return makeSubprocess
+
+
+@pytest.fixture
+def DefaultDDSubprocess(
+        DDSubprocessFactory,
+) -> common.MockDDSubprocess:
+    """Return a default MockDDSubprocess.
+
+    :param DDSubprocessFactory: Factory for MockDDSubprocesss.
+    :returns: A MockDDSubprocess that generates default data.
+    """
+    return DDSubprocessFactory(common.MockBDTree())
 
 
 @pytest.fixture
@@ -610,6 +752,48 @@ def DefaultCD(
 
 
 @pytest.fixture
+def BDFactory(
+        DefaultBDDevice, DefaultConfig
+) -> Callable[[common.MockBDTree], BluRay]:
+    """Return a factory to generate BluRay objects.
+
+    :param DefaultBDDevice: A MockDevice for BD.
+    :param DefaultConfig: Config to use.
+    :returns: A factory to create BluRay objects.
+    """
+    def makeBD(
+            MockTree: common.MockBDTree,
+    ) -> BluRay:
+        """Generate a BluRay object.
+
+        :param MockTree: A MockBDTree containing test data.
+        :returns: A BluRay object with test data.
+
+        """
+        return BluRay(
+            MockTree._Dict, OpticalDrive(DefaultBDDevice, DefaultConfig)
+        )
+
+    return makeBD
+
+
+@pytest.fixture
+def DefaultBD(
+        BDFactory,
+        DefaultBDTree,
+) -> BluRay:
+    """Generate a default BluRay object.
+
+    :param BDFactory: A factory to create BluRay objects.
+    :param DefaultBDTree: Default disc data to use.
+
+    :returns: A BluRay object containing default test data.
+
+    """
+    return BDFactory(DefaultBDTree)
+
+
+@pytest.fixture
 def TagsFactory() -> Callable[[AudioCD], Sequence[Dict[str, str]]]:
     """Return a factory to generate test tag data for an AudioCD.
 
@@ -726,6 +910,87 @@ def PatchedDefaultRipSubprocess(
     """Patch subprocess.run with defaults for ripper tests.
 
     :param PatchedDefaultCDParanoiaSubprocess: Patcher.
+    :returns: Patches subprocess.run for ripper tests.
+
+    """
+    pass
+
+
+@pytest.fixture
+def BDRipSubprocessMapFactory(
+        DDSubprocessMapFactory,
+        BlockdevSubprocessMapFactory,
+) -> Callable[[common.MockDDSubprocessConstructorArg], Dict[str, Any]]:
+    """Return a factory to create a command map for BD ripper tests.
+
+    :param DDSubprocessMapFactory: Factory for dd MockCommand.
+    :returns: A factory to generate the MockCommand dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            DDFactoryArg: common.MockDDSubprocessConstructorArg,
+    ):
+        """Generate a command map for BD ripper tests.
+
+        :param CDParanoiaFactoryArg: Constructor argument for dd.
+        :returns: A comamnd map for transcoder tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    DDSubprocessMapFactory,
+                    BlockdevSubprocessMapFactory,
+                ],
+                [
+                    DDFactoryArg,
+                    None,
+                ],
+        ):
+            Map = Factory(FactoryArg) if FactoryArg else Factory()
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedBDRipSubprocessFactory(
+        PatchedSubprocessFactory,
+        BDRipSubprocessMapFactory,
+) -> Callable[[common.MockDDSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for BD ripper tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param BDRipSubprocessMapFactory: Factory to create command map.
+
+    :returns: Patches subprocess.run for BD ripper tests.
+
+    """
+    def makeCombinedSubprocess(
+            DDFactoryArg: common.MockDDSubprocessConstructorArg,
+    ) -> None:
+        """Patch subprocess.run for BD ripper tests.
+
+        :param DDParanoiaFactoryArg: Constructor args for dd
+        :returns: Patches subprocess.run for BD ripper tests.
+
+        """
+        Map = BDRipSubprocessMapFactory(
+            DDFactoryArg,
+        )
+        PatchedSubprocessFactory(Map)
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultBDRipSubprocess(
+        PatchedDefaultDDSubprocess,
+) -> None:
+    """Patch subprocess.run with defaults for ripper tests.
+
+    :param PatchedDefaultDDSubprocess: Patcher.
     :returns: Patches subprocess.run for ripper tests.
 
     """
@@ -1256,6 +1521,56 @@ def PatchedEchoSubprocessFactory(
 
 
 @pytest.fixture
+def BlockdevSubprocessMapFactory(
+        BlockdevSubprocessFactory
+) -> Callable[
+    [],
+    Dict[str, common.MockBlockdevSubprocess]
+]:
+    """Return a factory to create a command map for blockdev.
+
+    :param BlockdevSubprocessFactory: Factory for blockdev MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeBlockdevSubprocessMap() -> Dict[str, common.MockBlockdevSubprocess]:
+        """Create a command map for blockdev.
+
+        :returns: Dictionary mapping blockdev command to a MockSubprocess.
+
+        """
+        Subprocess = BlockdevSubprocessFactory()
+        return {
+            '/sbin/blockdev': Subprocess,
+        }
+
+    return makeBlockdevSubprocessMap
+
+
+@pytest.fixture
+def PatchedBlockdevSubprocessFactory(
+        PatchedSubprocessFactory,
+        BlockdevSubprocessMapFactory,
+) -> Callable[[], None]:
+    """Return a factory to patch subprocess.run for blockdev.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param BlockdevSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for blockdev.
+
+    """
+    def makePatchedBlockdevSubprocess() -> None:
+        """Factory to patch subprocess.sh for blockdev.
+
+        :returns: Patches subprocess.run for blockdev.
+
+        """
+        PatchedSubprocessFactory(BlockdevSubprocessMapFactory())
+    return makePatchedBlockdevSubprocess
+
+
+@pytest.fixture
 def CDParanoiaSubprocessMapFactory(
         CDParanoiaSubprocessFactory
 ) -> Callable[
@@ -1325,6 +1640,78 @@ def PatchedDefaultCDParanoiaSubprocess(
     :returns: Patches subprocess.run for cdparanoia.
     """
     PatchedCDParanoiaSubprocessFactory(DefaultDiscID.tracks)
+
+
+@pytest.fixture
+def DDSubprocessMapFactory(
+        DDSubprocessFactory
+) -> Callable[
+    [common.MockDDSubprocessConstructorArg],
+    Dict[str, common.MockDDSubprocess]
+]:
+    """Return a factory to create a command map for dd.
+
+    :param FFSubprocessFactory: Factory for dd MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeDDSubprocessMap(
+            BD: common.MockBDTree,
+    ) -> Dict[str, common.MockDDSubprocess]:
+        """Create a command map for dd.
+
+        :param BD: MockBDTree to use with dd
+        :returns: Dictionary mapping dd command to a MockSubprocess.
+
+        """
+        assert BD
+        Subprocess = DDSubprocessFactory(BD)
+        return {
+            '/usr/bin/dd': Subprocess,
+        }
+
+    return makeDDSubprocessMap
+
+
+@pytest.fixture
+def PatchedDDSubprocessFactory(
+        PatchedSubprocessFactory,
+        DDSubprocessMapFactory,
+) -> Callable[[common.MockDDSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for dd.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param DDSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for dd.
+
+    """
+    def makePatchedDDSubprocess(
+            BD: common.MockBDTree,
+    ) -> None:
+        """Factory to patch subprocess.sh for dd.
+
+        :param BD: MockBDTree to use as dd input.
+        :returns: Patches subprocess.sh for dd.
+
+        """
+        PatchedSubprocessFactory(DDSubprocessMapFactory(BD))
+    return makePatchedDDSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultDDSubprocess(
+        PatchedDDSubprocessFactory,
+        DefaultBD,
+) -> None:
+    """Patch subprocess.run for dd with test defaults.
+
+    :param PatchedDDSubprocessFactory: Patcher.
+    :param DefaultBD: Default MockBDTree to use as input to dd.
+
+    :returns: Patches subprocess.run for dd.
+    """
+    PatchedDDSubprocessFactory(DefaultBD)
 
 
 @pytest.fixture

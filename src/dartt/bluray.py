@@ -30,8 +30,8 @@ import dartt.ripper as ripper
 import dartt.utils as utils
 
 class BluRay(disc.VideoDisc):
-    def __init__(self, XMLDict: dict):
-        super().__init__()
+    def __init__(self, XMLDict: dict, Device: device.Device):
+        super().__init__(Device)
         self._XMLDict = XMLDict
 
     def _getLib(self) -> dict:
@@ -74,6 +74,10 @@ class BluRay(disc.VideoDisc):
 
         return (Name.strip(), None)
 
+    def getNum(self) -> int:
+        Title = self._getTitle()
+        SetNum = Title.get('di:setNumber', 1)
+        return SetNum
 
     def rip(self, Config: config.Config):
         Ripper = ripper.createVideoRipper(Config)

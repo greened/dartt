@@ -31,7 +31,7 @@ import time
 from typing import List
 
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 import dartt.utils as utils
 
 class Ripper(ABC):
@@ -117,6 +117,7 @@ class CDParanoiaRipper(AudioRipper):
         logging.debug(
             f'Ripping tracks: {Disc.getTrackInfo()}'
         )
+
         with TemporaryDirectory() as TempDir:
             TracksToRip = []
             with chdir(TempDir):
@@ -181,6 +182,7 @@ class CDParanoiaRipper(AudioRipper):
 
         return Tracks
 
+
 class MakeMKVRipper(VideoRipper):
     def __init__(
             self
@@ -188,8 +190,86 @@ class MakeMKVRipper(VideoRipper):
         super().__init__()
 
 
+class DDRipper(VideoRipper):
+    def __init__(
+            self, Config: config.Config
+    ):
+        super().__init__(Config)
+        self._Config = Config
+        self._DD = Config.getVideoRipperCommand()
+        self._ArchivePath = Path(Config.getVideoArchiveDir())
+
+    def getRippedPath(self, TempDir) -> Path:
+        RippedPath = TempDir / f'disc.iso'
+        return RippedPath
+
+    def getArchivedPath(self, Disc) -> Path:
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = Result / f'Disc {Disc.getNum()}.iso'
+
+        return Result
+
+    def rip(self, Disc: VideoDisc):
+        with TemporaryDirectory() as TempDir:
+            with chdir(TempDir):
+                ArchivedPath = self.getArchivedPath(Disc)
+                if (ArchivedPath.exists() and not
+                    utils.yesno('Disc already ripped, rip again')):
+                    return []
+
+                Num512ByteSectors = int(
+                    utils.captureCommand(
+                        f'/sbin/blockdev --getsz {Disc.getDevicePath()}'
+                    )
+                )
+
+                BlockSize = int(
+                    utils.captureCommand(
+                        f'/sbin/blockdev --getbsz {Disc.getDevicePath()}'
+                    )
+                )
+
+                NumBytes = Num512ByteSectors * 512
+
+                assert NumBytes % BlockSize == 0
+
+                NumBlocks = NumBytes // BlockSize
+
+                RippedPath = self.getRippedPath(Path(TempDir))
+                Cmd = [
+                    self._DD,
+                    f'if={Disc.getDevicePath()}',
+                    f'of={str(RippedPath)}',
+                    f'bs={BlockSize}',
+                    f'count={NumBlocks}',
+                    'status=progress'
+                ]
+                subprocess.run(Cmd)
+
+                assert RippedPath.exists()
+
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(RippedPath, ArchivedPath)
+
+                return [Disc]
+
+
 def createAudioRipper(Config: config.Config):
     if (Config.getAudioRipperType() == 'cdparanoia'):
         return CDParanoiaRipper(Config)
 
     raise RuntimeError(f'Unknown audio ripper {Config.getAudioRipperType()}')
+
+
+def createVideoRipper(Config: config.Config):
+    if (Config.getAudioRipperType() == 'dd'):
+        return DDRipper(Config)
+
+    raise RuntimeError(f'Unknown video ripper {Config.getVideoRipperType()}')

@@ -554,7 +554,7 @@ def test_partial_config_gen(
         # Find all tools except a video ripper or transcoder, causing us to skip
         # configuring video settings.
         def which(Tool: str):
-            if Tool == 'makemkvcon' or Tool == 'HandbrakeCLI':
+            if Tool == 'makemkvcon' or Tool == 'HandbrakeCLI' or Tool == 'dd':
                 raise sh.ErrorReturnCode_1(Tool, MockStdOut(), MockStdOut())
             return Path.home() / 'bin' / Tool
 

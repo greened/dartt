@@ -105,8 +105,9 @@ class AudioDisc(Disc):
         pass
 
 class VideoDisc(Disc):
-    def __init__(self):
+    def __init__(self, Device: device.Device):
         super().__init__()
+        self._Device = Device
 
     def getID(self) -> int:
         pass
@@ -114,3 +115,6 @@ class VideoDisc(Disc):
     @abstractmethod
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         pass
+
+    def getDevicePath(self) -> Path:
+        return self._Device.path

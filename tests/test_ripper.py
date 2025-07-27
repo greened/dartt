@@ -31,7 +31,7 @@ import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.ripper import CDParanoiaRipper
+from dartt.ripper import CDParanoiaRipper, DDRipper
 import dartt.utils as utils
 
 from . import  common
@@ -262,3 +262,106 @@ def test_rerip_extra_args(
     for RippedTrack in RippedTracks:
         ExpectedPath = Ripper.getArchivedPath(RippedTrack).with_suffix('.aiff')
         assert ExpectedPath.exists()
+
+
+@pytest.mark.parametrize(
+    'Separator, Tag, ExpectedName, ExpectedSeason',
+    [
+        ('-', 'Season 1', 'Fake BD', 'Season 1'),
+        (';', 'season 1', 'Fake BD', 'season 1'),
+        (':', 'Season 1', 'Fake BD', 'Season 1'),
+        (':', 'The Beginning', 'Fake BD : The Beginning', None),
+        ('%', 'Season 1', 'Fake BD % Season 1', None)
+    ]
+)
+def test_bd_rip(
+        Separator,
+        Tag,
+        ExpectedName,
+        ExpectedSeason,
+        fs,
+        DefaultDDConfig,
+        BDTreeFactory,
+        BDFactory,
+        PatchedBDRipSubprocessFactory,
+):
+    BDTree = BDTreeFactory(NoXML=False, SepChar=Separator, Suffix=Tag)
+
+    PatchedBDRipSubprocessFactory(BDTree)
+
+    Ripper = DDRipper(DefaultDDConfig)
+
+    RipPath = Path(DefaultDDConfig.getVideoArchiveDir())
+
+    BD = BDFactory(BDTree)
+
+    RippedDisc = Ripper.rip(BD)
+
+    assert RippedDisc
+
+    Name, Season = BD.getNameAndSeason()
+    Num = BD.getNum()
+
+    if Season:
+        ExpectedPath = (
+            Path(DefaultDDConfig.getVideoArchiveDir()) /
+            f'{utils.sanitizeFilename(Name)}' /
+            f'{utils.sanitizeFilename(Season)}' /
+            f'Disc {Num}.iso'
+        )
+    else:
+        ExpectedPath = (
+            Path(DefaultDDConfig.getVideoArchiveDir()) /
+            f'{utils.sanitizeFilename(Name)}' /
+            f'Disc {Num}.iso'
+        )
+
+    assert str(Ripper.getArchivedPath(BD)) == str(ExpectedPath)
+    assert Ripper.getArchivedPath(BD).exists()
+
+
+def test_bd_rerip(
+        fs,
+        monkeypatch,
+        DefaultDDConfig,
+        DefaultBD,
+        DefaultBDTree,
+        PatchedDefaultBDRipSubprocess,
+        InputSequenceFactory,
+        PatchedBDRipSubprocessFactory,
+):
+    PatchedBDRipSubprocessFactory(DefaultBDTree)
+
+    Ripper = DDRipper(DefaultDDConfig)
+
+    RipPath = Path(DefaultDDConfig.getVideoArchiveDir())
+
+    RippedDisc = Ripper.rip(DefaultBD)
+
+    assert RippedDisc
+
+    Name, Season = DefaultBD.getNameAndSeason()
+    Num = DefaultBD.getNum()
+
+    ExpectedPath = (
+        Path(DefaultDDConfig.getVideoArchiveDir()) /
+        f'{utils.sanitizeFilename(Name)}' /
+        f'{utils.sanitizeFilename(Season)}' /
+        f'Disc {Num}.iso'
+    )
+
+    # Make the rip exist.
+    ExpectedPath.touch()
+
+    # Say that we want to skip ripping.
+    Input = InputSequenceFactory(['n'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    monkeypatch.setattr('builtins.input', genInput)
+
+    Ripped = Ripper.rip(DefaultBD)
+
+    assert not Ripped

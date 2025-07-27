@@ -39,7 +39,6 @@ class OpticalDrive(Device):
         import dartt.musicbrainz as mb
         self._Device = Dev
         self._Musicbrainz = mb.MusicBrainz(Config)
-        print(f'DeviceNode: {self._Device.device_node}')
         self._MountPoint = (
             Path('/media') / getpass.getuser()
         )
@@ -57,8 +56,8 @@ class OpticalDrive(Device):
         return self._Device.sys_name
 
     @property
-    def path(self) -> str:
-        return self._Device.device_node
+    def path(self) -> Path:
+        return Path(self._Device.device_node)
 
     def mount(self) -> Path:
         import sh
@@ -113,7 +112,7 @@ class OpticalDrive(Device):
             return AudioCD(DiscID, self._Musicbrainz)
         if 'ID_CDROM_MEDIA_DVD' in self._Device.keys():
             from dartt.dvd import DVD
-            return DVD()
+            return DVD(self)
         if 'ID_CDROM_MEDIA_BD' in self._Device.keys():
             from dartt.bluray import BluRay
             MountPoint = self.mount()
@@ -125,7 +124,7 @@ class OpticalDrive(Device):
                     print(f'Dict: {XMLDict}')
             self.umount()
 
-            return BluRay(XMLDict)
+            return BluRay(XMLDict, self)
 
         raise DeviceNotReadyError(self.path)
 

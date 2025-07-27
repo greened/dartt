@@ -36,7 +36,12 @@ class DeviceNotReadyError(RuntimeError):
 class Device(ABC):
     @property
     @abstractmethod
-    def id(self):
+    def id(self) -> str:
+        pass
+
+    @property
+    @abstractmethod
+    def path(self) -> Path:
         pass
 
     @abstractmethod

@@ -27,6 +27,7 @@ import functools
 import itertools
 import os
 from pathlib import Path
+import subprocess
 from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
 import xmltodict
 
@@ -182,7 +183,69 @@ class MockDiscID:
         return self._Tracks
 
 
+class MockFSTree(ABC):
+    def __init__(self):
+        pass
+
+    @abstractmethod
+    def make(self, Root: Path):
+        pass
+
+    @abstractmethod
+    def rm(self):
+        pass
+
+
+class MockBDTree(MockFSTree):
+    def __init__(self, NoXML=False, SepChar='-', Suffix='Season 1'):
+        super().__init__()
+        self._NoXML = NoXML
+        self._Dict = {
+            'disclib': {
+                '@xmlns': 'urn:BDA:bdmv;disclib',
+                '@xmlns:xsi': 'http://www.w3.org/2001/XMLSchema-instance',
+                '@xsi:schemaLocation': 'urn:BDA:bdmv;disclib disclib.xsd',
+                'di:discinfo': {
+                    '@xmlns:di': 'urn:BDA:bdmv;discinfo',
+                    'di:title': {
+                        'di:name': f'Fake BD {SepChar} {Suffix}',
+                        'di:numSets': '4',
+                        'di:setNumber': '1'
+                    },
+                    'di:description': {
+                        'di:thumbnail': [
+                            {
+                                '@href': './Fake_BD_LRG.jpg',
+                                '@size': '640x360'
+                            },
+                            {
+                                '@href': './Fake_BD_SML.jpg',
+                                '@size': '416x240'
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+
+    def make(self, Root: Path):
+        self._Dir = Root / 'FAKE_BD'
+        MetaDir = self._Dir / 'BDMV' / 'META' / 'DL'
+        MetaDir.mkdir(parents=True)
+
+        if self._NoXML:
+            return
+
+        with open(MetaDir / 'bdmt_eng.xml', 'w') as XML:
+            XML.write(xmltodict.unparse(self._Dict, pretty=True))
+
+    def rm(self):
+        import shutil
+        shutil.rmtree(self._Dir)
+
+
 type MockCDParanoiaSubprocessConstructorArg = Sequence[MockDiscIDTrack]
+type MockDDSubprocessConstructorArg = MockBDTree
 type MockFlacSubprocessConstructorArg = Any
 type MockMetaFlacSubprocessConstructorArg = Sequence[Dict[str, str]]
 
@@ -224,6 +287,22 @@ class MockSubprocess:
 class MockEchoSubprocess(MockSubprocess):
     def run(self, Args: Sequence[str]):
         return ' '.join(Args[1:])
+
+
+class MockBlockdevSubprocess(MockSubprocess):
+    def __init__(self):
+        super().__init__()
+        self.BlockSize = 2048
+        self.NumBlocks = 20000
+
+    def run(self, Args: Sequence[str]):
+        for Arg in Args:
+            if Arg == '--getsz':
+                return str((self.BlockSize * self.NumBlocks) // 512)
+            elif Arg == '--getbsz':
+                return str(self.BlockSize)
+
+        return ''
 
 
 class MockCDParanoiaSubprocess(MockSubprocess):
@@ -272,6 +351,29 @@ class MockCDParanoiaSubprocess(MockSubprocess):
                 File = Path.cwd() / f'track{Track.number:02}.cdda.{ext}'
                 print(f'Ripping to {File}')
                 File.touch()
+
+
+class MockDDSubprocess(MockSubprocess):
+    def __init__(self, BD: MockBDTree):
+        super().__init__()
+        self._BD = BD
+
+    def run(self, Args: Sequence[str]):
+        ext = 'iso'
+
+        Input = None
+        Output = None
+
+        for Arg in Args:
+            if Arg.startswith('if='):
+                Input = Arg.split('=')[1].strip()
+            elif Arg.startswith('of='):
+                Output = Arg.split('=')[1].strip()
+
+        assert Input
+        assert Output
+
+        Path(Output).touch()
 
 
 class MockFlacSubprocess(MockSubprocess):
@@ -830,67 +932,6 @@ class MockPyUdevMonitor:
 class MockPyUdevObserver:
     def __init__(self):
         pass
-
-
-class MockFSTree(ABC):
-    def __init__(self):
-        pass
-
-    @abstractmethod
-    def make(self, Root: Path):
-        pass
-
-    @abstractmethod
-    def rm(self):
-        pass
-
-
-class MockBDTree(MockFSTree):
-    def __init__(self, NoXML=False, SepChar='-', Suffix='Season 1'):
-        super().__init__()
-        self._NoXML = NoXML
-        self._Dict = {
-            'disclib': {
-                '@xmlns': 'urn:BDA:bdmv;disclib',
-                '@xmlns:xsi': 'http://www.w3.org/2001/XMLSchema-instance',
-                '@xsi:schemaLocation': 'urn:BDA:bdmv;disclib disclib.xsd',
-                'di:discinfo': {
-                    '@xmlns:di': 'urn:BDA:bdmv;discinfo',
-                    'di:title': {
-                        'di:name': f'Fake BD {SepChar} {Suffix}',
-                        'di:numSets': '4',
-                        'di:setNumber': '1'
-                    },
-                    'di:description': {
-                        'di:thumbnail': [
-                            {
-                                '@href': './Fake_BD_LRG.jpg',
-                                '@size': '640x360'
-                            },
-                            {
-                                '@href': './Fake_BD_SML.jpg',
-                                '@size': '416x240'
-                            }
-                        ]
-                    }
-                }
-            }
-        }
-
-    def make(self, Root: Path):
-        self._Dir = Root / 'FAKE_BD'
-        MetaDir = self._Dir / 'BDMV' / 'META' / 'DL'
-        MetaDir.mkdir(parents=True)
-
-        if self._NoXML:
-            return
-
-        with open(MetaDir / 'bdmt_eng.xml', 'w') as XML:
-            XML.write(xmltodict.unparse(self._Dict, pretty=True))
-
-    def rm(self):
-        import shutil
-        shutil.rmtree(self._Dir)
 
 
 def removeDirectoryTree(path):

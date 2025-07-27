@@ -232,7 +232,7 @@ class Config:
         :returns: Supported video rippers
 
         """
-        return [ 'makemkvcon' ]
+        return [ 'makemkvcon', 'dd' ]
 
     @classmethod
     def defaultVideoRipper(cls):

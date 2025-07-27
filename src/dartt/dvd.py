@@ -21,6 +21,7 @@
 from abc import ABC, abstractmethod
 import discid
 import logging
+from typing import Optional, Tuple
 
 import dartt.device as device
 import dartt.disc as disc
@@ -28,8 +29,11 @@ import dartt.disc as disc
 import dartt.ripper as ripper
 
 class DVD(disc.VideoDisc):
-    def __init__(self):
-        super().__init__()
+    def __init__(self, Device: device.Device):
+        super().__init__(Device)
 
     def getID(self) -> str:
         return ''
+
+    def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
+        return ('', None)
