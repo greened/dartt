@@ -89,15 +89,11 @@ def ConfigDict(
         },
         'video': {
             'quality': 'Low',
+            'archiver': '/usr/bin/dd',
+            'archive_output_dir': '/home/me/archive/video',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
+            'transcode_output_dir': '/home/me/video',
         }
     }
 
@@ -110,7 +106,7 @@ def ConfigInputSequence(
         '',  # Default config path
         '',  # Default musicbrainz user
         '',  # Default base directory
-        '',  # Default archiver
+        '',  # Default audio archiver
         '',  # Default audio archive path
         '',  # Default ripper
         '5', # Audio ripper delay
@@ -119,50 +115,34 @@ def ConfigInputSequence(
         getValueKey('Low', Config.qualities()), # Audio quality
         '',  # Default audio transcode path
         '',  # Default audio tagger
-        '',  # Default video ripper
+        '',  # Default video archiver
         '',  # Default video archive path
+        '',  # Default video ripper
         '',  # Default video transcoder
         getValueKey('High', Config.qualities()), # Video quality
-        '',  # Default movie transcode path
-        ''   # Default TV transcode path
+        '',  # Default video transcode path
     ]
 
 
 @pytest.mark.parametrize(
     'MusicbrainzUser, MusicbrainzPasswordCmd, ExpectedMusicbrainzUser, '
     'ExpectedMusicbrainzPasswordCmd,'
-
     'ConfigSubpath, ExpectedConfigSubpath,'
-
     'AudioQuality, ExpectedAudioQuality,'
-
     'AudioArchiver, ExpectedAudioArchiver,'
-
     'AudioRipper, ExpectedAudioRipper,'
-
     'AudioRipperDelay, ExpectedAudioRipperDelay,'
-
     'AudioRipperArgs, ExpectedAudioRipperArgs,'
-
     'AudioArchiveSubpath, ExpectedAudioArchiveSubpath,'
-
     'AudioTranscoder, ExpectedAudioTranscoder,'
-
     'AudioTranscodeSubpath, ExpectedAudioTranscodeSubpath,'
-
     'AudioTagger, ExpectedAudioTagger,'
-
     'VideoQuality, ExpectedVideoQuality,'
-
+    'VideoArchiver, ExpectedVideoArchiver,'
     'VideoRipper, ExpectedVideoRipper,'
-
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
-
     'VideoTranscoder, ExpectedVideoTranscoder,'
-
-    'MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,'
-
-    'TVTranscodeSubpath, ExpectedTVTranscodeSubpath',
+    'VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,',
 
     config_gen_test_product(
         [
@@ -211,6 +191,9 @@ def ConfigInputSequence(
             # Video quality
             ([ ('', Config.defaultQuality()) ] +
              [ (Quality, Quality) for Quality in Config.qualities() ]),
+            # Video archiver
+            ([ ('', Config.defaultVideoArchiver()) ] +
+             [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]),
             # Video ripper
             ([ ('', Config.defaultVideoRipper()) ] +
              [ (Ripper, Ripper) for Ripper in Config.videoRippers() ]),
@@ -221,14 +204,10 @@ def ConfigInputSequence(
             # Video transcoder
             ([ ('', Config.defaultVideoTranscoder()) ] +
              [ (Coder, Coder) for Coder in Config.videoTranscoders() ]),
-            # Movie transcode subpath
-            [ ('', str(Config.defaultMovieTranscodeSubpath())),
-              (str(Config.defaultMovieTranscodeSubpath()),
-               str(Config.defaultMovieTranscodeSubpath()))],
-            # TV transcode subpath
-            [ ('', str(Config.defaultTVTranscodeSubpath())),
-              (str(Config.defaultTVTranscodeSubpath()),
-               str(Config.defaultTVTranscodeSubpath())) ]
+            # Video transcode subpath
+            [ ('', str(Config.defaultVideoTranscodeSubpath())),
+              (str(Config.defaultVideoTranscodeSubpath()),
+               str(Config.defaultVideoTranscodeSubpath()))],
         ]
     )
 )
@@ -250,11 +229,11 @@ def test_config_gen(
         AudioTranscodeSubpath, ExpectedAudioTranscodeSubpath,
         AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
+        VideoArchiver, ExpectedVideoArchiver,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
-        MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,
-        TVTranscodeSubpath, ExpectedTVTranscodeSubpath
+        VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,
 ):
     PatchedWhichFactory(Path.home())
 
@@ -313,12 +292,12 @@ def test_config_gen(
                 getValueKey(AudioQuality, Config.qualities()),
                 defaultInputOrPath(AudioTranscodeSubpath),
                 getValueKey(AudioTagger, Config.audioTaggers()),
-                getValueKey(VideoRipper, Config.videoRippers()),
+                getValueKey(VideoArchiver, Config.videoArchivers()),
                 defaultInputOrPath(VideoArchiveSubpath),
+                getValueKey(VideoRipper, Config.videoRippers()),
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
                 getValueKey(VideoQuality, Config.qualities()),
-                defaultInputOrPath(MovieTranscodeSubpath),
-                defaultInputOrPath(TVTranscodeSubpath)
+                defaultInputOrPath(VideoTranscodeSubpath),
             ]
         )
 
@@ -350,16 +329,12 @@ def test_config_gen(
                 'tagger': str(sh.which(ExpectedAudioTagger)).strip(),
             },
             'video': {
-                'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
+                'archiver': str(sh.which(ExpectedVideoArchiver)).strip(),
                 'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
+                'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
                 'quality': ExpectedVideoQuality,
-                'movies': {
-                    'transcode_output_dir': str(BaseOutputDir / ExpectedMovieTranscodeSubpath),
-                },
-                'tv': {
-                    'transcode_output_dir': str(BaseOutputDir / ExpectedTVTranscodeSubpath),
-                },
+                'transcode_output_dir': str(BaseOutputDir / ExpectedVideoTranscodeSubpath),
             },
         }
 
@@ -397,15 +372,11 @@ def test_config_dict(
         },
         'video': {
             'quality': 'Low',
+            'archiver': '/usr/bin/dd',
+            'archive_output_dir': '/home/me/archive/video',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
-            'archive_output_dir': '/home/me/archive/video',
-            'tv': {
-                'transcode_output_dir': '/home/me/movies',
-            },
-            'movies': {
-                'transcode_output_dir': '/home/me/tv',
-            }
+            'transcode_output_dir': '/home/me/movies',
         }
     }
 
@@ -478,6 +449,10 @@ def test_api(
     assert DefaultConfig.getAudioTaggerType() == ExpectedAudioTaggerType
     assert DefaultConfig.getAudioTaggerCommand() == ExpectedAudioTaggerCommand
 
+    ExpectedVideoArchiverType = Path(
+        DefaultConfig._items['video']['archiver']
+    ).name
+    ExpectedVideoArchiverCommand = DefaultConfig._items['video']['archiver']
     ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
     ExpectedVideoRipperCommand = DefaultConfig._items['video']['ripper']
     ExpectedVideoTranscoderType = (
@@ -485,6 +460,8 @@ def test_api(
     )
     ExpectedVideoTranscoderCommand = DefaultConfig._items['video']['transcoder']
     ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
+    assert DefaultConfig.getVideoArchiverType() == ExpectedVideoArchiverType
+    assert DefaultConfig.getVideoArchiverCommand() == ExpectedVideoArchiverCommand
     assert DefaultConfig.getVideoRipperType() == ExpectedVideoRipperType
     assert DefaultConfig.getVideoRipperCommand() == ExpectedVideoRipperCommand
     assert DefaultConfig.getVideoTranscoderType() == ExpectedVideoTranscoderType
@@ -609,15 +586,11 @@ def test_partial_config_gen(
             },
             'video': {
                 'quality': '',
-                'ripper': '',
+                'archiver': '',
                 'archive_output_dir': '',
+                'ripper': '',
                 'transcoder': '',
-                'tv': {
-                    'transcode_output_dir': ''
-                },
-                'movies': {
-                    'transcode_output_dir': ''
-                }
+                'transcode_output_dir': ''
             }
         }
 
@@ -732,12 +705,12 @@ def test_reconfig_bad_input(
                 getValueKey('Low', Config.qualities()), # Audio quality
                 '',  # Default audio transcode path
                 '',  # Default audio tagger
-                '',  # Default video ripper
+                '',  # Default video archiver
                 '',  # Default video archive path
+                '',  # Default video ripper
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
-                '',  # Default movie transcode path
-                ''   # Default TV transcode path
+                '',  # Default video transcode path
             ]
         )
 

@@ -225,6 +225,26 @@ class Config:
         return Taggers[AudioTranscoder]
 
     @classmethod
+    def videoArchivers(cls):
+        """ Return all supported video archivers.
+
+        :param cls: The Config class
+        :returns: Supported audio archivers
+
+        """
+        return [ 'dd' ]
+
+    @classmethod
+    def defaultVideoArchiver(cls):
+        """ Return the default video archiver.
+
+        :param cls: The Config class
+        :returns: The default video archiver
+
+        """
+        return cls.videoArchivers()[0]
+
+    @classmethod
     def videoRippers(cls):
         """ Return all supported video rippers.
 
@@ -275,26 +295,15 @@ class Config:
         return cls.videoTranscoders()[0]
 
     @classmethod
-    def defaultMovieTranscodeSubpath(cls):
+    def defaultVideoTranscodeSubpath(cls):
         """Return the default subpath under the base path for transcoded
-        movies.
+        videos.
 
         :param cls: The Config class
-        :returns: The default subpath for transcoded movies
+        :returns: The default subpath for transcoded videos
 
         """
-        return Path('video') / 'movies'
-
-    @classmethod
-    def defaultTVTranscodeSubpath(cls):
-        """Return the default subpath under the base path for transcoded
-        television shows.
-
-        :param cls: The Config class
-        :returns: The default subpath for transcoded television shows
-
-        """
-        return Path('video') / 'tv'
+        return Path('video')
 
     def __init__(self):
         """Construct a Config object.  This reads config items from a hierarchy
@@ -371,6 +380,12 @@ class Config:
 
     def getAudioTranscodeDir(self) -> str:
         return self._items['audio']['transcode_output_dir']
+
+    def getVideoArchiverType(self) -> str:
+        return Path(self._items['video']['archiver']).name
+
+    def getVideoArchiverCommand(self) -> str:
+        return self._items['video']['archiver']
 
     def getVideoRipperType(self) -> str:
         return Path(self._items['video']['ripper']).name
@@ -549,17 +564,18 @@ class Config:
                 )[1]
             )).strip()
 
-
-        VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
-        if VideoRippers:
-            DefaultVideoRipper = (self.defaultVideoRipper()
-                                  if self.defaultVideoRipper() in VideoRippers
-                                  else VideoRippers[0])
-            self._items['video']['ripper'] = str(sh.which(
+        VideoArchivers = [Archiver for Archiver in self.videoArchivers()
+                          if found(Archiver)]
+        if VideoArchivers:
+            DefaultVideoArchiver = (self.defaultVideoArchiver()
+                                    if self.defaultVideoArchiver()
+                                    in VideoArchivers
+                                    else VideoArchivers[0])
+            self._items['video']['archiver'] = str(sh.which(
                 utils.menu(
-                    'Default video ripper',
-                    VideoRippers,
-                    self.getVideoRipperType() or DefaultVideoRipper
+                    'Default video archiver',
+                    VideoArchivers,
+                    self.getVideoArchiverType() or DefaultVideoArchiver
                 )[1]
             )).strip()
 
@@ -574,6 +590,19 @@ class Config:
                      str(DefaultVideoArchiveOutputDirectory))
                 )
             )
+
+        VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
+        if VideoRippers:
+            DefaultVideoRipper = (self.defaultVideoRipper()
+                                  if self.defaultVideoRipper() in VideoRippers
+                                  else VideoRippers[0])
+            self._items['video']['ripper'] = str(sh.which(
+                utils.menu(
+                    'Default video ripper',
+                    VideoRippers,
+                    self.getVideoRipperType() or DefaultVideoRipper
+                )[1]
+            )).strip()
 
         VideoTranscoders = [Coder for Coder in self.videoTranscoders()
                             if found(Coder)]
@@ -598,21 +627,11 @@ class Config:
             )
 
             DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultMovieTranscodeSubpath())
-            self._items['video']['movies']['transcode_output_dir'] = (
+                                   self.defaultVideoTranscodeSubpath())
+            self._items['video']['transcode_output_dir'] = (
                 utils.query(
-                    'Default movie transcode directory',
-                    (self._items['video']['movies']['transcode_output_dir'] or
-                     str(DefaultTranscodeDir))
-                )
-            )
-
-            DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultTVTranscodeSubpath())
-            self._items['video']['tv']['transcode_output_dir'] = (
-                utils.query(
-                    'Default TV transcode directory',
-                    (self._items['video']['tv']['transcode_output_dir'] or
+                    'Default transcode directory',
+                    (self._items['video']['transcode_output_dir'] or
                      str(DefaultTranscodeDir))
                 )
             )
@@ -653,15 +672,11 @@ class Config:
             },
             'video': {
                 'quality': '',
+                'archiver': '',
                 'ripper': '',
                 'archive_output_dir': '',
                 'transcoder': '',
-                'tv': {
-                    'transcode_output_dir': '',
-                },
-                'movies': {
-                    'transcode_output_dir': '',
-                }
+                'transcode_output_dir': '',
             }
         }
 

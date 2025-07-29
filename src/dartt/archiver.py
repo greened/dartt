@@ -146,8 +146,80 @@ class CDParanoiaArchiver(AudioArchiver):
         return ArchivedPath
 
 
+class DDArchiver(VideoArchiver):
+    def __init__(
+            self,
+            Config: config.Config
+    ):
+        super().__init__(Config)
+        self._DD = Config.getVideoArchiverCommand()
+        self._ArchivePath = Path(Config.getVideoArchiveDir())
+
+    def getArchivedPath(self, Disc) -> Path:
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = Result / f'Disc {Disc.getNum()}.iso'
+
+        return Result
+
+    def archive(self, Disc: VideoDisc) -> Path:
+        with TemporaryDirectory() as TempDir:
+            with chdir(TempDir):
+                ArchivedPath = self.getArchivedPath(Disc)
+                if (ArchivedPath.exists() and not
+                    utils.yesno('Disc already archived, rip again')):
+                    return None
+
+                Num512ByteSectors = int(
+                    utils.captureCommand(
+                        f'/sbin/blockdev --getsz {Disc.getDevicePath()}'
+                    )
+                )
+
+                BlockSize = int(
+                    utils.captureCommand(
+                        f'/sbin/blockdev --getbsz {Disc.getDevicePath()}'
+                    )
+                )
+
+                NumBytes = Num512ByteSectors * 512
+
+                assert NumBytes % BlockSize == 0
+
+                NumBlocks = NumBytes // BlockSize
+
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+
+                Cmd = [
+                    self._DD,
+                    f'if={Disc.getDevicePath()}',
+                    f'of={str(ArchivedPath)}',
+                    f'bs={BlockSize}',
+                    f'count={NumBlocks}',
+                    'status=progress'
+                ]
+                subprocess.run(Cmd)
+
+                assert ArchivedPath.exists()
+
+                return ArchivedPath
+
+
 def createAudioArchiver(Config: config.Config):
     if (Config.getAudioArchiverType() == 'cdparanoia'):
         return CDParanoiaArchiver(Config)
 
     raise RuntimeError(f'Unknown audio archiver {Config.getAudioArchiverType()}')
+
+
+def createVideoArchiver(Config: config.Config):
+    if (Config.getVideoArchiverType() == 'dd'):
+        return DDArchiver(Config)
+
+    raise RuntimeError(f'Unknown video archiver {Config.getVideoArchiverType()}')

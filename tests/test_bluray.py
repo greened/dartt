@@ -85,13 +85,14 @@ def test_bluray_open_no_xml(
 def test_bluray_get_name_and_season(
         fs,
         DefaultConfig,
+        DefaultBDDevice,
         Separator,
         Tag,
         ExpectedName,
         ExpectedSeason,
 ):
     Mock = common.MockBDTree(NoXML=False, SepChar=Separator, Suffix=Tag)
-    Disc = BluRay(Mock._Dict)
+    Disc = BluRay(Mock._Dict, DefaultBDDevice)
 
     Name, Season = Disc.getNameAndSeason()
 
@@ -113,6 +114,7 @@ def test_bluray_get_name_and_season_no_metadata(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultBDDevice,
         Separator,
         Tag,
         ExpectedName,
@@ -128,7 +130,7 @@ def test_bluray_get_name_and_season_no_metadata(
 
         M.setattr('builtins.input', genInput)
 
-        Disc = BluRay(dict())
+        Disc = BluRay(dict(), DefaultBDDevice)
 
         Name, Season = Disc.getNameAndSeason()
 

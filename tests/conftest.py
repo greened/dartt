@@ -247,7 +247,8 @@ def DefaultConfig(
         },
         'video': {
             'quality': 'Very High',
-            'ripper': 'makemkvcon',
+            'archiver': '/usr/bin/dd',
+            'ripper': '/usr/bing/makemkvcon',
             'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
             'tv': {
@@ -291,6 +292,7 @@ def DefaultDDConfig(
         },
         'video': {
             'quality': 'Very High',
+            'archiver': '/usr/bin/dd',
             'ripper': '/usr/bin/dd',
             'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
@@ -924,6 +926,7 @@ def BDRipSubprocessMapFactory(
     """Return a factory to create a command map for BD ripper tests.
 
     :param DDSubprocessMapFactory: Factory for dd MockCommand.
+    :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
     :returns: A factory to generate the MockCommand dictionary.
 
     """
