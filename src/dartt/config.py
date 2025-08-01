@@ -232,7 +232,7 @@ class Config:
         :returns: Supported audio archivers
 
         """
-        return [ 'dd' ]
+        return [ 'dd', 'makemkvcon' ]
 
     @classmethod
     def defaultVideoArchiver(cls):
@@ -242,7 +242,7 @@ class Config:
         :returns: The default video archiver
 
         """
-        return cls.videoArchivers()[0]
+        return cls.videoArchivers()[1]
 
     @classmethod
     def videoRippers(cls):
@@ -386,6 +386,12 @@ class Config:
 
     def getVideoArchiverCommand(self) -> str:
         return self._items['video']['archiver']
+
+    def shouldCreateISOArchive(self) -> str:
+        return self._items['video']['archive_iso'] == 'Yes'
+
+    def getXorrisofsCommand(self) -> str:
+        return self._items['video']['xorrisofs']
 
     def getVideoRipperType(self) -> str:
         return Path(self._items['video']['ripper']).name
@@ -566,6 +572,7 @@ class Config:
 
         VideoArchivers = [Archiver for Archiver in self.videoArchivers()
                           if found(Archiver)]
+
         if VideoArchivers:
             DefaultVideoArchiver = (self.defaultVideoArchiver()
                                     if self.defaultVideoArchiver()
@@ -579,17 +586,33 @@ class Config:
                 )[1]
             )).strip()
 
-            DefaultVideoArchiveOutputDirectory = (
-                self._items['base_output_dir'] /
-                self.defaultVideoArchiveSubpath()
-            )
-            self._items['video']['archive_output_dir'] = (
-                utils.query(
-                    'Archive directory',
-                    (self._items['video']['archive_output_dir'] or
-                     str(DefaultVideoArchiveOutputDirectory))
+            if self._items['video']['archiver']:
+                DefaultVideoArchiveOutputDirectory = (
+                    self._items['base_output_dir'] /
+                    self.defaultVideoArchiveSubpath()
                 )
-            )
+                self._items['video']['archive_output_dir'] = (
+                    utils.query(
+                        'Archive directory',
+                        (self._items['video']['archive_output_dir'] or
+                         str(DefaultVideoArchiveOutputDirectory))
+                    )
+                )
+
+                ArchiverIsDD = (
+                    'Yes' if Path(self._items['video']['archiver']).name == 'dd'
+                    else 'No'
+                )
+                self._items['video']['archive_iso'] = ArchiverIsDD
+
+                if found('xorrisofs'):
+                    self._items['video']['xorrisofs'] = str(
+                        sh.which('xorrisofs')
+                    ).strip()
+
+                    if (ArchiverIsDD == 'No' and
+                        utils.yesno('Create ISO disc image', DefaultYes=True)):
+                        self._items['video']['archive_iso'] = 'Yes'
 
         VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
         if VideoRippers:

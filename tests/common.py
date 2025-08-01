@@ -246,6 +246,7 @@ class MockBDTree(MockFSTree):
 
 type MockCDParanoiaSubprocessConstructorArg = Sequence[MockDiscIDTrack]
 type MockDDSubprocessConstructorArg = MockBDTree
+type MockMakeMKVConSubprocessConstructorArg = MockBDTree
 type MockFlacSubprocessConstructorArg = Any
 type MockMetaFlacSubprocessConstructorArg = Sequence[Dict[str, str]]
 
@@ -374,6 +375,87 @@ class MockDDSubprocess(MockSubprocess):
         assert Output
 
         Path(Output).touch()
+
+
+class MockMakeMKVConSubprocess(MockSubprocess):
+    def __init__(self, BD: MockBDTree):
+        super().__init__()
+        self._BD = BD
+
+    def run(self, Args: Sequence[str]):
+        ext = 'iso'
+
+        Backup = False
+        Output = None
+        Type = None
+        Device = None
+        Decrypt =  False
+
+        assert Args[0] == '/usr/bin/makemkvcon'
+
+        for Arg in Args[1:]:
+            if Arg == 'backup':
+                Backup = True
+            elif Arg.startswith('disc:'):
+                Type, Device = Arg.split(':')
+            elif Arg == '--decrypt':
+                Decrypt = True
+            elif Arg == 'info' or Arg == 'mkv' or Arg == 'f' or Arg == 'reg':
+                raise RuntimeError(f'makemkvcon command {Arg} not tested')
+            elif Arg.startswith('-'):
+                raise RuntimeError(f'makemkvcon option {Arg} not tested')
+            else:
+                Output = Path(Arg)
+
+        assert Type == 'disc'
+        assert Device
+        assert Output
+
+        if Backup:
+            assert Decrypt, 'Encrypted backup not tested'
+            Output.mkdir(parents=True, exist_ok=True)
+            (Output / 'BDMV').mkdir()
+            (Output / 'CERTIFICATE').mkdir()
+            (Output / 'MAKEMKV').mkdir()
+
+
+class MockXorrisofsSubprocess(MockSubprocess):
+    def __init__(self):
+        super().__init__()
+
+    def run(self, Args: Sequence[str]):
+        Input = None
+        Output = None
+
+        assert Args[0] == '/usr/bin/xorrisofs'
+
+        for Arg in Args[1:]:
+            if Arg == '-o':
+                Output = True
+            elif Arg.startswith('-'):
+                raise RuntimeError(f'xorrisofs option {Arg} not recognized')
+            else:
+                if Output and not isinstance(Output, Path):
+                    Output = Path(Arg)
+                else:
+                    if Input:
+                        raise RuntimeError(
+                            f'xorrisofs option {Arg} not recognized, Input: '
+                            f'{Input}, Output: {Output}'
+                        )
+                    Input = Path(Arg)
+
+        assert Input
+        assert Input.exists()
+
+        assert Output
+        assert isinstance(Output, Path)
+        assert Output.suffix == '.iso'
+
+        print(f'Running xorrisofs {Input} -o {Output}')
+
+        Output.parent.mkdir(parents=True, exist_ok=True)
+        Output.touch()
 
 
 class MockFlacSubprocess(MockSubprocess):

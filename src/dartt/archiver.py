@@ -211,6 +211,96 @@ class DDArchiver(VideoArchiver):
                 return ArchivedPath
 
 
+class MakeMKVConArchiver(VideoArchiver):
+    def __init__(
+            self,
+            Config: config.Config
+    ):
+        super().__init__(Config)
+        self._MakeMKVCon = Config.getVideoArchiverCommand()
+        self._ArchivePath = Path(Config.getVideoArchiveDir())
+        self._CreateISO = Config.shouldCreateISOArchive()
+        if self._CreateISO:
+            self._Xorrisofs = Config.getXorrisofsCommand()
+
+    def getArchivedPath(self, Disc) -> Path:
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        if self._CreateISO:
+            Result = Result / f'Disc {Disc.getNum()}.iso'
+        else:
+            Result = Result / f'Disc {Disc.getNum()}'
+
+        return Result
+
+    def archive(self, Disc: VideoDisc) -> Path:
+        with TemporaryDirectory() as TempDir:
+            with chdir(TempDir):
+                ArchivedPath = self.getArchivedPath(Disc)
+                if ArchivedPath.exists():
+                    if not utils.yesno('Disc already archived, archive again'):
+                        return None
+
+                    if ArchivedPath.is_dir():
+                        shutil.rmtree(ArchivedPath)
+                    else:
+                        ArchivedPath.unlink()
+
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+
+                OutputDir = Path(TempDir) / 'backup'
+
+                Cmd = [
+                    self._MakeMKVCon,
+                    f'backup',
+                    f'--decrypt',
+                    f'disc:{Disc.getDevicePath()}',
+                    f'{OutputDir}',
+                ]
+                subprocess.run(Cmd)
+
+                assert OutputDir.exists()
+                assert OutputDir.is_dir()
+
+                if not self._CreateISO:
+                    shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
+                    assert ArchivedPath.exists()
+                    assert ArchivedPath.is_dir()
+                    assert (ArchivedPath / 'BDMV').exists()
+                    assert (ArchivedPath / 'BDMV').is_dir()
+                    assert (ArchivedPath / 'CERTIFICATE').exists()
+                    assert (ArchivedPath / 'CERTIFICATE').is_dir()
+                    assert (ArchivedPath / 'MAKEMKV').exists()
+                    assert (ArchivedPath / 'MAKEMKV').is_dir()
+
+                    return ArchivedPath
+
+                ISOPath = Path(TempDir) / 'backup.iso'
+                Cmd = [
+                    self._Xorrisofs,
+                    '-o',
+                    str(ISOPath),
+                    str(OutputDir),
+                ]
+                subprocess.run(Cmd)
+
+                assert ISOPath.exists()
+                assert ISOPath.is_file()
+
+                shutil.copy(ISOPath, ArchivedPath)
+
+                assert ArchivedPath.exists()
+                assert ArchivedPath.is_file()
+
+                return ArchivedPath
+
+
 def createAudioArchiver(Config: config.Config):
     if (Config.getAudioArchiverType() == 'cdparanoia'):
         return CDParanoiaArchiver(Config)
@@ -221,5 +311,7 @@ def createAudioArchiver(Config: config.Config):
 def createVideoArchiver(Config: config.Config):
     if (Config.getVideoArchiverType() == 'dd'):
         return DDArchiver(Config)
+    elif (Config.getVideoArchiverType() == 'makemkvcon'):
+        return MakeMKVConArchiver(Config)
 
     raise RuntimeError(f'Unknown video archiver {Config.getVideoArchiverType()}')

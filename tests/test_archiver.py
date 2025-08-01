@@ -22,6 +22,7 @@
 
 import itertools
 from pathlib import Path
+import pyfakefs
 import pytest
 import sh
 from typing import Any, Callable, Dict, Iterable, Sequence
@@ -30,7 +31,7 @@ import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.archiver import CDParanoiaArchiver, DDArchiver
+from dartt.archiver import CDParanoiaArchiver, DDArchiver, MakeMKVConArchiver
 import dartt.transcoder as transcoder
 import dartt.utils as utils
 
@@ -208,7 +209,7 @@ def PatchedDefaultArchiveSubprocess(
 
 
 @pytest.fixture
-def BDArchiveSubprocessMapFactory(
+def BDDDArchiveSubprocessMapFactory(
         DDSubprocessMapFactory,
         BlockdevSubprocessMapFactory,
 ) -> Callable[
@@ -252,9 +253,9 @@ def BDArchiveSubprocessMapFactory(
 
 
 @pytest.fixture
-def PatchedBDArchiveSubprocessFactory(
+def PatchedBDDDArchiveSubprocessFactory(
         PatchedSubprocessFactory,
-        BDArchiveSubprocessMapFactory,
+        BDDDArchiveSubprocessMapFactory,
 ) -> Callable[
     [
         common.MockDDSubprocessConstructorArg,
@@ -264,7 +265,7 @@ def PatchedBDArchiveSubprocessFactory(
     """Return a factory to patch subprocess.run for archiver tests.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run.
-    :param BDArchiveSubprocessMapFactory: Factory to create command map.
+    :param BDDDArchiveSubprocessMapFactory: Factory to create command map.
 
     :returns: A factory to patch subprocess.run for archiver tests.
 
@@ -278,7 +279,7 @@ def PatchedBDArchiveSubprocessFactory(
         :returns: The command map.
 
         """
-        Map = BDArchiveSubprocessMapFactory(DDFactoryArg)
+        Map = BDDDArchiveSubprocessMapFactory(DDFactoryArg)
         PatchedSubprocessFactory(Map)
         return Map
 
@@ -286,8 +287,8 @@ def PatchedBDArchiveSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultBDArchiveSubprocess(
-        PatchedBDArchiveSubprocessFactory,
+def PatchedDefaultBDDDArchiveSubprocess(
+        PatchedBDDDArchiveSubprocessFactory,
         DefaultBDTree,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
@@ -300,10 +301,111 @@ def PatchedDefaultBDArchiveSubprocess(
     :returns: The command map.
 
     """
-    return PatchedBDArchiveSubprocessFactory(DDFactoryArg=DefaultBDTree)
+    return PatchedBDDDArchiveSubprocessFactory(DDFactoryArg=DefaultBDTree)
+
+
+@pytest.fixture
+def BDMakeMKVConArchiveSubprocessMapFactory(
+        MakeMKVConSubprocessMapFactory,
+        XorrisofsSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for archive tests.
+
+    :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon subprocess map
+    :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
+    :returns: A command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param MakeMKVConFactoryArg: Constructor argument for dd.
+        :returns: A comamnd map for archiver tests.
+
+        """
+
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    MakeMKVConSubprocessMapFactory,
+                    XorrisofsSubprocessMapFactory,
+                ],
+                [
+                    MakeMKVConFactoryArg,
+                    None,
+                ],
+        ):
+            Map = Factory(FactoryArg) if FactoryArg else Factory()
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedBDMakeMKVConArchiveSubprocessFactory(
+        PatchedSubprocessFactory,
+        BDMakeMKVConArchiveSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for archiver tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param BDMakeMKVConArchiveSubprocessMapFactory: Factory to create command
+           map.
+
+    :returns: A factory to patch subprocess.run for archiver tests.
+
+    """
+    def makeCombinedSubprocess(
+            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for archiver tests.
+
+        :param MakeMKVConFactoryArg: Constructor args for dd.
+        :returns: The command map.
+
+        """
+        Map = BDMakeMKVConArchiveSubprocessMapFactory(MakeMKVConFactoryArg)
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultBDMakeMKVConArchiveSubprocess(
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        DefaultBDTree,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for archiver tests.
+    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDMakeMKVConArchiveSubprocessFactory(
+        MakeMKVConFactoryArg=DefaultBDTree
+    )
 
 
 def test_archive(
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
@@ -338,6 +440,7 @@ def test_archive(
 
 
 def test_archive_lossy(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -380,6 +483,7 @@ def test_archive_lossy(
 
 
 def test_rearchive(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -429,6 +533,7 @@ def test_rearchive(
 
 
 def test_rearchive_no(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -467,15 +572,16 @@ def test_rearchive_no(
     assert CueFile.stat().st_size == 0
 
 
-def test_bd_archive(
-        DefaultConfig,
+def test_bd_dd_archive(
+        fs,
+        DefaultDDConfig,
         DefaultBD,
-        PatchedDefaultBDArchiveSubprocess,
+        PatchedDefaultBDDDArchiveSubprocess,
 ):
     """Test that basic video archiving works."""
-    Archiver = DDArchiver(DefaultConfig)
+    Archiver = DDArchiver(DefaultDDConfig)
 
-    ArchivePath = Path(DefaultConfig.getVideoArchiveDir())
+    ArchivePath = Path(DefaultDDConfig.getVideoArchiveDir())
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
@@ -486,17 +592,18 @@ def test_bd_archive(
     assert ArchivedFile.exists()
 
 
-def test_bd_rearchive(
+def test_bd_dd_rearchive(
+        fs,
         monkeypatch,
-        DefaultConfig,
+        DefaultDDConfig,
         DefaultBD,
         InputSequenceFactory,
-        PatchedDefaultBDArchiveSubprocess,
+        PatchedDefaultBDDDArchiveSubprocess,
 ):
     """Test that archiving an existing file works.
 
     """
-    Archiver = DDArchiver(DefaultConfig)
+    Archiver = DDArchiver(DefaultDDConfig)
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
@@ -521,15 +628,16 @@ def test_bd_rearchive(
     assert ArchivedFile.exists()
 
 
-def test_bd_rearchive_no(
+def test_bd_dd_rearchive_no(
+        fs,
         monkeypatch,
-        DefaultConfig,
+        DefaultDDConfig,
         DefaultBD,
         InputSequenceFactory,
-        PatchedDefaultBDArchiveSubprocess,
+        PatchedDefaultBDDDArchiveSubprocess,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
-    Archiver = DDArchiver(DefaultConfig)
+    Archiver = DDArchiver(DefaultDDConfig)
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
@@ -549,5 +657,125 @@ def test_bd_rearchive_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedFile = Archiver.archive(DefaultBD)
+
+
+@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+def test_bd_makemkvcon_archive(
+        fs,
+        ArchiveISO,
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    """Test that basic video archiving works."""
+    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+
+    ArchivePath = Path(DefaultMakeMKVConConfig.getVideoArchiveDir())
+
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+
+    ArchivedFile = Archiver.archive(DefaultBD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
+
+    if ArchiveISO == 'Yes':
+        assert ArchivedFile.suffix == '.iso'
+        assert ArchivedFile.is_file()
+    else:
+        assert ArchivedFile.suffix != '.iso'
+        assert ArchivedFile.is_dir()
+
+
+@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+def test_bd_makemkvcon_rearchive(
+        fs,
+        ArchiveISO,
+        monkeypatch,
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        InputSequenceFactory,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    """Test that archiving an existing file works.
+
+    """
+    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+
+    # Make the archive exist.
+    ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
+    if ArchiveISO == 'Yes':
+        ExpectedArchivedFile.touch()
+    else:
+        ExpectedArchivedFile.mkdir()
+
+    # Say that we want to re-archive existing discs.
+    Input = InputSequenceFactory(['y'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    monkeypatch.setattr('builtins.input', genInput)
+
+    Tags = {}
+    ArchivedFile = Archiver.archive(DefaultBD)
+    assert ArchivedFile == ExpectedArchivedFile
+    assert ArchivedFile.exists()
+
+    if ArchiveISO == 'Yes':
+        assert ExpectedArchivedFile.suffix == '.iso'
+        assert ExpectedArchivedFile.is_file()
+    else:
+        assert ExpectedArchivedFile.suffix != '.iso'
+        assert ExpectedArchivedFile.is_dir()
+
+
+@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+def test_bd_makemkvcon_rearchive_no(
+        fs,
+        ArchiveISO,
+        monkeypatch,
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        InputSequenceFactory,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    """Test that choosing not to rearchive does not generate a new archive."""
+
+    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+
+    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+
+    # Make the archive exit.
+    ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
+    if ArchiveISO == 'Yes':
+        ExpectedArchivedFile.touch()
+    else:
+        ExpectedArchivedFile.mkdir()
+
+    # Say that we want to skip re-archiving existing discs.
+    Input = InputSequenceFactory(['n'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    monkeypatch.setattr('builtins.input', genInput)
+
+    ArchivedFile = Archiver.archive(DefaultBD)
     assert not ArchivedFile
     assert ExpectedArchivedFile.exists()
+
+    if ArchiveISO == 'Yes':
+        assert ExpectedArchivedFile.suffix == '.iso'
+        assert ExpectedArchivedFile.is_file()
+    else:
+        assert ExpectedArchivedFile.suffix != '.iso'
+        assert ExpectedArchivedFile.is_dir()

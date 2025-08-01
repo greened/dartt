@@ -27,7 +27,7 @@ from pathlib import Path
 import pytest
 import sh
 import tomllib
-from typing import Callable, List, Sequence
+from typing import Callable, Dict, List, Sequence
 
 
 def getValueKey(
@@ -40,24 +40,29 @@ def getValueKey(
     return ''
 
 
-def config_gen_test_product(Values: List[List]) -> List[List]:
-    # Each outer list is a list of values to be tested.  For each outer list,
+def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
+    # Each map entry is a list of values to be tested.  For each such list,
     # iterate over its contents holding the other lists to their first element.
     # This is like a Cartesian product if each of the other lists not being
     # iterated were size one.
 
-    NumLists = len(Values)
-
     OuterResult = []
-    for Index in range(NumLists):
-        for Value in Values[Index]:
+    for Name, Values in TestValues.items():
+        for Value in Values:
             InnerResult = ()
-            for OtherIndex in range(NumLists):
-                if OtherIndex != Index:
-                    print(f'Appending other inner: {Values[OtherIndex][0]}')
-                    InnerResult += Values[OtherIndex][0]
+            for OtherName, OtherValues in TestValues.items():
+                if OtherName != Name:
+                    # By default, just take the first value, only vary the outer
+                    # value.
+                    OtherValue = OtherValues[0]
+                    if Name == 'iso_archive' and OtherName == 'video_archiver':
+                        # Testing Yes/No/xorrisofs not found only makes sense
+                        # with makemkvcon.
+                        OtherValue = ('makemkvcon', 'makemkvcon')
+                    print(f'Appending other inner {OtherName}: {OtherValue}')
+                    InnerResult += OtherValue
                 else:
-                    print(f'Appending this inner: {Value}')
+                    print(f'Appending this inner {Name}: {Value}')
                     InnerResult += Value
             print(f'Appending outer: {InnerResult}')
             OuterResult.append(InnerResult)
@@ -91,6 +96,7 @@ def ConfigDict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
+            'archive_iso': 'Yes',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/video',
@@ -115,7 +121,7 @@ def ConfigInputSequence(
         getValueKey('Low', Config.qualities()), # Audio quality
         '',  # Default audio transcode path
         '',  # Default audio tagger
-        '',  # Default video archiver
+        '0',  # dd video archiver, no ask about ISO image
         '',  # Default video archive path
         '',  # Default video ripper
         '',  # Default video transcoder
@@ -139,76 +145,119 @@ def ConfigInputSequence(
     'AudioTagger, ExpectedAudioTagger,'
     'VideoQuality, ExpectedVideoQuality,'
     'VideoArchiver, ExpectedVideoArchiver,'
+    'Xorrisofs, CreateISOArchive,'
     'VideoRipper, ExpectedVideoRipper,'
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
     'VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,',
 
     config_gen_test_product(
-        [
+        {
             # Musicbrainz
-            [ ('', '', '', ''),
-              ('dartt', '', 'dartt', ["pass", "musicbrainz.org/password"]),
-              ('dartt', '["otherpass", "mbpass"]', 'dartt', ["otherpass",
-                                                             "mbpass"]),
-              ('dartt', '["otherpass", {"test": "bogus"}, "mbpass"]', 'dartt',
-               ["pass", "musicbrainz.org/password"]),
-              ('dartt', 'not non-python code', 'dartt',
-               ["pass", "musicbrainz.org/password"]) ],
+            'musicbrainz': [
+                ('', '', '', ''),
+                ('dartt', '', 'dartt', ["pass", "musicbrainz.org/password"]),
+                ('dartt', '["otherpass", "mbpass"]', 'dartt', ["otherpass",
+                                                               "mbpass"]),
+                ('dartt', '["otherpass", {"test": "bogus"}, "mbpass"]', 'dartt',
+                 ["pass", "musicbrainz.org/password"]),
+                ('dartt', 'not non-python code', 'dartt',
+                 ["pass", "musicbrainz.org/password"])
+            ],
             # Config subpath
-            ([ ('', str(Config.defaultUserConfigSubpath())) ] +
-             [ (str(P), str(P)) for P in Config.userConfigSearchSubpaths() ]),
+            'config_subpath': (
+                [ ('', str(Config.defaultUserConfigSubpath())) ] +
+                [ (str(P), str(P)) for P in Config.userConfigSearchSubpaths() ]
+            ),
             # Audio quality
-            ([ ('', Config.defaultQuality()) ] +
-             [ (Quality, Quality) for Quality in Config.qualities() ]),
+            'audio_quality': (
+                [ ('', Config.defaultQuality()) ] +
+                [ (Quality, Quality) for Quality in Config.qualities() ]
+            ),
             # Audio archiver
-            ([ ('', Config.defaultAudioArchiver()) ] +
-             [ (Archiver, Archiver) for Archiver in Config.audioArchivers() ]),
+            'audio_archiver': (
+                [ ('', Config.defaultAudioArchiver()) ] +
+                [ (Archiver, Archiver) for Archiver in Config.audioArchivers() ]
+            ),
             # Audio ripper
-            ([ ('', Config.defaultAudioRipper()) ] +
-             [ (Ripper, Ripper) for Ripper in Config.audioRippers() ]),
+            'audio_ripper': (
+                [ ('', Config.defaultAudioRipper()) ] +
+                [ (Ripper, Ripper) for Ripper in Config.audioRippers() ]
+            ),
             # Audio ripper delay
-            ([ ('', Config.defaultAudioRipperDelay()) ] +
-             [ (str(Config.defaultAudioRipperDelay()),
-                str(Config.defaultAudioRipperDelay())) ]),
+            'audio_ripper_delay': (
+                [ ('', Config.defaultAudioRipperDelay()) ] +
+                [ (str(Config.defaultAudioRipperDelay()),
+                   str(Config.defaultAudioRipperDelay())) ]
+            ),
             # Audio ripper args
-            ([ ('', []) ] +
-             [ ('-o 10', ['-o', '10']) ]),
+            'audio_ripper_args': (
+                [ ('', []) ] +
+                [ ('-o 10', ['-o', '10']) ]
+            ),
             # Audio archive
-            [ ('', str(Config.defaultAudioArchiveSubpath())),
-              (str(Config.defaultAudioArchiveSubpath()),
-               str(Config.defaultAudioArchiveSubpath())) ],
+            'audio_archive_subpath': [
+                ('', str(Config.defaultAudioArchiveSubpath())),
+                (str(Config.defaultAudioArchiveSubpath()),
+                 str(Config.defaultAudioArchiveSubpath()))
+            ],
             # Audio transcoder
-            ([ ('', Config.defaultAudioTranscoder()) ] +
-             [ (Coder, Coder) for Coder in Config.audioTranscoders() ]),
+            'audio_transcoder': (
+                [ ('', Config.defaultAudioTranscoder()) ] +
+                [ (Coder, Coder) for Coder in Config.audioTranscoders() ]
+            ),
             # Audio transcode subpath
-            [ ('', str(Config.defaultAudioTranscodeSubpath())),
-              (str(Config.defaultAudioTranscodeSubpath()),
-               str(Config.defaultAudioTranscodeSubpath())) ],
+            'audio_transcode_subpath': [
+                ('', str(Config.defaultAudioTranscodeSubpath())),
+                (str(Config.defaultAudioTranscodeSubpath()),
+                 str(Config.defaultAudioTranscodeSubpath()))
+            ],
             # Audio tagger
-            ([ ('', Config.getDefaultAudioTagger(Config.defaultAudioTranscoder())) ] +
-             [ (Tagger, Tagger) for Tagger in Config.audioTaggers() ]),
+            'audio_tagger': (
+                [
+                    ('', Config.getDefaultAudioTagger(
+                        Config.defaultAudioTranscoder())
+                     )
+                ] +
+                [ (Tagger, Tagger) for Tagger in Config.audioTaggers() ]
+            ),
             # Video quality
-            ([ ('', Config.defaultQuality()) ] +
-             [ (Quality, Quality) for Quality in Config.qualities() ]),
+            'video_quality': (
+                [ ('', Config.defaultQuality()) ] +
+                [ (Quality, Quality) for Quality in Config.qualities() ]
+            ),
             # Video archiver
-            ([ ('', Config.defaultVideoArchiver()) ] +
-             [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]),
+            'video_archiver': (
+                [ ('', Config.defaultVideoArchiver()) ] +
+                [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]
+            ),
+            # ISO archive
+            'iso_archive': [
+                ('', ''), ('xorrisofs', 'No'), ('xorrisofs', 'Yes')
+            ],
             # Video ripper
-            ([ ('', Config.defaultVideoRipper()) ] +
-             [ (Ripper, Ripper) for Ripper in Config.videoRippers() ]),
+            'video_ripper': (
+                [ ('', Config.defaultVideoRipper()) ] +
+                [ (Ripper, Ripper) for Ripper in Config.videoRippers() ]
+            ),
             # Video archive
-            [ ('', str(Config.defaultVideoArchiveSubpath())),
-              (str(Config.defaultVideoArchiveSubpath()),
-               str(Config.defaultVideoArchiveSubpath())) ],
+            'video_archive_subpath': [
+                ('', str(Config.defaultVideoArchiveSubpath())),
+                (str(Config.defaultVideoArchiveSubpath()),
+                 str(Config.defaultVideoArchiveSubpath()))
+            ],
             # Video transcoder
-            ([ ('', Config.defaultVideoTranscoder()) ] +
-             [ (Coder, Coder) for Coder in Config.videoTranscoders() ]),
+            'video_transcoder': (
+                [ ('', Config.defaultVideoTranscoder()) ] +
+                [ (Coder, Coder) for Coder in Config.videoTranscoders() ]
+            ),
             # Video transcode subpath
-            [ ('', str(Config.defaultVideoTranscodeSubpath())),
-              (str(Config.defaultVideoTranscodeSubpath()),
-               str(Config.defaultVideoTranscodeSubpath()))],
-        ]
+            'video_transcode_subpath': [
+                ('', str(Config.defaultVideoTranscodeSubpath())),
+                (str(Config.defaultVideoTranscodeSubpath()),
+                 str(Config.defaultVideoTranscodeSubpath()))
+            ],
+        }
     )
 )
 def test_config_gen(
@@ -230,13 +279,18 @@ def test_config_gen(
         AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
         VideoArchiver, ExpectedVideoArchiver,
+        Xorrisofs, CreateISOArchive,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
         VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,
 ):
-    PatchedWhichFactory(Path.home())
+    if not Xorrisofs:
+        print('Disabling find of xorrisofs')
 
+    PatchedWhichFactory(Path.home(), 'xorrisofs' if not Xorrisofs else '')
+
+    print(f'xorrisofs: {Xorrisofs} CreateISOArchive: {CreateISOArchive}')
     with monkeypatch.context() as M:
         # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
@@ -273,6 +327,11 @@ def test_config_gen(
                         '["pass", "musicbrainz.org/password"]'
                     ]
 
+        XorrisofsInput = []
+
+        if Xorrisofs:
+            XorrisofsInput.append('y' if CreateISOArchive == 'Yes' else 'n')
+
         Input = InputSequenceFactory(
             [
                 'y',                # Say that we want to create a config.
@@ -294,6 +353,8 @@ def test_config_gen(
                 getValueKey(AudioTagger, Config.audioTaggers()),
                 getValueKey(VideoArchiver, Config.videoArchivers()),
                 defaultInputOrPath(VideoArchiveSubpath),
+            ] + XorrisofsInput +
+            [
                 getValueKey(VideoRipper, Config.videoRippers()),
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
                 getValueKey(VideoQuality, Config.qualities()),
@@ -310,6 +371,12 @@ def test_config_gen(
         def defaultExpectedOrPath(Subpath: str, DefaultSubpath: str):
             return (str(BaseOutputDir / DefaultSubpath) if Subpath == ''
                     else str(BaseOutputDir / Subpath))
+
+        # By default dd creates an archive.  We won't create an archive if
+        # xorrisofs isn't found or we explicitly said not to do so.
+        ExpectedArchiveISO = 'Yes'
+        if ExpectedVideoArchiver == 'makemkvcon' and CreateISOArchive != 'Yes':
+            ExpectedArchiveISO = 'No'
 
         Expected = {
             'musicbrainz': {
@@ -331,12 +398,16 @@ def test_config_gen(
             'video': {
                 'archiver': str(sh.which(ExpectedVideoArchiver)).strip(),
                 'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
+                'archive_iso': ExpectedArchiveISO,
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
                 'quality': ExpectedVideoQuality,
                 'transcode_output_dir': str(BaseOutputDir / ExpectedVideoTranscodeSubpath),
             },
         }
+
+        if Xorrisofs:
+            Expected['video']['xorrisofs'] = str(sh.which(Xorrisofs)).strip()
 
         ConfigPath = Path.home() / ExpectedConfigSubpath
 
@@ -374,6 +445,7 @@ def test_config_dict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
+            'archive_iso': 'Yes',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/movies',
@@ -453,6 +525,7 @@ def test_api(
         DefaultConfig._items['video']['archiver']
     ).name
     ExpectedVideoArchiverCommand = DefaultConfig._items['video']['archiver']
+    ExpectedShouldCreateISOArchive = True
     ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
     ExpectedVideoRipperCommand = DefaultConfig._items['video']['ripper']
     ExpectedVideoTranscoderType = (
@@ -462,6 +535,7 @@ def test_api(
     ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
     assert DefaultConfig.getVideoArchiverType() == ExpectedVideoArchiverType
     assert DefaultConfig.getVideoArchiverCommand() == ExpectedVideoArchiverCommand
+    assert DefaultConfig.shouldCreateISOArchive() == ExpectedShouldCreateISOArchive
     assert DefaultConfig.getVideoRipperType() == ExpectedVideoRipperType
     assert DefaultConfig.getVideoRipperCommand() == ExpectedVideoRipperCommand
     assert DefaultConfig.getVideoTranscoderType() == ExpectedVideoTranscoderType
@@ -482,6 +556,7 @@ def test_reconfig(
     NewConfigDict['audio']['ripper_delay'] = '5'
     NewConfigDict['audio']['ripper_args'] = ['-o', '20']
     NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
 
     PatchedWhichFactory(Path('/usr'))
 
@@ -623,6 +698,7 @@ def test_reconfig_bad_default(
     NewConfigDict['audio']['quality'] = 'Low'
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
 
     PatchedWhichFactory(Path('/usr'))
 
@@ -668,6 +744,7 @@ def test_reconfig_bad_input(
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['audio']['ripper_args'] = ['-o', '15']
     NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
 
     ConfigDict['audio']['ripper_delay'] = '2'
     ConfigDict['audio']['ripper_args'] = ['-o', '10']
@@ -738,6 +815,7 @@ def test_reconfig_missing_item(
     NewConfigDict['audio']['quality'] = 'Low'
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
 
     PatchedWhichFactory(Path('/usr'))
 

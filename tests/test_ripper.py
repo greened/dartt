@@ -274,7 +274,7 @@ def test_rerip_extra_args(
         ('%', 'Season 1', 'Fake BD % Season 1', None)
     ]
 )
-def test_bd_rip(
+def test_bd_dd_rip(
         Separator,
         Tag,
         ExpectedName,
@@ -283,11 +283,11 @@ def test_bd_rip(
         DefaultDDConfig,
         BDTreeFactory,
         BDFactory,
-        PatchedBDRipSubprocessFactory,
+        PatchedBDDDRipSubprocessFactory,
 ):
     BDTree = BDTreeFactory(NoXML=False, SepChar=Separator, Suffix=Tag)
 
-    PatchedBDRipSubprocessFactory(BDTree)
+    PatchedBDDDRipSubprocessFactory(BDTree)
 
     Ripper = DDRipper(DefaultDDConfig)
 
@@ -320,17 +320,17 @@ def test_bd_rip(
     assert Ripper.getArchivedPath(BD).exists()
 
 
-def test_bd_rerip(
+def test_bd_dd_rerip(
         fs,
         monkeypatch,
         DefaultDDConfig,
         DefaultBD,
         DefaultBDTree,
-        PatchedDefaultBDRipSubprocess,
+        PatchedDefaultBDDDRipSubprocess,
         InputSequenceFactory,
-        PatchedBDRipSubprocessFactory,
+        PatchedBDDDRipSubprocessFactory,
 ):
-    PatchedBDRipSubprocessFactory(DefaultBDTree)
+    PatchedBDDDRipSubprocessFactory(DefaultBDTree)
 
     Ripper = DDRipper(DefaultDDConfig)
 
