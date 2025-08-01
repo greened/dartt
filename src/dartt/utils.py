@@ -25,9 +25,12 @@ Utility functions for common tasks.
 from collections.abc import Mapping, Sequence
 import shlex
 import subprocess
+from typing import Optional
+
 
 def yesno(
-        Msg: str
+        Msg: str,
+        DefaultYes: Optional[bool] = None,
 ) -> bool:
     """Prompt the user with a yes/no question.
 
@@ -35,12 +38,22 @@ def yesno(
     :returns: True if the answer is 'yes,' False otherwise
 
     """
+
+    Default = ''
+    if DefaultYes is not None:
+        if DefaultYes:
+            Default = ' [y]'
+        else:
+            Default = ' [n]'
+
     while True:
-        Answer = input(f'{Msg}? (y/n) ').strip()
+        Answer = input(f'{Msg}? (y/n){Default}: ').strip()
         if Answer.lower() in ["y","yes"]:
             return True
         elif Answer.lower() in ["n","no"]:
             return False
+        elif Answer == '' and DefaultYes is not None:
+            return DefaultYes
 
 def query(
         Msg: str,

@@ -55,6 +55,39 @@ def test_yesno_loop(
 
 
 @pytest.mark.parametrize(
+    'Default,Value,Expected',
+    [
+        (True, 'y', True),
+        (True, 'Y', True),
+        (True, 'yes', True),
+        (True, 'YES', True),
+        (True, '', True),
+        (False, 'y', True),
+        (False, 'Y', True),
+        (False, 'yes', True),
+        (False, 'YES', True),
+        (False, '', False),
+        (True, 'n', False),
+        (True, 'N', False),
+        (True, 'no', False),
+        (True, 'NO', False),
+        (False, 'n', False),
+        (False, 'N', False),
+        (False, 'no', False),
+        (False, 'NO', False),
+    ]
+)
+def test_yesno_default(
+        monkeypatch,
+        Default,
+        Value,
+        Expected
+):
+    monkeypatch.setattr('builtins.input', lambda _: Value)
+    assert utils.yesno(f'Test {Value}', DefaultYes=Default) == Expected
+
+
+@pytest.mark.parametrize(
     'Value',
     ['one', 'two', 'three']
 )
