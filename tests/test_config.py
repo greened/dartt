@@ -696,7 +696,8 @@ def test_partial_config_gen(
                 'archive_output_dir': '',
                 'ripper': '',
                 'transcoder': '',
-                'transcode_output_dir': ''
+                'transcode_output_dir': '',
+                'xorrisofs': str(sh.which('xorrisofs')).strip(),
             }
         }
 

@@ -573,6 +573,11 @@ class Config:
                 )[1]
             )).strip()
 
+        if found('xorrisofs'):
+            self._items['video']['xorrisofs'] = str(
+                sh.which('xorrisofs')
+            ).strip()
+
         VideoArchivers = [Archiver for Archiver in self.videoArchivers()
                           if found(Archiver)]
 
@@ -611,12 +616,9 @@ class Config:
                 ArchiveModeChoices = ['directory']
                 DefaultMode = 'directory'
 
-                if found('xorrisofs'):
+                if self._items['video'].get('xorrisofs'):
                     ArchiveModeChoices.append('iso')
                     DefaultMode = 'iso'
-                    self._items['video']['xorrisofs'] = str(
-                        sh.which('xorrisofs')
-                    ).strip()
 
                 ArchiveModeIndex, ArchiveModeValue = utils.menu(
                     'Archive mode', Choices=ArchiveModeChoices, Default=DefaultMode
@@ -647,12 +649,9 @@ class Config:
                 RipModeChoices = ['directory']
                 DefaultMode = 'directory'
 
-                if found('xorrisofs'):
+                if self._items['video'].get('xorrisofs'):
                     RipModeChoices.append('iso')
                     DefaultMode = 'iso'
-                    self._items['video']['xorrisofs'] = str(
-                        sh.which('xorrisofs')
-                    ).strip()
 
                 RipModeIndex, RipModeValue = utils.menu(
                     'Rip mode', Choices=RipModeChoices, Default=DefaultMode
