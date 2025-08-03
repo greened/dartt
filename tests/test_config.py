@@ -97,7 +97,7 @@ def ConfigDict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
-            'archive_mode': 'iso',
+            'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
             'transcoder': '/usr/bin/HandbrakeCLI',
@@ -393,15 +393,16 @@ def test_config_gen(
             return (str(BaseOutputDir / DefaultSubpath) if Subpath == ''
                     else str(BaseOutputDir / Subpath))
 
-        # By default dd creates an archive.  We won't create an archive if
-        # xorrisofs isn't found or we explicitly said not to do so.
-        ExpectedVideoArchiveMode = 'iso'
+        # By default dd creates an encrypted ISO image.  We won't create an
+        # archive if xorrisofs isn't found or we explicitly said not to do so.
+
+        ExpectedVideoArchiveMode = 'isx'
         if ExpectedVideoArchiver == 'makemkvcon':
             ExpectedVideoArchiveMode = (
                 'directory' if VideoArchiveMode == '' else VideoArchiveMode
             )
 
-        ExpectedVideoRipMode = 'iso'
+        ExpectedVideoRipMode = 'isx'
         if ExpectedVideoRipper == 'makemkvcon':
             ExpectedVideoRipMode = (
                 'directory' if VideoRipMode == '' else VideoRipMode
@@ -475,7 +476,7 @@ def test_config_dict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
-            'archive_mode': 'iso',
+            'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/movies',

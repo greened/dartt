@@ -611,7 +611,7 @@ class Config:
                 else 'No'
             )
             if ArchiverIsDD == 'Yes':
-                self._items['video']['archive_mode'] = 'iso'
+                self._items['video']['archive_mode'] = 'isx'
             else:
                 ArchiveModeChoices = ['directory']
                 DefaultMode = 'directory'
@@ -644,7 +644,7 @@ class Config:
             )
 
             if RipperIsDD == 'Yes':
-                self._items['video']['rip_mode'] = 'iso'
+                self._items['video']['rip_mode'] = 'isx'
             else:
                 RipModeChoices = ['directory']
                 DefaultMode = 'directory'

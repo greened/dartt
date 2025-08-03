@@ -164,7 +164,7 @@ class DDArchiver(VideoArchiver):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        Result = Result / f'Disc {Disc.getNum()}.iso'
+        Result = Result / f'Disc {Disc.getNum()}.isx'
 
         return Result
 

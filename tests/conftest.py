@@ -300,9 +300,9 @@ def ToolConfig(
             'video': {
                 'quality': 'Very High',
                 'archiver': '/usr/bin/dd',
-                'archive_iso': 'Yes',
+                'archive_mode': 'isx',
                 'ripper': '/usr/bin/dd',
-                'rip_mode': 'iso',
+                'rip_mode': 'isx',
                 'archive_output_dir': str(Path.home() / 'archive/video'),
                 'transcoder': 'HandbrakeCLI',
                 'transcode_output_dir': str(Path.home() / 'videos'),

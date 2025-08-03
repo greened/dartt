@@ -305,7 +305,7 @@ class DDRipper(VideoRipper):
         self._ArchivePath = Path(Config.getVideoArchiveDir())
 
     def getRippedPath(self, TempDir) -> Path:
-        RippedPath = TempDir / f'disc.iso'
+        RippedPath = TempDir / f'disc.isx'
         return RippedPath
 
     def getArchivedPath(self, Disc) -> Path:
@@ -317,7 +317,7 @@ class DDRipper(VideoRipper):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        Result = Result / f'Disc {Disc.getNum()}.iso'
+        Result = Result / f'Disc {Disc.getNum()}.isx'
 
         return Result
 

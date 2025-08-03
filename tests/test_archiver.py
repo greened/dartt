@@ -588,7 +588,7 @@ def test_bd_dd_archive(
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
-    assert ExpectedArchivedFile.suffix == '.iso'
+    assert ExpectedArchivedFile.suffix == '.isx'
 
     ArchivedFile = Archiver.archive(DefaultBD)
     assert ArchivedFile == ExpectedArchivedFile
@@ -613,7 +613,7 @@ def test_bd_dd_rearchive(
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
-    assert ExpectedArchivedFile.suffix == '.iso'
+    assert ExpectedArchivedFile.suffix == '.isx'
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -650,7 +650,7 @@ def test_bd_dd_rearchive_no(
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
 
-    assert ExpectedArchivedFile.suffix == '.iso'
+    assert ExpectedArchivedFile.suffix == '.isx'
 
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)

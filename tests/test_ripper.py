@@ -309,13 +309,13 @@ def test_bd_dd_rip(
             Path(DefaultDDConfig.getVideoArchiveDir()) /
             f'{utils.sanitizeFilename(Name)}' /
             f'{utils.sanitizeFilename(Season)}' /
-            f'Disc {Num}.iso'
+            f'Disc {Num}.isx'
         )
     else:
         ExpectedPath = (
             Path(DefaultDDConfig.getVideoArchiveDir()) /
             f'{utils.sanitizeFilename(Name)}' /
-            f'Disc {Num}.iso'
+            f'Disc {Num}.isx'
         )
 
     assert str(Ripper.getArchivedPath(BD)) == str(ExpectedPath)
@@ -351,7 +351,7 @@ def test_bd_dd_rerip(
         Path(DefaultDDConfig.getVideoArchiveDir()) /
         f'{utils.sanitizeFilename(Name)}' /
         f'{utils.sanitizeFilename(Season)}' /
-        f'Disc {Num}.iso'
+        f'Disc {Num}.isx'
     )
 
     # Make the rip exist.
