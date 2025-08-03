@@ -183,11 +183,116 @@ class CDParanoiaRipper(AudioRipper):
         return Tracks
 
 
-class MakeMKVRipper(VideoRipper):
+class MakeMKVConRipper(VideoRipper):
     def __init__(
-            self
+            self, Config: config.Config
     ):
-        super().__init__()
+        super().__init__(Config)
+        self._Config = Config
+        self._MakeMKVCon = Config.getVideoRipperCommand()
+        self._RipMode = Config.getVideoRipMode()
+        if self._RipMode == 'iso':
+            self._Xorrisofs = Config.getXorrisofsCommand()
+
+    def getRippedPath(self, TempDir) -> Path:
+        RippedPath = TempDir / f'rip'
+
+        if self._RipMode == 'iso':
+            return RippedPath.with_suffix('.iso')
+
+        assert self._RipMode == 'directory'
+        return RippedPath
+
+    def getArchivedPath(self, Disc) -> Path:
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        if self._RipMode == 'iso':
+            Result = Result / f'Disc {Disc.getNum()}.iso'
+        else:
+            assert self._RipMode == 'directory'
+            Result = Result / f'Disc {Disc.getNum()}'
+
+        return Result
+
+    def rip(self, Disc: VideoDisc):
+        with TemporaryDirectory() as TempDir:
+            with chdir(TempDir):
+                ArchivedPath = self.getArchivedPath(Disc)
+                if ArchivedPath.exists():
+                    if not utils.yesno('Disc already ripped, rip again'):
+                        return []
+
+                    if ArchivedPath.is_dir():
+                        shutil.rmtree(ArchivedPath)
+                    else:
+                        ArchivedPath.unlink()
+
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+
+                RippedPath = self.getRippedPath(Path(TempDir))
+
+                Cmd = [
+                    self._MakeMKVCon,
+                    f'backup',
+                    f'--decrypt',
+                    f'disc:{Disc.getDevicePath()}',
+                    f'{RippedPath}',
+                ]
+                subprocess.run(Cmd)
+
+                assert RippedPath.exists()
+                assert RippedPath.is_dir()
+                assert (RippedPath / 'BDMV').exists()
+                assert (RippedPath / 'BDMV').is_dir()
+                assert (RippedPath / 'CERTIFICATE').exists()
+                assert (RippedPath / 'CERTIFICATE').is_dir()
+                assert (RippedPath / 'MAKEMKV').exists()
+                assert (RippedPath / 'MAKEMKV').is_dir()
+
+                if not self._RipMode == 'iso':
+                    shutil.copytree(RippedPath, ArchivedPath, symlinks=True)
+                    assert ArchivedPath.exists()
+                    assert ArchivedPath.is_dir()
+                    assert (ArchivedPath / 'BDMV').exists()
+                    assert (ArchivedPath / 'BDMV').is_dir()
+                    assert (ArchivedPath / 'CERTIFICATE').exists()
+                    assert (ArchivedPath / 'CERTIFICATE').is_dir()
+                    assert (ArchivedPath / 'MAKEMKV').exists()
+                    assert (ArchivedPath / 'MAKEMKV').is_dir()
+
+                    return [Disc]
+
+                assert self._RipMode == 'iso'
+
+                DirPath = RippedPath.with_suffix('')
+                assert str(RippedPath) != str(DirPath)
+
+                # Move name.iso to name.
+                shutil.move(RippedPath, DirPath)
+
+                Cmd = [
+                    self._Xorrisofs,
+                    '-o',
+                    str(RippedPath),
+                    str(DirPath),
+                ]
+                subprocess.run(Cmd)
+
+                assert RippedPath.exists()
+                assert RippedPath.is_file()
+
+                shutil.move(RippedPath, ArchivedPath)
+
+                assert ArchivedPath.exists()
+                assert ArchivedPath.is_file()
+
+                return [Disc]
 
 
 class DDRipper(VideoRipper):
@@ -271,5 +376,7 @@ def createAudioRipper(Config: config.Config):
 def createVideoRipper(Config: config.Config):
     if (Config.getAudioRipperType() == 'dd'):
         return DDRipper(Config)
+    elif (Config.getAudioRipperType() == 'makemkvcon'):
+        return MakeMKVConRipper(Config)
 
     raise RuntimeError(f'Unknown video ripper {Config.getVideoRipperType()}')

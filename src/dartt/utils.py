@@ -96,7 +96,7 @@ def menu(
         Msg: str,
         Choices: Sequence[str],
         Default: str = None
-) -> str:
+) -> tuple:
     """Show the user a menu of choices and prompt for input.
 
     :param Msg: The query message

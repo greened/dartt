@@ -574,11 +574,14 @@ def test_rearchive_no(
 
 def test_bd_dd_archive(
         fs,
-        DefaultDDConfig,
+        ToolConfig,
         DefaultBD,
         PatchedDefaultBDDDArchiveSubprocess,
 ):
     """Test that basic video archiving works."""
+
+    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+
     Archiver = DDArchiver(DefaultDDConfig)
 
     ArchivePath = Path(DefaultDDConfig.getVideoArchiveDir())
@@ -595,7 +598,7 @@ def test_bd_dd_archive(
 def test_bd_dd_rearchive(
         fs,
         monkeypatch,
-        DefaultDDConfig,
+        ToolConfig,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
@@ -603,6 +606,9 @@ def test_bd_dd_rearchive(
     """Test that archiving an existing file works.
 
     """
+
+    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+
     Archiver = DDArchiver(DefaultDDConfig)
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
@@ -631,12 +637,15 @@ def test_bd_dd_rearchive(
 def test_bd_dd_rearchive_no(
         fs,
         monkeypatch,
-        DefaultDDConfig,
+        ToolConfig,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
+
+    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+
     Archiver = DDArchiver(DefaultDDConfig)
 
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
@@ -663,12 +672,21 @@ def test_bd_dd_rearchive_no(
 def test_bd_makemkvcon_archive(
         fs,
         ArchiveISO,
-        DefaultMakeMKVConConfig,
+        ToolConfig,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
 ):
     """Test that basic video archiving works."""
-    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_iso': ArchiveISO,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
 
@@ -693,7 +711,7 @@ def test_bd_makemkvcon_rearchive(
         fs,
         ArchiveISO,
         monkeypatch,
-        DefaultMakeMKVConConfig,
+        ToolConfig,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -701,7 +719,16 @@ def test_bd_makemkvcon_rearchive(
     """Test that archiving an existing file works.
 
     """
-    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_iso': ArchiveISO,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
     ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
@@ -740,14 +767,22 @@ def test_bd_makemkvcon_rearchive_no(
         fs,
         ArchiveISO,
         monkeypatch,
-        DefaultMakeMKVConConfig,
+        ToolConfig,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
 
-    DefaultMakeMKVConConfig['video']['archive_iso'] = ArchiveISO
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_iso': ArchiveISO,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
 

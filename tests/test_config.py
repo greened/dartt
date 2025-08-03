@@ -55,9 +55,10 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
                     # By default, just take the first value, only vary the outer
                     # value.
                     OtherValue = OtherValues[0]
-                    if Name == 'iso_archive' and OtherName == 'video_archiver':
-                        # Testing Yes/No/xorrisofs not found only makes sense
-                        # with makemkvcon.
+                    if (Name == 'iso_archive' and
+                        (OtherName == 'video_archiver' or
+                         OtherName == 'video_ripper')):
+                        # Testing modes only makes sense with makemkvcon.
                         OtherValue = ('makemkvcon', 'makemkvcon')
                     print(f'Appending other inner {OtherName}: {OtherValue}')
                     InnerResult += OtherValue
@@ -98,6 +99,7 @@ def ConfigDict(
             'archive_output_dir': '/home/me/archive/video',
             'archive_iso': 'Yes',
             'ripper': '/usr/bin/makemkvcon',
+            'rip_mode': 'directory',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/video',
         }
@@ -124,6 +126,7 @@ def ConfigInputSequence(
         '0',  # dd video archiver, no ask about ISO image
         '',  # Default video archive path
         '',  # Default video ripper
+        '',  # Default video rip mode
         '',  # Default video transcoder
         getValueKey('High', Config.qualities()), # Video quality
         '',  # Default video transcode path
@@ -145,7 +148,7 @@ def ConfigInputSequence(
     'AudioTagger, ExpectedAudioTagger,'
     'VideoQuality, ExpectedVideoQuality,'
     'VideoArchiver, ExpectedVideoArchiver,'
-    'Xorrisofs, CreateISOArchive,'
+    'Xorrisofs, CreateISOArchive, VideoRipMode,'
     'VideoRipper, ExpectedVideoRipper,'
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
@@ -231,9 +234,11 @@ def ConfigInputSequence(
                 [ ('', Config.defaultVideoArchiver()) ] +
                 [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]
             ),
-            # ISO archive
+            # Xorrisofs, ISO archive, video rip mode
             'iso_archive': [
-                ('', ''), ('xorrisofs', 'No'), ('xorrisofs', 'Yes')
+                ('', '', ''),
+                ('xorrisofs', 'No', 'directory'),
+                ('xorrisofs', 'Yes', 'iso'),
             ],
             # Video ripper
             'video_ripper': (
@@ -279,7 +284,7 @@ def test_config_gen(
         AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
         VideoArchiver, ExpectedVideoArchiver,
-        Xorrisofs, CreateISOArchive,
+        Xorrisofs, CreateISOArchive, VideoRipMode,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
@@ -290,7 +295,9 @@ def test_config_gen(
 
     PatchedWhichFactory(Path.home(), 'xorrisofs' if not Xorrisofs else '')
 
-    print(f'xorrisofs: {Xorrisofs} CreateISOArchive: {CreateISOArchive}')
+    print(f'xorrisofs: {Xorrisofs} CreateISOArchive: {CreateISOArchive} '
+          f'VideoRipper: {VideoRipper} VideoRipMode: {VideoRipMode}')
+
     with monkeypatch.context() as M:
         # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
@@ -332,6 +339,12 @@ def test_config_gen(
         if Xorrisofs:
             XorrisofsInput.append('y' if CreateISOArchive == 'Yes' else 'n')
 
+        VideoRipModeInput = []
+        if ExpectedVideoRipper == 'makemkvcon':
+            # NOTE: This works for xorrisofs not found, since 0 is the default
+            # value (directory).
+            VideoRipModeInput.append('1' if VideoRipMode == 'iso' else '0')
+
         Input = InputSequenceFactory(
             [
                 'y',                # Say that we want to create a config.
@@ -353,9 +366,13 @@ def test_config_gen(
                 getValueKey(AudioTagger, Config.audioTaggers()),
                 getValueKey(VideoArchiver, Config.videoArchivers()),
                 defaultInputOrPath(VideoArchiveSubpath),
+
             ] + XorrisofsInput +
             [
                 getValueKey(VideoRipper, Config.videoRippers()),
+
+            ] + VideoRipModeInput +
+            [
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
                 getValueKey(VideoQuality, Config.qualities()),
                 defaultInputOrPath(VideoTranscodeSubpath),
@@ -377,6 +394,12 @@ def test_config_gen(
         ExpectedArchiveISO = 'Yes'
         if ExpectedVideoArchiver == 'makemkvcon' and CreateISOArchive != 'Yes':
             ExpectedArchiveISO = 'No'
+
+        ExpectedVideoRipMode = 'iso'
+        if ExpectedVideoRipper == 'makemkvcon':
+            ExpectedVideoRipMode = (
+                'directory' if VideoRipMode == '' else VideoRipMode
+            )
 
         Expected = {
             'musicbrainz': {
@@ -400,6 +423,7 @@ def test_config_gen(
                 'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
                 'archive_iso': ExpectedArchiveISO,
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
+                'rip_mode': ExpectedVideoRipMode,
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
                 'quality': ExpectedVideoQuality,
                 'transcode_output_dir': str(BaseOutputDir / ExpectedVideoTranscodeSubpath),
@@ -557,6 +581,7 @@ def test_reconfig(
     NewConfigDict['audio']['ripper_args'] = ['-o', '20']
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
 
@@ -699,6 +724,7 @@ def test_reconfig_bad_default(
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
 
@@ -745,6 +771,7 @@ def test_reconfig_bad_input(
     NewConfigDict['audio']['ripper_args'] = ['-o', '15']
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
 
     ConfigDict['audio']['ripper_delay'] = '2'
     ConfigDict['audio']['ripper_args'] = ['-o', '10']
@@ -785,6 +812,7 @@ def test_reconfig_bad_input(
                 '',  # Default video archiver
                 '',  # Default video archive path
                 '',  # Default video ripper
+                '',  # Default video rip mode
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
                 '',  # Default video transcode path
@@ -816,6 +844,7 @@ def test_reconfig_missing_item(
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
 

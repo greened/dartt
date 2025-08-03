@@ -253,6 +253,7 @@ def DefaultConfig(
             'archiver': '/usr/bin/dd',
             'archive_iso': 'Yes',
             'ripper': '/usr/bing/makemkvcon',
+            'rip_mode': 'directory',
             'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
             'transcode_output_dir': str(Path.home() / 'video'),
@@ -263,86 +264,61 @@ def DefaultConfig(
 
 
 @pytest.fixture
-def DefaultDDConfig(
+def ToolConfig(
         ConfigFactory,
 ) -> Config:
-    """Return a default Config object.
+    """Return a factory to generate a config object using provided tools.
 
     :param ConfigFactory: A factory fixture to generate the Config.
-    :returns: A Config object initialized with defaults appropriate for testing.
+    :returns: A factory to create a config object.
 
     """
-    DefaultConfig = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/password"],
-        },
-        'base_output_dir': str(Path.home()),
-        'audio': {
-            'quality': 'Very High',
-            'archiver': '/usr/bin/cdparanoia',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '0',
-            'ripper_args': [],
-            'archive_output_dir': str(Path.home() / 'archive/audio'),
-            'transcoder': '/usr/bin/flac',
-            'transcode_output_dir': str(Path.home() / 'music'),
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Very High',
-            'archiver': '/usr/bin/dd',
-            'archive_iso': 'Yes',
-            'ripper': '/usr/bin/dd',
-            'archive_output_dir': str(Path.home() / 'archive/video'),
-            'transcoder': 'HandbrakeCLI',
-            'transcode_output_dir': str(Path.home() / 'videos'),
+    def makeConfig(ToolDict: dict) -> Config:
+        """ Create a config object from some defaults and assigned tools.
+
+        :param ConfigDict: A dict of tools to set in the config.
+        :returns: A Config object.
+
+        """
+        DefaultConfig = {
+            'musicbrainz': {
+                'user': 'dartt',
+                'password_cmd': ["pass", "musicbrainz.org/password"],
+            },
+            'base_output_dir': str(Path.home()),
+            'audio': {
+                'quality': 'Very High',
+                'archiver': '/usr/bin/cdparanoia',
+                'ripper': '/usr/bin/cdparanoia',
+                'ripper_delay': '0',
+                'ripper_args': [],
+                'archive_output_dir': str(Path.home() / 'archive/audio'),
+                'transcoder': '/usr/bin/flac',
+                'transcode_output_dir': str(Path.home() / 'music'),
+                'tagger': '/usr/bin/metaflac',
+            },
+            'video': {
+                'quality': 'Very High',
+                'archiver': '/usr/bin/dd',
+                'archive_iso': 'Yes',
+                'ripper': '/usr/bin/dd',
+                'rip_mode': 'iso',
+                'archive_output_dir': str(Path.home() / 'archive/video'),
+                'transcoder': 'HandbrakeCLI',
+                'transcode_output_dir': str(Path.home() / 'videos'),
+            }
         }
-    }
 
-    return ConfigFactory(DefaultConfig)
+        for key, value in ToolDict.items():
+            if isinstance(value, dict):
+                for vkey, vvalue in value.items():
+                    DefaultConfig[key][vkey] = vvalue
+                continue
+            DefaultConfig[key] = value
 
+        return ConfigFactory(DefaultConfig)
 
-@pytest.fixture
-def DefaultMakeMKVConConfig(
-        ConfigFactory,
-) -> Config:
-    """Return a default Config object.
-
-    :param ConfigFactory: A factory fixture to generate the Config.
-    :returns: A Config object initialized with defaults appropriate for testing.
-
-    """
-    DefaultConfig = {
-        'musicbrainz': {
-            'user': 'dartt',
-            'password_cmd': ["pass", "musicbrainz.org/password"],
-        },
-        'base_output_dir': str(Path.home()),
-        'audio': {
-            'quality': 'Very High',
-            'archiver': '/usr/bin/cdparanoia',
-            'ripper': '/usr/bin/cdparanoia',
-            'ripper_delay': '0',
-            'ripper_args': [],
-            'archive_output_dir': str(Path.home() / 'archive/audio'),
-            'transcoder': '/usr/bin/flac',
-            'transcode_output_dir': str(Path.home() / 'music'),
-            'tagger': '/usr/bin/metaflac',
-        },
-        'video': {
-            'quality': 'Very High',
-            'archiver': '/usr/bin/makemkvcon',
-            'archive_iso': 'Yes',
-            'xorrisofs': '/usr/bin/xorrisofs',
-            'ripper': '/usr/bin/dd',
-            'archive_output_dir': str(Path.home() / 'archive/video'),
-            'transcoder': 'HandbrakeCLI',
-            'transcode_output_dir': str(Path.home() / 'videos'),
-        }
-    }
-
-    return ConfigFactory(DefaultConfig)
+    return makeConfig
 
 
 @pytest.fixture
@@ -1110,11 +1086,12 @@ def PatchedDefaultBDDDRipSubprocess(
 @pytest.fixture
 def BDMakeMKVConRipSubprocessMapFactory(
         MakeMKVConSubprocessMapFactory,
+        XorrisofsSubprocessMapFactory,
 ) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], Dict[str, Any]]:
     """Return a factory to create a command map for BD ripper tests.
 
     :param MakeMKVConSubprocessMapFactory: Factory for dd MockCommand.
-    :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
+    :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
     :returns: A factory to generate the MockCommand dictionary.
 
     """
@@ -1127,14 +1104,27 @@ def BDMakeMKVConRipSubprocessMapFactory(
         :returns: A comamnd map for transcoder tests.
 
         """
-        Result = MakeMKVConSubprocessMapFactory(MakeMKVConFactoryArg)
+
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    MakeMKVConSubprocessMapFactory,
+                    XorrisofsSubprocessMapFactory,
+                ],
+                [
+                    MakeMKVConFactoryArg,
+                    None,
+                ],
+        ):
+            Map = Factory(FactoryArg) if FactoryArg else Factory()
+            Result.update(Map)
         return Result
 
     return makeSubprocessMapFactory
 
 
 @pytest.fixture
-def PatchedBMakeMKVConDRipSubprocessFactory(
+def PatchedBDMakeMKVConRipSubprocessFactory(
         PatchedSubprocessFactory,
         BDMakeMKVConRipSubprocessMapFactory,
 ) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], None]:

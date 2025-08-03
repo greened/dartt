@@ -399,6 +399,9 @@ class Config:
     def getVideoRipperCommand(self) -> str:
         return self._items['video']['ripper']
 
+    def getVideoRipMode(self) -> str:
+        return self._items['video']['rip_mode']
+
     def getVideoTranscoderType(self) -> str:
         return Path(self._items['video']['transcoder']).name
 
@@ -626,6 +629,26 @@ class Config:
                     self.getVideoRipperType() or DefaultVideoRipper
                 )[1]
             )).strip()
+
+            RipperIsDD = (
+                'Yes' if Path(self._items['video']['ripper']).name == 'dd'
+                else 'No'
+            )
+
+            if RipperIsDD == 'Yes':
+                self._items['video']['rip_mode'] = 'iso'
+            else:
+                RipModeChoices = ['directory']
+                DefaultMode = 'directory'
+
+                if found('xorrisofs'):
+                    RipModeChoices.append('iso')
+                    DefaultMode = 'iso'
+
+                RipModeIndex, RipModeValue = utils.menu(
+                    'Rip mode', Choices=RipModeChoices, Default=DefaultMode
+                )
+                self._items['video']['rip_mode'] = RipModeValue
 
         VideoTranscoders = [Coder for Coder in self.videoTranscoders()
                             if found(Coder)]
