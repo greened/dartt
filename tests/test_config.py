@@ -55,7 +55,7 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
                     # By default, just take the first value, only vary the outer
                     # value.
                     OtherValue = OtherValues[0]
-                    if (Name == 'iso_archive' and
+                    if ((Name == 'archive_mode' or Name == 'rip_mode') and
                         (OtherName == 'video_archiver' or
                          OtherName == 'video_ripper')):
                         # Testing modes only makes sense with makemkvcon.
@@ -97,7 +97,7 @@ def ConfigDict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
-            'archive_iso': 'Yes',
+            'archive_mode': 'iso',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
             'transcoder': '/usr/bin/HandbrakeCLI',
@@ -123,7 +123,7 @@ def ConfigInputSequence(
         getValueKey('Low', Config.qualities()), # Audio quality
         '',  # Default audio transcode path
         '',  # Default audio tagger
-        '0',  # dd video archiver, no ask about ISO image
+        '0',  # dd video archiver - no ask about archive mode
         '',  # Default video archive path
         '',  # Default video ripper
         '',  # Default video rip mode
@@ -148,7 +148,7 @@ def ConfigInputSequence(
     'AudioTagger, ExpectedAudioTagger,'
     'VideoQuality, ExpectedVideoQuality,'
     'VideoArchiver, ExpectedVideoArchiver,'
-    'Xorrisofs, CreateISOArchive, VideoRipMode,'
+    'Xorrisofs, VideoArchiveMode, VideoRipMode,'
     'VideoRipper, ExpectedVideoRipper,'
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
@@ -234,11 +234,11 @@ def ConfigInputSequence(
                 [ ('', Config.defaultVideoArchiver()) ] +
                 [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]
             ),
-            # Xorrisofs, ISO archive, video rip mode
+            # Xorrisofs, video archive mode, video rip mode
             'iso_archive': [
                 ('', '', ''),
-                ('xorrisofs', 'No', 'directory'),
-                ('xorrisofs', 'Yes', 'iso'),
+                ('xorrisofs', 'directory', 'directory'),
+                ('xorrisofs', 'iso', 'iso'),
             ],
             # Video ripper
             'video_ripper': (
@@ -284,7 +284,7 @@ def test_config_gen(
         AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
         VideoArchiver, ExpectedVideoArchiver,
-        Xorrisofs, CreateISOArchive, VideoRipMode,
+        Xorrisofs, VideoArchiveMode, VideoRipMode,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
@@ -295,7 +295,7 @@ def test_config_gen(
 
     PatchedWhichFactory(Path.home(), 'xorrisofs' if not Xorrisofs else '')
 
-    print(f'xorrisofs: {Xorrisofs} CreateISOArchive: {CreateISOArchive} '
+    print(f'xorrisofs: {Xorrisofs} VideoArchiveMode: {VideoArchiveMode} '
           f'VideoRipper: {VideoRipper} VideoRipMode: {VideoRipMode}')
 
     with monkeypatch.context() as M:
@@ -334,10 +334,14 @@ def test_config_gen(
                         '["pass", "musicbrainz.org/password"]'
                     ]
 
-        XorrisofsInput = []
+        VideoArchiveModeInput = []
 
-        if Xorrisofs:
-            XorrisofsInput.append('y' if CreateISOArchive == 'Yes' else 'n')
+        if ExpectedVideoArchiver == 'makemkvcon':
+            # NOTE: This works for xorrisofs not found, since 0 is the default
+            # value (directory).
+            VideoArchiveModeInput.append(
+                '1' if VideoArchiveMode == 'iso' else '0'
+            )
 
         VideoRipModeInput = []
         if ExpectedVideoRipper == 'makemkvcon':
@@ -367,7 +371,7 @@ def test_config_gen(
                 getValueKey(VideoArchiver, Config.videoArchivers()),
                 defaultInputOrPath(VideoArchiveSubpath),
 
-            ] + XorrisofsInput +
+            ] + VideoArchiveModeInput +
             [
                 getValueKey(VideoRipper, Config.videoRippers()),
 
@@ -391,9 +395,11 @@ def test_config_gen(
 
         # By default dd creates an archive.  We won't create an archive if
         # xorrisofs isn't found or we explicitly said not to do so.
-        ExpectedArchiveISO = 'Yes'
-        if ExpectedVideoArchiver == 'makemkvcon' and CreateISOArchive != 'Yes':
-            ExpectedArchiveISO = 'No'
+        ExpectedVideoArchiveMode = 'iso'
+        if ExpectedVideoArchiver == 'makemkvcon':
+            ExpectedVideoArchiveMode = (
+                'directory' if VideoArchiveMode == '' else VideoArchiveMode
+            )
 
         ExpectedVideoRipMode = 'iso'
         if ExpectedVideoRipper == 'makemkvcon':
@@ -421,7 +427,7 @@ def test_config_gen(
             'video': {
                 'archiver': str(sh.which(ExpectedVideoArchiver)).strip(),
                 'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
-                'archive_iso': ExpectedArchiveISO,
+                'archive_mode': ExpectedVideoArchiveMode,
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
                 'rip_mode': ExpectedVideoRipMode,
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
@@ -469,7 +475,7 @@ def test_config_dict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
-            'archive_iso': 'Yes',
+            'archive_mode': 'iso',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/movies',
@@ -549,7 +555,7 @@ def test_api(
         DefaultConfig._items['video']['archiver']
     ).name
     ExpectedVideoArchiverCommand = DefaultConfig._items['video']['archiver']
-    ExpectedShouldCreateISOArchive = True
+    ExpectedVideoArchiveMode = 'iso'
     ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
     ExpectedVideoRipperCommand = DefaultConfig._items['video']['ripper']
     ExpectedVideoTranscoderType = (
@@ -559,7 +565,7 @@ def test_api(
     ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
     assert DefaultConfig.getVideoArchiverType() == ExpectedVideoArchiverType
     assert DefaultConfig.getVideoArchiverCommand() == ExpectedVideoArchiverCommand
-    assert DefaultConfig.shouldCreateISOArchive() == ExpectedShouldCreateISOArchive
+    assert DefaultConfig.getVideoArchiveMode() == ExpectedVideoArchiveMode
     assert DefaultConfig.getVideoRipperType() == ExpectedVideoRipperType
     assert DefaultConfig.getVideoRipperCommand() == ExpectedVideoRipperCommand
     assert DefaultConfig.getVideoTranscoderType() == ExpectedVideoTranscoderType

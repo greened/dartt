@@ -219,8 +219,8 @@ class MakeMKVConArchiver(VideoArchiver):
         super().__init__(Config)
         self._MakeMKVCon = Config.getVideoArchiverCommand()
         self._ArchivePath = Path(Config.getVideoArchiveDir())
-        self._CreateISO = Config.shouldCreateISOArchive()
-        if self._CreateISO:
+        self._ArchiveMode = Config.getVideoArchiveMode()
+        if self._ArchiveMode == 'iso':
             self._Xorrisofs = Config.getXorrisofsCommand()
 
     def getArchivedPath(self, Disc) -> Path:
@@ -232,7 +232,7 @@ class MakeMKVConArchiver(VideoArchiver):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        if self._CreateISO:
+        if self._ArchiveMode == 'iso':
             Result = Result / f'Disc {Disc.getNum()}.iso'
         else:
             Result = Result / f'Disc {Disc.getNum()}'
@@ -268,7 +268,7 @@ class MakeMKVConArchiver(VideoArchiver):
                 assert OutputDir.exists()
                 assert OutputDir.is_dir()
 
-                if not self._CreateISO:
+                if self._ArchiveMode == 'directory':
                     shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
                     assert ArchivedPath.exists()
                     assert ArchivedPath.is_dir()
@@ -280,6 +280,8 @@ class MakeMKVConArchiver(VideoArchiver):
                     assert (ArchivedPath / 'MAKEMKV').is_dir()
 
                     return ArchivedPath
+
+                assert self._ArchiveMode == 'iso'
 
                 ISOPath = Path(TempDir) / 'backup.iso'
                 Cmd = [

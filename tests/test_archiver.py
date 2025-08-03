@@ -668,10 +668,10 @@ def test_bd_dd_rearchive_no(
     ArchivedFile = Archiver.archive(DefaultBD)
 
 
-@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
 def test_bd_makemkvcon_archive(
         fs,
-        ArchiveISO,
+        ArchiveMode,
         ToolConfig,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -682,7 +682,7 @@ def test_bd_makemkvcon_archive(
         {
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
-                'archive_iso': ArchiveISO,
+                'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
@@ -698,18 +698,19 @@ def test_bd_makemkvcon_archive(
     assert ArchivedFile == ExpectedArchivedFile
     assert ArchivedFile.exists()
 
-    if ArchiveISO == 'Yes':
+    if ArchiveMode == 'iso':
         assert ArchivedFile.suffix == '.iso'
         assert ArchivedFile.is_file()
     else:
+        assert ArchiveMode == 'directory'
         assert ArchivedFile.suffix != '.iso'
         assert ArchivedFile.is_dir()
 
 
-@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
 def test_bd_makemkvcon_rearchive(
         fs,
-        ArchiveISO,
+        ArchiveMode,
         monkeypatch,
         ToolConfig,
         DefaultBD,
@@ -724,7 +725,7 @@ def test_bd_makemkvcon_rearchive(
         {
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
-                'archive_iso': ArchiveISO,
+                'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
@@ -735,7 +736,7 @@ def test_bd_makemkvcon_rearchive(
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-    if ArchiveISO == 'Yes':
+    if ArchiveMode == 'iso':
         ExpectedArchivedFile.touch()
     else:
         ExpectedArchivedFile.mkdir()
@@ -754,18 +755,19 @@ def test_bd_makemkvcon_rearchive(
     assert ArchivedFile == ExpectedArchivedFile
     assert ArchivedFile.exists()
 
-    if ArchiveISO == 'Yes':
+    if ArchiveMode == 'iso':
         assert ExpectedArchivedFile.suffix == '.iso'
         assert ExpectedArchivedFile.is_file()
     else:
+        assert ArchiveMode == 'directory'
         assert ExpectedArchivedFile.suffix != '.iso'
         assert ExpectedArchivedFile.is_dir()
 
 
-@pytest.mark.parametrize('ArchiveISO', ['Yes', 'No'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
 def test_bd_makemkvcon_rearchive_no(
         fs,
-        ArchiveISO,
+        ArchiveMode,
         monkeypatch,
         ToolConfig,
         DefaultBD,
@@ -778,7 +780,7 @@ def test_bd_makemkvcon_rearchive_no(
         {
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
-                'archive_iso': ArchiveISO,
+                'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
@@ -790,7 +792,7 @@ def test_bd_makemkvcon_rearchive_no(
 
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-    if ArchiveISO == 'Yes':
+    if ArchiveMode == 'iso':
         ExpectedArchivedFile.touch()
     else:
         ExpectedArchivedFile.mkdir()
@@ -808,9 +810,10 @@ def test_bd_makemkvcon_rearchive_no(
     assert not ArchivedFile
     assert ExpectedArchivedFile.exists()
 
-    if ArchiveISO == 'Yes':
+    if ArchiveMode == 'iso':
         assert ExpectedArchivedFile.suffix == '.iso'
         assert ExpectedArchivedFile.is_file()
     else:
+        assert ArchiveMode == 'directory'
         assert ExpectedArchivedFile.suffix != '.iso'
         assert ExpectedArchivedFile.is_dir()

@@ -251,7 +251,7 @@ def DefaultConfig(
         'video': {
             'quality': 'Very High',
             'archiver': '/usr/bin/dd',
-            'archive_iso': 'Yes',
+            'archive_mode': 'iso',
             'ripper': '/usr/bing/makemkvcon',
             'rip_mode': 'directory',
             'archive_output_dir': str(Path.home() / 'archive/video'),

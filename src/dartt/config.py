@@ -387,8 +387,8 @@ class Config:
     def getVideoArchiverCommand(self) -> str:
         return self._items['video']['archiver']
 
-    def shouldCreateISOArchive(self) -> str:
-        return self._items['video']['archive_iso'] == 'Yes'
+    def getVideoArchiveMode(self) -> str:
+        return self._items['video']['archive_mode']
 
     def getXorrisofsCommand(self) -> str:
         return self._items['video']['xorrisofs']
@@ -589,33 +589,39 @@ class Config:
                 )[1]
             )).strip()
 
-            if self._items['video']['archiver']:
-                DefaultVideoArchiveOutputDirectory = (
-                    self._items['base_output_dir'] /
-                    self.defaultVideoArchiveSubpath()
+            DefaultVideoArchiveOutputDirectory = (
+                self._items['base_output_dir'] /
+                self.defaultVideoArchiveSubpath()
+            )
+            self._items['video']['archive_output_dir'] = (
+                utils.query(
+                    'Archive directory',
+                    (self._items['video']['archive_output_dir'] or
+                     str(DefaultVideoArchiveOutputDirectory))
                 )
-                self._items['video']['archive_output_dir'] = (
-                    utils.query(
-                        'Archive directory',
-                        (self._items['video']['archive_output_dir'] or
-                         str(DefaultVideoArchiveOutputDirectory))
-                    )
-                )
+            )
 
-                ArchiverIsDD = (
-                    'Yes' if Path(self._items['video']['archiver']).name == 'dd'
-                    else 'No'
-                )
-                self._items['video']['archive_iso'] = ArchiverIsDD
+            ArchiverIsDD = (
+                'Yes' if Path(self._items['video']['archiver']).name == 'dd'
+                else 'No'
+            )
+            if ArchiverIsDD == 'Yes':
+                self._items['video']['archive_mode'] = 'iso'
+            else:
+                ArchiveModeChoices = ['directory']
+                DefaultMode = 'directory'
 
                 if found('xorrisofs'):
+                    ArchiveModeChoices.append('iso')
+                    DefaultMode = 'iso'
                     self._items['video']['xorrisofs'] = str(
                         sh.which('xorrisofs')
                     ).strip()
 
-                    if (ArchiverIsDD == 'No' and
-                        utils.yesno('Create ISO disc image', DefaultYes=True)):
-                        self._items['video']['archive_iso'] = 'Yes'
+                ArchiveModeIndex, ArchiveModeValue = utils.menu(
+                    'Archive mode', Choices=ArchiveModeChoices, Default=DefaultMode
+                )
+                self._items['video']['archive_mode'] = ArchiveModeValue
 
         VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
         if VideoRippers:
@@ -644,6 +650,9 @@ class Config:
                 if found('xorrisofs'):
                     RipModeChoices.append('iso')
                     DefaultMode = 'iso'
+                    self._items['video']['xorrisofs'] = str(
+                        sh.which('xorrisofs')
+                    ).strip()
 
                 RipModeIndex, RipModeValue = utils.menu(
                     'Rip mode', Choices=RipModeChoices, Default=DefaultMode
