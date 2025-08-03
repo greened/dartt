@@ -232,7 +232,7 @@ class Config:
         :returns: Supported audio archivers
 
         """
-        return [ 'dd', 'makemkvcon' ]
+        return [ 'makemkvcon', 'dd' ]
 
     @classmethod
     def defaultVideoArchiver(cls):
@@ -242,7 +242,7 @@ class Config:
         :returns: The default video archiver
 
         """
-        return cls.videoArchivers()[1]
+        return cls.videoArchivers()[0]
 
     @classmethod
     def videoRippers(cls):

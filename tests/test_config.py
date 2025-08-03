@@ -123,7 +123,7 @@ def ConfigInputSequence(
         getValueKey('Low', Config.qualities()), # Audio quality
         '',  # Default audio transcode path
         '',  # Default audio tagger
-        '0',  # dd video archiver - no ask about archive mode
+        '1',  # dd video archiver - no ask about archive mode
         '',  # Default video archive path
         '',  # Default video ripper
         '',  # Default video rip mode
@@ -555,7 +555,7 @@ def test_api(
         DefaultConfig._items['video']['archiver']
     ).name
     ExpectedVideoArchiverCommand = DefaultConfig._items['video']['archiver']
-    ExpectedVideoArchiveMode = 'iso'
+    ExpectedVideoArchiveMode = 'directory'
     ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
     ExpectedVideoRipperCommand = DefaultConfig._items['video']['ripper']
     ExpectedVideoTranscoderType = (
