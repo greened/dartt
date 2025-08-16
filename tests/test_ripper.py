@@ -25,16 +25,104 @@ from pathlib import Path
 import pyfakefs
 import pytest
 import sh
+from tempfile import  TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, Sequence
 
+from dartt.archiver import CDParanoiaArchiver, DDArchiver, MakeMKVConArchiver
 import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.ripper import CDParanoiaRipper, DDRipper, MakeMKVConRipper
+from dartt.ripper import (
+    CDParanoiaRipper,
+    DDRipper,
+    LinkAudioRipper,
+    LinkVideoRipper,
+    MakeMKVConRipper,
+    createAudioRipper,
+    createAudioRipperFromType,
+    createVideoRipper,
+    createVideoRipperFromType,
+)
+from dartt.tagger import MetaFlacTagger, NullVideoTagger
+from dartt.transcoder import (
+    AudioTranscoder, FlacTranscoder, LinkVideoTranscoder
+)
 import dartt.utils as utils
 
 from . import  common
+
+
+@pytest.mark.parametrize(
+    'RipperType, ExpectedRipper',
+    [
+        ('cdparanoia', CDParanoiaRipper),
+        ('ln', LinkAudioRipper),
+    ]
+)
+def test_createAudioRipperFromType(RipperType, ExpectedRipper, DefaultConfig):
+    with TemporaryDirectory() as TempDir:
+        Ripper = createAudioRipperFromType(
+            DefaultConfig, RipperType, Path(TempDir)
+        )
+        assert isinstance(Ripper, ExpectedRipper)
+
+
+@pytest.mark.parametrize(
+    'RipperType, ExpectedRipper',
+    [
+        ('cdparanoia', CDParanoiaRipper),
+        ('ln', LinkAudioRipper),
+    ]
+)
+def test_createAudioRipper(RipperType, ExpectedRipper, ToolConfig):
+    Config = ToolConfig(
+        {
+            'audio': {
+                'ripper': f'/usr/bin/{RipperType}',
+            }
+        }
+    )
+    with TemporaryDirectory() as TempDir:
+        Ripper = createAudioRipper(Config, Path(TempDir))
+        assert isinstance(Ripper, ExpectedRipper)
+
+
+@pytest.mark.parametrize(
+    'RipperType, ExpectedRipper',
+    [
+        ('dd', DDRipper),
+        ('makemkvcon', MakeMKVConRipper),
+        ('ln', LinkVideoRipper),
+    ]
+)
+def test_createVideoRipperFromType(RipperType, ExpectedRipper, DefaultConfig):
+    with TemporaryDirectory() as TempDir:
+        Ripper = createVideoRipperFromType(
+            DefaultConfig, RipperType, Path(TempDir)
+        )
+        assert isinstance(Ripper, ExpectedRipper)
+
+
+@pytest.mark.parametrize(
+    'RipperType, ExpectedRipper',
+    [
+        ('dd', DDRipper),
+        ('makemkvcon', MakeMKVConRipper),
+        ('ln', LinkVideoRipper),
+    ]
+)
+def test_createVideoRipper(RipperType, ExpectedRipper, ToolConfig):
+    Config = ToolConfig(
+        {
+            'video': {
+                'ripper': f'/usr/bin/{RipperType}',
+            }
+        }
+    )
+    with TemporaryDirectory() as TempDir:
+        Ripper = createVideoRipper(Config, Path(TempDir))
+        assert isinstance(Ripper, ExpectedRipper)
 
 
 def test_rip(
@@ -43,30 +131,27 @@ def test_rip(
         DefaultCD,
         PatchedDefaultRipSubprocess,
 ):
-    Ripper = CDParanoiaRipper(DefaultConfig)
-
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
 
     CDTracks =  DefaultCD.getTrackInfo()
 
-    RippedTracks = Ripper.rip(DefaultCD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    assert len(RippedTracks) == len(CDTracks)
+        assert len(RippedTracks) == len(CDTracks)
 
-    for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-        ExpectedPath = (
-            Path(DefaultConfig.getAudioArchiveDir()) /
-            f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' /
-            (f'{CDTrack.Number:>02}. ' +
-             f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
-        )
+        for (RippedTrack, RippedPath), CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = common.getExpectedAudioRippedPath(
+                DefaultConfig, Path(TempDir), disc.AudioTrack(CDTrack)
+            )
 
-        assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
-        assert Ripper.getArchivedPath(RippedTrack).exists()
-        assert RippedTrack.Number == CDTrack.Number
-        assert RippedTrack.Title ==  CDTrack.Title
-        assert RippedTrack.Artist == CDTrack.Artist
+            assert str(RippedPath) == str(ExpectedPath)
+            assert RippedPath.exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_rerip(
@@ -77,13 +162,15 @@ def test_rerip(
         PatchedDefaultRipSubprocess,
         InputSequenceFactory,
 ):
-    Ripper = CDParanoiaRipper(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
+    CDTracks =  DefaultCD.getTrackInfo()
 
     # Make some ripped tracks exist.
-    CDTracks =  DefaultCD.getTrackInfo()
     for Track in CDTracks:
         if Track.Number % 2 == 0:
-            ArchivedPath = Ripper.getArchivedPath(Track)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             ArchivedPath.touch()
 
@@ -98,13 +185,15 @@ def test_rerip(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    RippedTracks = Ripper.rip(DefaultCD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    assert len(RippedTracks) == len(CDTracks) // 2
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    for RippedTrack in RippedTracks:
-        ExpectedPath = Ripper.getArchivedPath(RippedTrack)
-        assert ExpectedPath.exists()
+        assert len(RippedTracks) == len(CDTracks) // 2
+
+        for RippedTrack, RippedPath in RippedTracks:
+            assert RippedPath.exists()
 
 
 def test_rerip_none(
@@ -115,16 +204,16 @@ def test_rerip_none(
         PatchedDefaultRipSubprocess,
         InputSequenceFactory,
 ):
-    Ripper = CDParanoiaRipper(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
 
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
-
-    # Make some ripped tracks exist.
     CDTracks =  DefaultCD.getTrackInfo()
+
+    # Make all ripped tracks exist.
     for Track in CDTracks:
-        RippedPath = Ripper.getArchivedPath(Track)
-        RippedPath.parent.mkdir(parents=True, exist_ok=True)
-        RippedPath.touch()
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+        ArchivedPath.touch()
 
     # Say that we want to skip ripping existing tracks.
     Input = InputSequenceFactory(
@@ -137,7 +226,10 @@ def test_rerip_none(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    RippedTracks = Ripper.rip(DefaultCD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
     assert len(RippedTracks) == 0
 
@@ -151,6 +243,9 @@ def test_rip_multiple_media(
         PatchedDefaultRipSubprocess,
         PatchedDiscIDFactory,
 ):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
     PatchedMusicBrainzFactory(common.MockMusicBrainz().infoMultiDisc)
 
     DiscID = DiscIDFactory(ID='disc2')
@@ -159,30 +254,24 @@ def test_rip_multiple_media(
     CD = audiocd.AudioCD(DiscID, DefaultMusicBrainz)
     CDTracks =  CD.getTrackInfo()
 
-    Ripper = CDParanoiaRipper(DefaultConfig)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
+        RippedTracks = Ripper.rip(CD, Archiver, ArchiveTranscoder)
 
-    RippedTracks = Ripper.rip(CD)
+        assert len(RippedTracks) == len(CDTracks)
 
-    assert len(RippedTracks) == len(CDTracks)
+        for (RippedTrack, RippedPath), CDTrack in zip(RippedTracks, CDTracks):
+            print(f'NumTitle: {CDTrack.Disc.DiscNumTitle}')
+            ExpectedPath = common.getExpectedAudioRippedPath(
+                DefaultConfig, Path(TempDir), disc.AudioTrack(CDTrack)
+            )
 
-    for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-        print(f'NumTitle: {CDTrack.Disc.DiscNumTitle}')
-        ExpectedPath = (
-            Path(DefaultConfig.getAudioArchiveDir()) /
-            utils.sanitizeFilename(CDTrack.Disc.Artists[0]) /
-            utils.sanitizeFilename(CDTrack.Disc.Title) /
-            CDTrack.Disc.DiscNumTitle /
-            (f'{CDTrack.Number:>02}. ' +
-             f'{utils.sanitizeFilename(CDTrack.Title)}.wav')
-        )
-
-        assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
-        assert Ripper.getArchivedPath(RippedTrack).exists()
-        assert RippedTrack.Number == CDTrack.Number
-        assert RippedTrack.Title ==  CDTrack.Title
-        assert RippedTrack.Artist == CDTrack.Artist
+            assert str(RippedPath) == str(ExpectedPath)
+            assert RippedPath.exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_rip_extra_args(
@@ -191,33 +280,34 @@ def test_rip_extra_args(
         DefaultCD,
         PatchedDefaultRipSubprocess,
 ):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
     RipperArgs = ['-f']
     DefaultConfig['audio']['ripper_args'] = RipperArgs
 
     CDTracks =  DefaultCD.getTrackInfo()
 
-    Ripper = CDParanoiaRipper(DefaultConfig)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    RippedTracks = Ripper.rip(DefaultCD)
+        assert len(RippedTracks) == len(CDTracks)
 
-    assert len(RippedTracks) == len(CDTracks)
+        for (RippedTrack, RippedPath), CDTrack in zip(RippedTracks, CDTracks):
+            ExpectedPath = common.getExpectedAudioRippedPath(
+                DefaultConfig,
+                Path(TempDir),
+                disc.AudioTrack(CDTrack),
+                RipperArgs,
+            )
 
-    for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-        ExpectedPath = (
-            Path(DefaultConfig.getAudioArchiveDir()) /
-            f'{utils.sanitizeFilename(CDTrack.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(CDTrack.Disc.Title)}' /
-            (f'{CDTrack.Number:>02}. ' +
-             f'{utils.sanitizeFilename(CDTrack.Title)}.aiff')
-        )
-
-        assert Ripper.getArchivedPath(RippedTrack) == ExpectedPath
-        assert Ripper.getArchivedPath(RippedTrack).exists()
-        assert RippedTrack.Number == CDTrack.Number
-        assert RippedTrack.Title ==  CDTrack.Title
-        assert RippedTrack.Artist == CDTrack.Artist
+            assert RippedPath == ExpectedPath
+            assert RippedPath.exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_rerip_extra_args(
@@ -231,16 +321,15 @@ def test_rerip_extra_args(
     RipperArgs = ['-f']
     DefaultConfig['audio']['ripper_args'] = RipperArgs
 
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
     CDTracks =  DefaultCD.getTrackInfo()
-
-    Ripper = CDParanoiaRipper(DefaultConfig)
-
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
 
     # Make some ripped tracks exist.
     for Track in CDTracks:
         if Track.Number % 2 == 0:
-            ArchivedPath = Ripper.getArchivedPath(Track)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             ArchivedPath.touch()
 
@@ -255,13 +344,40 @@ def test_rerip_extra_args(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    RippedTracks = Ripper.rip(DefaultCD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    assert len(RippedTracks) == len(CDTracks) // 2
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    for RippedTrack in RippedTracks:
-        ExpectedPath = Ripper.getArchivedPath(RippedTrack).with_suffix('.aiff')
-        assert ExpectedPath.exists()
+        assert len(RippedTracks) == len(CDTracks) // 2
+
+        for RippedTrack, RippedPath in RippedTracks:
+            ExpectedPath = common.getExpectedAudioRippedPath(
+                DefaultConfig, Path(TempDir), RippedTrack, RipperArgs
+            )
+            assert str(RippedPath) == str(ExpectedPath)
+            assert ExpectedPath.exists()
+
+
+def test_rip_disc(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultRipSubprocess,
+):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+        RippedDisc = Ripper.ripDisc(DefaultCD, Archiver, ArchiveTranscoder)
+
+        ExpectedPath = common.getExpectedAudioRippedDiscPath(
+            DefaultConfig, Path(TempDir), DefaultCD
+        )
+
+        assert str(RippedDisc) == str(ExpectedPath)
+        assert RippedDisc.exists()
 
 
 @pytest.mark.parametrize(
@@ -285,41 +401,40 @@ def test_bd_dd_rip(
         BDFactory,
         PatchedBDDDRipSubprocessFactory,
 ):
-    DefaultDDConfig = ToolConfig({'video': {'ripper': '/usr/bin/dd'}})
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'ripper': '/usr/bin/dd',
+            }
+        }
+    )
 
     BDTree = BDTreeFactory(NoXML=False, SepChar=Separator, Suffix=Tag)
 
     PatchedBDDDRipSubprocessFactory(BDTree)
 
-    Ripper = DDRipper(DefaultDDConfig)
-
-    RipPath = Path(DefaultDDConfig.getVideoArchiveDir())
+    Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
 
     BD = BDFactory(BDTree)
 
-    RippedDisc = Ripper.rip(BD)
-
-    assert RippedDisc
-
-    Name, Season = BD.getNameAndSeason()
-    Num = BD.getNum()
-
-    if Season:
-        ExpectedPath = (
-            Path(DefaultDDConfig.getVideoArchiveDir()) /
-            f'{utils.sanitizeFilename(Name)}' /
-            f'{utils.sanitizeFilename(Season)}' /
-            f'Disc {Num}.isx'
-        )
-    else:
-        ExpectedPath = (
-            Path(DefaultDDConfig.getVideoArchiveDir()) /
-            f'{utils.sanitizeFilename(Name)}' /
-            f'Disc {Num}.isx'
+    with TemporaryDirectory() as TempDir:
+        ExpectedPath = common.getExpectedVideoDDRippedPath(
+            DefaultDDConfig, Path(TempDir)
         )
 
-    assert str(Ripper.getArchivedPath(BD)) == str(ExpectedPath)
-    assert Ripper.getArchivedPath(BD).exists()
+        Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
+
+        RippedDiscs = Ripper.rip(BD, Archiver, ArchiveTranscoder)
+
+        assert RippedDiscs
+        assert len(RippedDiscs) == 1
+
+        for RippedDisc, RippedPath in RippedDiscs:
+            assert str(RippedPath) == str(ExpectedPath)
+            assert RippedPath.exists()
 
 
 def test_bd_dd_rerip(
@@ -332,30 +447,28 @@ def test_bd_dd_rerip(
         InputSequenceFactory,
         PatchedBDDDRipSubprocessFactory,
 ):
-    DefaultDDConfig = ToolConfig({'video': {'ripper': '/usr/bin/dd'}})
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'ripper': '/usr/bin/dd',
+            }
+        }
+    )
 
     PatchedBDDDRipSubprocessFactory(DefaultBDTree)
 
-    Ripper = DDRipper(DefaultDDConfig)
-
-    RipPath = Path(DefaultDDConfig.getVideoArchiveDir())
-
-    RippedDisc = Ripper.rip(DefaultBD)
-
-    assert RippedDisc
+    Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
 
     Name, Season = DefaultBD.getNameAndSeason()
     Num = DefaultBD.getNum()
 
-    ExpectedPath = (
-        Path(DefaultDDConfig.getVideoArchiveDir()) /
-        f'{utils.sanitizeFilename(Name)}' /
-        f'{utils.sanitizeFilename(Season)}' /
-        f'Disc {Num}.isx'
-    )
-
-    # Make the rip exist.
-    ExpectedPath.touch()
+    # Make the archive exist.
+    ArchivedPath = Archiver.getArchivedPath(DefaultBD, ArchiveTranscoder)
+    ArchivedPath.parent.mkdir(parents=True)
+    ArchivedPath.touch()
 
     # Say that we want to skip ripping.
     Input = InputSequenceFactory(['n'])
@@ -366,9 +479,12 @@ def test_bd_dd_rerip(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    Ripped = Ripper.rip(DefaultBD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
 
-    assert not Ripped
+        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+
+        assert not RippedDiscs
 
 
 @pytest.mark.parametrize(
@@ -396,6 +512,9 @@ def test_bd_makemkvcon_rip(
     DefaultMakeMKVConConfig = ToolConfig(
         {
             'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': RipMode,
                 'ripper': '/usr/bin/makemkvcon',
                 'rip_mode': RipMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
@@ -407,51 +526,38 @@ def test_bd_makemkvcon_rip(
 
     PatchedBDMakeMKVConRipSubprocessFactory(BDTree)
 
-    Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig)
-
-    RipPath = Path(DefaultMakeMKVConConfig.getVideoArchiveDir())
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
 
     BD = BDFactory(BDTree)
 
-    RippedDisc = Ripper.rip(BD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-    assert RippedDisc
+        RippedDiscs = Ripper.rip(BD, Archiver, ArchiveTranscoder)
 
-    Name, Season = BD.getNameAndSeason()
-    Num = BD.getNum()
+        assert RippedDiscs
+        assert len(RippedDiscs) == 1
 
-    Ext = '.iso' if RipMode == 'iso' else ''
-
-    if Season:
-        ExpectedPath = (
-            Path(DefaultMakeMKVConConfig.getVideoArchiveDir()) /
-            f'{utils.sanitizeFilename(Name)}' /
-            f'{utils.sanitizeFilename(Season)}' /
-            f'Disc {Num}{Ext}'
+        ExpectedPath = common.getExpectedVideoMakeMKVConRippedPath(
+            DefaultMakeMKVConConfig, Path(TempDir)
         )
-    else:
-        ExpectedPath = (
-            Path(DefaultMakeMKVConConfig.getVideoArchiveDir()) /
-            f'{utils.sanitizeFilename(Name)}' /
-            f'Disc {Num}{Ext}'
-        )
+        for RippedDisc, RippedPath in RippedDiscs:
+            print(f'RippedDisc: {RippedDisc} RippedPath: {RippedPath} {RippedPath.exists()}')
+            assert str(ExpectedPath) == str(RippedPath)
+            assert RippedPath.exists()
 
-    ArchivedPath = Ripper.getArchivedPath(BD)
-
-    assert str(ArchivedPath) == str(ExpectedPath)
-    assert ArchivedPath.exists()
-
-    if RipMode == 'directory':
-        assert ArchivedPath.is_dir()
-        assert (ArchivedPath / 'BDMV').exists()
-        assert (ArchivedPath / 'BDMV').is_dir()
-        assert (ArchivedPath / 'CERTIFICATE').exists()
-        assert (ArchivedPath / 'CERTIFICATE').is_dir()
-        assert (ArchivedPath / 'MAKEMKV').exists()
-        assert (ArchivedPath / 'MAKEMKV').is_dir()
-    else:
-        assert RipMode == 'iso'
-        assert ArchivedPath.is_file()
+            if RipMode == 'directory':
+                assert RippedPath.is_dir()
+                assert (RippedPath / 'BDMV').exists()
+                assert (RippedPath / 'BDMV').is_dir()
+                assert (RippedPath / 'CERTIFICATE').exists()
+                assert (RippedPath / 'CERTIFICATE').is_dir()
+                assert (RippedPath / 'MAKEMKV').exists()
+                assert (RippedPath / 'MAKEMKV').is_dir()
+            else:
+                assert RipMode == 'iso'
+                assert RippedPath.is_file()
 
 
 @pytest.mark.parametrize('RipMode', ['iso', 'directory'])
@@ -469,6 +575,9 @@ def test_bd_makemkvcon_rerip(
     DefaultMakeMKVConConfig = ToolConfig(
         {
             'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': RipMode,
                 'ripper': '/usr/bin/makemkvcon',
                 'rip_mode': RipMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
@@ -478,28 +587,17 @@ def test_bd_makemkvcon_rerip(
 
     PatchedBDMakeMKVConRipSubprocessFactory(DefaultBDTree)
 
-    Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig)
-
-    RipPath = Path(DefaultMakeMKVConConfig.getVideoArchiveDir())
-
-    RippedDisc = Ripper.rip(DefaultBD)
-
-    assert RippedDisc
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
 
     Name, Season = DefaultBD.getNameAndSeason()
     Num = DefaultBD.getNum()
-
     Ext = '.iso' if RipMode == 'iso' else ''
 
-    ExpectedPath = (
-        Path(DefaultMakeMKVConConfig.getVideoArchiveDir()) /
-        f'{utils.sanitizeFilename(Name)}' /
-        f'{utils.sanitizeFilename(Season)}' /
-        f'Disc {Num}{Ext}'
-    )
-
-    # Make the rip exist.
-    ExpectedPath.touch()
+    # Make the archive exist.
+    ArchivedPath = Archiver.getArchivedPath(DefaultBD, ArchiveTranscoder)
+    ArchivedPath.parent.mkdir(parents=True)
+    ArchivedPath.touch()
 
     # Say that we want to skip ripping.
     Input = InputSequenceFactory(['n'])
@@ -510,6 +608,144 @@ def test_bd_makemkvcon_rerip(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    Ripped = Ripper.rip(DefaultBD)
+    with TemporaryDirectory() as TempDir:
+        Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-    assert not Ripped
+        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+
+        assert not RippedDiscs
+
+
+def test_audio_link_rip(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
+):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    CDTracks =  DefaultCD.getTrackInfo()
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = LinkAudioRipper(DefaultConfig, Path(TempDir))
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+
+        assert len(RippedTracks) == len(CDTracks)
+
+        for (RippedTrack, RippedPath), (ArchivedTrack, ArchivedPath), CDTrack in zip(
+                RippedTracks, ArchivedTracks, CDTracks
+        ):
+            ExpectedPath = Path(TempDir) / ArchivedPath.name
+
+            assert str(RippedPath) == str(ExpectedPath)
+            assert RippedPath.exists()
+            assert RippedPath.is_symlink()
+            assert str(RippedPath.readlink()) == str(ArchivedPath)
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
+
+
+def test_bd_link_rip(
+        fs,
+        ToolConfig,
+        DefaultBD,
+        PatchedDefaultBDDDArchiveSubprocess,
+):
+    DefaultLinkConfig = ToolConfig(
+        {
+            'video': {
+                'archive': '/usr/bin/dd',
+                'ripper': '/usr/bin/ln',
+            }
+        }
+    )
+
+    Archiver = DDArchiver(DefaultLinkConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultLinkConfig)
+    Tagger = NullVideoTagger(DefaultLinkConfig)
+
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
+        assert ArchivedPath.exists()
+        assert ArchivedPath.is_file()
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = LinkVideoRipper(DefaultLinkConfig, Path(TempDir))
+
+        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+
+        assert RippedDiscs
+        assert len(RippedDiscs) == 1
+
+        ExpectedRippedPath = Path(TempDir) / ArchivedPath.name
+
+        for RippedDisc, RippedPath in RippedDiscs:
+            assert RippedPath.exists()
+            assert str(RippedPath) == str(ExpectedRippedPath)
+            assert RippedPath.is_symlink()
+            assert str(RippedPath.readlink()) == str(ArchivedPath)
+
+
+@pytest.mark.parametrize('RipMode', ['iso', 'directory'])
+def test_bd_makemkvcon_link_rip(
+        fs,
+        monkeypatch,
+        RipMode,
+        ToolConfig,
+        DefaultBD,
+        DefaultBDTree,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        InputSequenceFactory,
+        PatchedBDMakeMKVConRipSubprocessFactory,
+):
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': RipMode,
+                'ripper': '/usr/bin/ln',
+                'rip_mode': RipMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+
+    PatchedBDMakeMKVConRipSubprocessFactory(DefaultBDTree)
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
+
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
+        assert ArchivedPath.exists()
+
+        if RipMode == 'iso':
+            assert ArchivedPath.is_file()
+        else:
+            assert RipMode == 'directory'
+            assert ArchivedPath.is_dir()
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = LinkVideoRipper(DefaultMakeMKVConConfig, Path(TempDir))
+
+        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+
+        assert RippedDiscs
+        assert len(RippedDiscs) == 1
+
+        ExpectedRippedPath = Path(TempDir) / ArchivedPath.name
+
+        for RippedDisc, RippedPath in RippedDiscs:
+            assert RippedPath.exists()
+            assert str(RippedPath) == str(ExpectedRippedPath)
+            assert RippedPath.is_symlink()
+            assert str(RippedPath.readlink()) == str(ArchivedPath)

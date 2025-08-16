@@ -25,27 +25,27 @@ import logging
 import dartt.musicbrainz as mb
 from pathlib import Path
 import sh
+import shutil
 import subprocess
 from typing import List
 
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack
-import dartt.ripper as ripper
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 import dartt.utils as utils
 
 class Transcoder(ABC):
     def __init__(
             self,
-            Config: config.Config
+            Config: config.Config,
     ):
         self._Config = Config
 
     @abstractmethod
-    def getTranscodedPath(self, Track: AudioTrack):
+    def getTranscodedPath(self, Track: AudioTrack, Archiver, ArchiveTranscoder):
         pass
 
     @abstractmethod
-    def transcode(self, Track):
+    def transcode(self, Track, RippedPath, Archiver, ArchiveTranscoder):
         pass
 
     @abstractmethod
@@ -53,7 +53,7 @@ class Transcoder(ABC):
         pass
 
     @abstractmethod
-    def getFileExtension(self) -> str:
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
         pass
 
 class AudioTranscoder(Transcoder):
@@ -64,11 +64,35 @@ class AudioTranscoder(Transcoder):
         super().__init__(Config)
 
     @abstractmethod
-    def transcode(self, RippedPath: Path, Track: AudioTrack) -> Path:
+    def getTranscodedPath(
+            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+    ) -> Path:
         pass
 
     @abstractmethod
-    def transcodeDisc(self, TranscodedPath: Path, RippedPath: Path) -> Path:
+    def getTranscodedDiscPath(
+            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def transcode(
+            self,
+            Track: AudioTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def transcodeDisc(
+        self,
+        Disc: AudioDisc,
+        RippedPath: Path,
+        Archiver,
+        ArchiveTranscoder,
+    ) -> Path:
         pass
 
 class VideoTranscoder(Transcoder):
@@ -78,33 +102,72 @@ class VideoTranscoder(Transcoder):
     ):
         super().__init__(Config)
 
+
 class FlacTranscoder(AudioTranscoder):
     def __init__(
             self,
-            Config: config.Config
+            Config: config.Config,
+            TranscodeCommand: str,
     ):
         super().__init__(Config)
-        self.Flac = Config.getAudioTranscoderCommand()
+        self.Flac = TranscodeCommand
         self.Args = [ '--best' ]
 
-    def getTranscodedPath(self, Track: AudioTrack):
+    def getTranscodedPath(
+            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+    ) -> Path:
         # TODO: Make this configurable.
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if self == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
         Result = (
-            Path(self._Config.getAudioTranscodeDir()) /
+            Base /
             f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Track.Disc.Title)}'
         )
 
         if Track.Disc.DiscNum:
-            Result = Result / f'Disc {Track.Disc.DiscNum}'
+            Result = Result / f'Disc {Track.Disc.DiscNumTitle}'
 
         return (
             Result / (f'{Track.Number:>02}. ' +
                       f'{utils.sanitizeFilename(Track.Title)}.flac')
         )
 
-    def transcode(self, RippedPath: Path, Track: AudioTrack) -> Path:
-        TranscodePath = self.getTranscodedPath(Track)
+    def getTranscodedDiscPath(
+            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
+    ) -> Path:
+        # TODO: Make this configurable.
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if self == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
+            f'{utils.sanitizeFilename(Disc.getTitle())}'
+        )
+
+        if Disc.hasNumTitle():
+            Result = Result / f'Disc {Disc.getNumTitle()}'
+
+        return Result.with_suffix('.flac')
+
+    def transcode(
+            self,
+            Track: AudioTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        TranscodePath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
 
         TranscodePath.parent.mkdir(parents=True, exist_ok=True)
 
@@ -118,12 +181,18 @@ class FlacTranscoder(AudioTranscoder):
 
     def transcodeDisc(
         self,
-        TranscodedPath: Path,
+        Disc: AudioDisc,
         RippedPath: Path,
+        Archiver,
+        ArchiveTranscoder,
     ) -> Path:
+        TranscodedPath = self.getTranscodedDiscPath(
+            Disc, Archiver, ArchiveTranscoder
+        )
+
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
 
-        print(f'Transcoding audio file {RippedPath}')
+        print(f'Transcoding disc {RippedPath}')
 
         subprocess.run([self.Flac] + self.Args +
                        [RippedPath, '-o', TranscodedPath])
@@ -133,11 +202,401 @@ class FlacTranscoder(AudioTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self) -> str:
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
         return '.flac'
 
-def createAudioTranscoder(Config: config.Config) -> AudioTranscoder:
-    if (Config.getAudioTranscoderType() == 'flac'):
-        return FlacTranscoder(Config)
 
-    raise RuntimeError(f'Unknown audio transcoder {Config.getAudioTranscoderType()}')
+class LinkAudioTranscoder(AudioTranscoder):
+    def __init__(
+            self,
+            Config: config.Config,
+    ):
+        super().__init__(Config)
+
+    def getTranscodedPath(
+            self,
+            Track: AudioTrack,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if self == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        # TODO: Make this configurable.
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / f'Disc {Track.Disc.DiscNum}'
+
+        return Result / ArchivedPath.name
+
+    def getTranscodedDiscPath(
+            self,
+            Disc: AudioDisc,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if self == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc)
+        assert ArchivedPath.exists()
+
+        # TODO: Make this configurable.
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / f'Disc {Track.Disc.DiscNum}'
+
+        ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
+
+        return Result.with_suffix(ArchiverExt)
+
+    def transcode(
+            self,
+            Track: AudioTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        print(f'Transcoding audio file {Track.Disc.Artists[0]}: ' +
+              f'{Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
+
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        TranscodedPath.symlink_to(ArchivedPath)
+
+        return TranscodedPath
+
+    def transcodeDisc(
+        self,
+        RippedPath: Path,
+        Archiver,
+    ) -> Path:
+        print(f'Transcoding disc {RippedPath}')
+
+        ArchivedPath = Archiver.getArchivedDiscPath(Track, self)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath.symlink_to(ArchivedPath)
+
+        return TranscodedPath
+
+    def isLossless(self) -> bool:
+        return True
+
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+        return Archiver.getFileExtension(ArchiveTranscoder)
+
+
+class CopyAudioTranscoder(AudioTranscoder):
+    def __init__(
+            self,
+            Config: config.Config,
+    ):
+        super().__init__(Config)
+
+    def getTranscodedPath(
+            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+    ) -> Path:
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if Transcoder == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        # TODO: Make this configurable.
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / f'Disc {Track.Disc.DiscNum}'
+
+        return Result / ArchivedPath.name
+
+    def getTranscodedDiscPath(
+            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
+    ) -> Path:
+        Base = (
+            Path(self._Config.getAudioArchiveDir())
+            if Transcoder == ArchiveTranscoder
+            else Path(self._Config.getAudioTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedDiscPath(Track, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        # TODO: Make this configurable.
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / f'Disc {Track.Disc.DiscNum}'
+
+        ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
+
+        return Result.with_suffix(ArchiverExt)
+
+    def transcode(
+            self,
+            Track: AudioTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        print(f'Transcoding audio file {Track.Disc.Artists[0]}: ' +
+              f'{Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
+
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ArchivedPath, TranscodedPath)
+
+        return TranscodedPath
+
+    def transcodeDisc(
+        self,
+        RippedPath: Path,
+        Archiver,
+        ArchiveTranscoder,
+    ) -> Path:
+        print(f'Transcoding disc {RippedPath}')
+
+        ArchivedPath = Archiver.getArchivedDiscPath(Track, self)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        shutil.copy2(ArchivedPath, TranscodedPath)
+
+        return TranscodedPath
+
+    def isLossless(self) -> bool:
+        return True
+
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+        return Archiver.getFileExtension(ArchiveTranscoder)
+
+
+class LinkVideoTranscoder(VideoTranscoder):
+    def __init__(
+            self,
+            Config: config.Config,
+    ):
+        super().__init__(Config)
+
+    def getTranscodedPath(
+            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
+    ) -> Path:
+        Base = (
+            Path(self._Config.getVideoArchiveDir())
+            if Transcoder == ArchiveTranscoder
+            else Path(self._Config.getVideoTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = (
+            Result /
+            f'Disc {Disc.getNum()}'
+            f'{Archiver.getFileExtension(ArchiveTranscoder)}'
+        )
+
+        return Result
+
+    def transcode(
+            self,
+            Disc: VideoDisc,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        Name, Season = Disc.getNameAndSeason()
+
+        print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
+
+        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Disc, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        TranscodedPath.symlink_to(ArchivedPath)
+
+        return TranscodedPath
+
+    def isLossless(self) -> bool:
+        return True
+
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+        return Archiver.getFileExtension(ArchiveTranscoder)
+
+
+class CopyVideoTranscoder(VideoTranscoder):
+    def __init__(
+            self,
+            Config: config.Config,
+    ):
+        super().__init__(Config)
+
+    def getTranscodedPath(self, Disc: VideoDisc, Archiver, ArchiveTranscoder):
+        Base = (
+            Path(self._Config.getVideoArchiveDir())
+            if Transcoder == ArchiveTranscoder
+            else Path(self._Config.getVideoTranscodeDir())
+        )
+
+        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        # TODO: Make configurable.
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = Base / f'{utils.sanitizeFilename(Name)}'
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = (
+            Result /
+            f'Disc {Disc.getNum()}'
+            f'{Archiver.getFileExtension(ArchiveTranscoder)}'
+        )
+
+        return Result
+
+    def transcode(
+            self,
+            Disc: VideoDisc,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        Name, Season = Disc.getNameAndSeason()
+
+        print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
+
+        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = self.getTranscodedPath(
+            Disc, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        if ArchivedPath.is_file():
+            shutil.copy2(ArchivedPath, TranscodedPath)
+        else:
+            assert not TranscodedPath.exists()
+            shutil.copytree(ArchivedPath, TranscodedPath)
+
+        return TranscodedPath
+
+    def isLossless(self) -> bool:
+        return True
+
+    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+        return Archiver.getFileExtension(ArchiveTranscoder)
+
+
+def createAudioTranscoderFromType(
+        Config: config.Config, TranscoderType: str, TranscodeCommand: str
+) -> AudioTranscoder:
+    if (TranscoderType == 'flac'):
+        return FlacTranscoder(Config, TranscodeCommand)
+    elif (TranscoderType == 'ln'):
+        return LinkAudioTranscoder(Config)
+    elif (TranscoderType == 'cp'):
+        return CopyAudioTranscoder(Config)
+
+    raise RuntimeError(f'Unknown audio transcoder {TranscoderType}')
+
+def createAudioArchiveTranscoder(Config: config.Config) -> AudioTranscoder:
+    return createAudioTranscoderFromType(
+        Config,
+        Config.getAudioArchiveTranscoderType(),
+        Config.getAudioArchiveTranscoderCommand(),
+    )
+
+def createAudioTranscoder(Config: config.Config) -> AudioTranscoder:
+    return createAudioTranscoderFromType(
+        Config,
+        Config.getAudioTranscoderType(),
+        Config.getAudioTranscoderCommand(),
+    )
+
+def createVideoTranscoderFromType(
+        Config: config.Config, TranscoderType: str, TranscoderCommand: str
+) -> VideoTranscoder:
+    if (TranscoderType == 'ln'):
+        return LinkVideoTranscoder(Config)
+    elif (TranscoderType == 'cp'):
+        return CopyVideoTranscoder(Config)
+
+    raise RuntimeError(f'Unknown video transcoder {TranscoderType}')
+
+def createVideoArchiveTranscoder(Config: config.Config) -> VideoTranscoder:
+    return createVideoTranscoderFromType(
+        Config,
+        Config.getVideoArchiveTranscoderType(),
+        Config.getVideoArchiveTranscoderCommand(),
+    )
+
+def createVideoTranscoder(Config: config.Config) -> VideoTranscoder:
+    return createVideoTranscoderFromType(
+        Config,
+        Config.getVideoTranscoderType(),
+        Config.getVideoTranscoderCommand(),
+    )

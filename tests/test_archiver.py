@@ -27,381 +27,90 @@ import pytest
 import sh
 from typing import Any, Callable, Dict, Iterable, Sequence
 
+from dartt.archiver import (
+    CDParanoiaArchiver,
+    DDArchiver,
+    MakeMKVConArchiver,
+    createAudioArchiver,
+    createAudioArchiverFromType,
+    createVideoArchiver,
+    createVideoArchiverFromType,
+)
 import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.archiver import CDParanoiaArchiver, DDArchiver, MakeMKVConArchiver
-import dartt.transcoder as transcoder
+from dartt.tagger import MetaFlacTagger, NullVideoTagger
+from dartt.transcoder import (
+    AudioTranscoder, FlacTranscoder, LinkVideoTranscoder
+)
 import dartt.utils as utils
 
 from . import common
 
 
-def getExpectedCue(CD: audiocd.AudioCD, ExpectedArchivedFile: Path):
-    """Generate an expected cue file contents string.
-
-    :param CD: An AudioCD being processed.
-    :param ExpectedArchivedFile: The expected archive file name.
-
-    :returns: A string of the cue file contents.
-    """
-    from importlib.metadata import version
-
-    CDTracks =  CD.getTrackInfo()
-
-    DiscPerformer = ' '.join(CD.getDiscInfo().Artists)
-    DiscTitle = CD.getTitle()
-    if CD.hasNum():
-        DiscTitle += f'Disc {CD.getNum()} - {CD.getNumTitle()}'
-
-    ExpectedCue = f"""REM DISCID {CD.getDiscID().id}
-REM COMMENT "dartt {version("dartt")}"
-CATALOG {CD.getDiscID().mcn}
-PERFORMER "{DiscPerformer}"
-TITLE "{CD.getTitle()}"
-FILE "{ExpectedArchivedFile}" WAVE
-"""
-
-    assert len(CDTracks) == len(CD.getDiscInfo().Offsets)
-
-    FramesPerSecond = 75
-    for Track, Offset in zip(CDTracks, CD.getDiscInfo().Offsets):
-        Frames = Offset % FramesPerSecond
-        Seconds = Offset // FramesPerSecond
-        Minutes = Seconds // 60
-        Seconds = Seconds % 60
-
-        ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
-    TITLE "{Track.Title}"
-    PERFORMER "{Track.Artist}"
-    INDEX "{Minutes:0>2}:{Seconds:0>2}:{Frames:0>2}"
-"""
-
-    return ExpectedCue
-
-
-@pytest.fixture
-def ArchiveSubprocessMapFactory(
-        CDParanoiaSubprocessMapFactory,
-        FlacSubprocessMapFactory,
-        MetaFlacSubprocessMapFactory,
-) -> Callable[
+@pytest.mark.parametrize(
+    'ArchiverType, ExpectedArchiver',
     [
-        common.MockCDParanoiaSubprocessConstructorArg,
-        common.MockFlacSubprocessConstructorArg,
-        common.MockMetaFlacSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to create a command map for archive tests.
-
-    :param CDParamoiaSubprocessMapFactory: Factory for cdparanoia subprocess map
-    :param FlacSubprocessMapFactory: Factory for flac subprocess map
-    :param MetaFlacSubprocessMapFactory: Factory for metaflac subprocess map
-    :returns: A command dictionary.
-
-    """
-    def makeSubprocessMapFactory(
-            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
-            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
-            MetaFlacFactoryArg: common.MockMetaFlacSubprocessConstructorArg,
-    ):
-        """Generate a command map for transcoder tests.
-
-        :param CDParanoiaFactoryArg: Constructor argument for cdparanoia.
-        :param FlacFactoryArg: Constructor argument for flac
-        :param MetaFlacFactoryArg: Constructor argument for metaflac
-        :returns: A comamnd map for transcoder tests.
-
-        """
-        Result = dict()
-        for Factory, FactoryArg in zip(
-                [
-                    CDParanoiaSubprocessMapFactory,
-                    FlacSubprocessMapFactory,
-                    MetaFlacSubprocessMapFactory,
-                ],
-                [CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg],
-        ):
-            Map = Factory(FactoryArg)
-            Result.update(Map)
-        return Result
-
-    return makeSubprocessMapFactory
+        ('cdparanoia', CDParanoiaArchiver),
+    ]
+)
+def test_createAudioArchiverFromType(
+        ArchiverType, ExpectedArchiver, DefaultConfig
+):
+    Archiver = createAudioArchiverFromType(DefaultConfig, ArchiverType)
+    assert isinstance(Archiver, ExpectedArchiver)
 
 
-@pytest.fixture
-def PatchedArchiveSubprocessFactory(
-        PatchedSubprocessFactory,
-        ArchiveSubprocessMapFactory,
-) -> Callable[
+@pytest.mark.parametrize(
+    'ArchiverType, ExpectedArchiver',
     [
-        common.MockCDParanoiaSubprocessConstructorArg,
-        common.MockFlacSubprocessConstructorArg,
-        common.MockMetaFlacSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to patch subprocess.run for archiver tests.
-
-    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
-    :param ArchiveSubprocessMapFactory: Factory to create command map.
-
-    :returns: A factory to patch subprocess.run for archiver tests.
-
-    """
-    def makeCombinedSubprocess(
-            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
-            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
-            MetaFlacFactoryArg: common.MockFlacSubprocessConstructorArg,
-    ) -> Dict[str, common.MockSubprocess]:
-        """Patch subprocess.run for archiver tests.
-
-        :param CDParanoiaFactoryArg: Constructor args for cdparanoia.
-        :param FlacFactoryArg: Constructor args for flac.
-        :param MetaFlacFactoryArg: Constructor args for metaflac.
-        :returns: The command map.
-
-        """
-        Map = ArchiveSubprocessMapFactory(
-            CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg,
-        )
-        PatchedSubprocessFactory(Map)
-        return Map
-
-    return makeCombinedSubprocess
-
-
-@pytest.fixture
-def PatchedDefaultArchiveSubprocess(
-        PatchedArchiveSubprocessFactory,
-        DefaultDiscID,
-        DefaultCD,
-        DefaultConfig,
-) -> Dict[str, common.MockSubprocess]:
-    """Patch subprocess.run for archiver tests using defaults.
-
-    :param PatchedArchiverSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default track info for archiver tests.
-    :param DefaultCD: Default AudioCD object for archiver tests.
-    :param DefaultConfig: Default Config for archiver tests.
-    :returns: The command map.
-
-    """
-    return PatchedArchiveSubprocessFactory(
-
-        CDParanoiaFactoryArg=DefaultDiscID.tracks,
-        FlacFactoryArg=[],
-        MetaFlacFactoryArg=[
-            {
-                'CUESHEET': getExpectedCue(
-                    DefaultCD,
-                    (
-                        Path(DefaultConfig['audio']['archive_output_dir']) /
-                        utils.sanitizeFilename(DefaultCD.getArtists()[0]) /
-                        utils.sanitizeFilename(DefaultCD.getTitle())
-                    ),
-                ),
-            },
-        ],
+        ('cdparanoia', CDParanoiaArchiver),
+    ]
+)
+def test_createAudioArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
+    Config = ToolConfig(
+        {
+            'audio': {
+                'archiver': f'/usr/bin/{ArchiverType}',
+            }
+        }
     )
+    Archiver = createAudioArchiver(Config)
+    assert isinstance(Archiver, ExpectedArchiver)
 
 
-@pytest.fixture
-def BDDDArchiveSubprocessMapFactory(
-        DDSubprocessMapFactory,
-        BlockdevSubprocessMapFactory,
-) -> Callable[
+@pytest.mark.parametrize(
+    'ArchiverType, ExpectedArchiver',
     [
-        common.MockDDSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to create a command map for archive tests.
-
-    :param DDSubprocessMapFactory: Factory for dd subprocess map
-    :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
-    :returns: A command dictionary.
-
-    """
-    def makeSubprocessMapFactory(
-            DDFactoryArg: common.MockDDSubprocessConstructorArg,
-    ):
-        """Generate a command map for transcoder tests.
-
-        :param DDFactoryArg: Constructor argument for dd.
-        :returns: A comamnd map for archiver tests.
-
-        """
-        Result = dict()
-        for Factory, FactoryArg in zip(
-                [
-                    DDSubprocessMapFactory,
-                    BlockdevSubprocessMapFactory,
-                ],
-                [
-                    DDFactoryArg,
-                    None,
-                ],
-        ):
-            Map = Factory(FactoryArg) if FactoryArg else Factory()
-            Result.update(Map)
-        return Result
-
-    return makeSubprocessMapFactory
+        ('dd', DDArchiver),
+        ('makemkvcon', MakeMKVConArchiver),
+    ]
+)
+def test_createVideoArchiverFromType(
+        ArchiverType, ExpectedArchiver, DefaultConfig
+):
+    Archiver = createVideoArchiverFromType(DefaultConfig, ArchiverType)
+    assert isinstance(Archiver, ExpectedArchiver)
 
 
-@pytest.fixture
-def PatchedBDDDArchiveSubprocessFactory(
-        PatchedSubprocessFactory,
-        BDDDArchiveSubprocessMapFactory,
-) -> Callable[
+@pytest.mark.parametrize(
+    'ArchiverType, ExpectedArchiver',
     [
-        common.MockDDSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to patch subprocess.run for archiver tests.
-
-    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
-    :param BDDDArchiveSubprocessMapFactory: Factory to create command map.
-
-    :returns: A factory to patch subprocess.run for archiver tests.
-
-    """
-    def makeCombinedSubprocess(
-            DDFactoryArg: common.MockDDSubprocessConstructorArg,
-    ) -> Dict[str, common.MockSubprocess]:
-        """Patch subprocess.run for archiver tests.
-
-        :param DDFactoryArg: Constructor args for dd.
-        :returns: The command map.
-
-        """
-        Map = BDDDArchiveSubprocessMapFactory(DDFactoryArg)
-        PatchedSubprocessFactory(Map)
-        return Map
-
-    return makeCombinedSubprocess
-
-
-@pytest.fixture
-def PatchedDefaultBDDDArchiveSubprocess(
-        PatchedBDDDArchiveSubprocessFactory,
-        DefaultBDTree,
-        DefaultConfig,
-) -> Dict[str, common.MockSubprocess]:
-    """Patch subprocess.run for archiver tests using defaults.
-
-    :param PatchedArchiverSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default track info for archiver tests.
-    :param DefaultCD: Default AudioCD object for archiver tests.
-    :param DefaultConfig: Default Config for archiver tests.
-    :returns: The command map.
-
-    """
-    return PatchedBDDDArchiveSubprocessFactory(DDFactoryArg=DefaultBDTree)
-
-
-@pytest.fixture
-def BDMakeMKVConArchiveSubprocessMapFactory(
-        MakeMKVConSubprocessMapFactory,
-        XorrisofsSubprocessMapFactory,
-) -> Callable[
-    [
-        common.MockMakeMKVConSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to create a command map for archive tests.
-
-    :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon subprocess map
-    :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
-    :returns: A command dictionary.
-
-    """
-    def makeSubprocessMapFactory(
-            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
-    ):
-        """Generate a command map for transcoder tests.
-
-        :param MakeMKVConFactoryArg: Constructor argument for dd.
-        :returns: A comamnd map for archiver tests.
-
-        """
-
-        Result = dict()
-        for Factory, FactoryArg in zip(
-                [
-                    MakeMKVConSubprocessMapFactory,
-                    XorrisofsSubprocessMapFactory,
-                ],
-                [
-                    MakeMKVConFactoryArg,
-                    None,
-                ],
-        ):
-            Map = Factory(FactoryArg) if FactoryArg else Factory()
-            Result.update(Map)
-        return Result
-
-    return makeSubprocessMapFactory
-
-
-@pytest.fixture
-def PatchedBDMakeMKVConArchiveSubprocessFactory(
-        PatchedSubprocessFactory,
-        BDMakeMKVConArchiveSubprocessMapFactory,
-) -> Callable[
-    [
-        common.MockMakeMKVConSubprocessConstructorArg,
-    ],
-    Dict[str, common.MockSubprocess]
-]:
-    """Return a factory to patch subprocess.run for archiver tests.
-
-    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
-    :param BDMakeMKVConArchiveSubprocessMapFactory: Factory to create command
-           map.
-
-    :returns: A factory to patch subprocess.run for archiver tests.
-
-    """
-    def makeCombinedSubprocess(
-            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
-    ) -> Dict[str, common.MockSubprocess]:
-        """Patch subprocess.run for archiver tests.
-
-        :param MakeMKVConFactoryArg: Constructor args for dd.
-        :returns: The command map.
-
-        """
-        Map = BDMakeMKVConArchiveSubprocessMapFactory(MakeMKVConFactoryArg)
-        PatchedSubprocessFactory(Map)
-        return Map
-
-    return makeCombinedSubprocess
-
-
-@pytest.fixture
-def PatchedDefaultBDMakeMKVConArchiveSubprocess(
-        PatchedBDMakeMKVConArchiveSubprocessFactory,
-        DefaultBDTree,
-        DefaultConfig,
-) -> Dict[str, common.MockSubprocess]:
-    """Patch subprocess.run for archiver tests using defaults.
-
-    :param PatchedArchiverSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default track info for archiver tests.
-    :param DefaultCD: Default AudioCD object for archiver tests.
-    :param DefaultConfig: Default Config for archiver tests.
-    :returns: The command map.
-
-    """
-    return PatchedBDMakeMKVConArchiveSubprocessFactory(
-        MakeMKVConFactoryArg=DefaultBDTree
+        ('dd', DDArchiver),
+        ('makemkvcon', MakeMKVConArchiver),
+    ]
+)
+def test_createVideoArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
+    Config = ToolConfig(
+        {
+            'video': {
+                'archiver': f'/usr/bin/{ArchiverType}',
+            }
+        }
     )
+    Archiver = createVideoArchiver(Config)
+    assert isinstance(Archiver, ExpectedArchiver)
 
 
 def test_archive(
@@ -409,27 +118,58 @@ def test_archive(
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
 ):
     """Test that basic archiving works."""
     Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
+            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+        )
+
+        assert ExpectedArchivedFile.suffix == '.flac'
+        assert str(ArchivedPath) ==  str(ExpectedArchivedFile)
+        assert ExpectedArchivedFile.exists()
+
+
+def test_archive_disc(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+):
+    """Test that basic archiving of a disc works."""
+
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
+    ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
+    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
 
-    assert ExpectedArchivedFile.suffix == '.flac'
-
-    CueFile = ExpectedArchivedFile.with_suffix('.cue')
-
-    ExpectedTagfile = (ExpectedArchivedFile.parent /
-                       f'{utils.sanitizeFilename(DefaultCD.getTitle())}.tags')
-
-    Tags = {}
-    ArchivedFile = Archiver.archive(DefaultCD)
-    assert ArchivedFile == ExpectedArchivedFile
+    assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
+    assert ArchivedFile.suffix == '.flac'
 
-    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
+    ExpectedTagfile = common.getExpectedAudioTagDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
+    assert ExpectedTagfile.exists()
+
+    CueFile = ArchivedFile.with_suffix('.cue')
+    ExpectedCue = common.getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
     assert CueFile.exists()
 
@@ -445,34 +185,75 @@ def test_archive_lossy(
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
 ):
     """Test that archiving with a lossy transcoder results in archiving the
     ripped WAV file.
 
     """
-    monkeypatch.setattr(
-        'dartt.transcoder.FlacTranscoder.isLossless', lambda Trans: False
-    )
 
     Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    monkeypatch.setattr(
+        'dartt.transcoder.FlacTranscoder.isLossless', lambda self: False
+    )
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
+            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+        )
+
+        assert ExpectedArchivedFile.suffix == '.wav'
+        assert str(ArchivedPath) ==  str(ExpectedArchivedFile)
+        assert ExpectedArchivedFile.exists()
+
+
+def test_archive_disc_lossy(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+):
+    """Test that archiving with a lossy transcoder results in archiving the
+    ripped WAV file.
+
+    """
+
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    monkeypatch.setattr(
+        'dartt.transcoder.FlacTranscoder.isLossless', lambda self: False
+    )
 
     ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
+    ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.wav'
 
     CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-    ExpectedTagfile = (ExpectedArchivedFile.parent /
-                       f'{utils.sanitizeFilename(DefaultCD.getTitle())}.tags')
+    ExpectedTagfile = common.getExpectedAudioTagDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
 
-    Tags = {}
-    ArchivedFile = Archiver.archive(DefaultCD)
-    assert ArchivedFile == ExpectedArchivedFile
+    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
 
-    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
+    ExpectedCue = common.getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
     assert CueFile.exists()
 
@@ -485,23 +266,78 @@ def test_archive_lossy(
 def test_rearchive(
         fs,
         monkeypatch,
+        InputSequenceFactory,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+):
+    """Test that basic archiving works."""
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    CDTracks =  DefaultCD.getTrackInfo()
+
+    # Make some ripped tracks exist.
+    for Track in CDTracks:
+        if Track.Number % 2 == 0:
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+            ArchivedPath.touch()
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(
+        [response for response in itertools.repeat('n', len(CDTracks) // 2)]
+    )
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    monkeypatch.setattr('builtins.input', genInput)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    assert len(ArchivedTracks) == len(CDTracks) // 2
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
+            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+        )
+
+        assert ExpectedArchivedFile.suffix == '.flac'
+        assert str(ArchivedPath) ==  str(ExpectedArchivedFile)
+        assert ExpectedArchivedFile.exists()
+
+
+def test_rearchive_disc(
+        fs,
+        monkeypatch,
         DefaultConfig,
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
 ):
     """Test that archiving an existing file works.
 
     """
     Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
+    ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.flac'
 
     CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
-    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
+    ExpectedCue = common.getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -517,12 +353,11 @@ def test_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    Tags = {}
-    ArchivedFile = Archiver.archive(DefaultCD)
-    assert ArchivedFile == ExpectedArchivedFile
+    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
 
-    ExpectedCue = getExpectedCue(DefaultCD, ExpectedArchivedFile)
+    ExpectedCue = common.getExpectedCue(DefaultCD, ExpectedArchivedFile)
 
     assert CueFile.exists()
 
@@ -532,18 +367,63 @@ def test_rearchive(
         assert CueText == ExpectedCue
 
 
-def test_rearchive_no(
+def test_rearchive_none(
+        fs,
+        monkeypatch,
+        InputSequenceFactory,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+):
+    """Test that basic archiving works."""
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    CDTracks =  DefaultCD.getTrackInfo()
+
+    # Make all ripped tracks exist.
+    for Track in CDTracks:
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+        ArchivedPath.touch()
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(
+        [response for response in itertools.repeat('n', len(CDTracks))]
+    )
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    monkeypatch.setattr('builtins.input', genInput)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    assert len(ArchivedTracks) == 0
+
+
+def test_rearchive_disc_no(
         fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
     Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultCD)
+    ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.flac'
 
@@ -563,13 +443,10 @@ def test_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedFile = Archiver.archive(DefaultCD)
-    assert ArchivedFile == ExpectedArchivedFile
-    assert ArchivedFile.exists()
+    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    assert not ArchivedFile
+    assert ExpectedArchivedFile.exists()
     assert CueFile.exists()
-
-    assert ArchivedFile.stat().st_size == 0
-    assert CueFile.stat().st_size == 0
 
 
 def test_bd_dd_archive(
@@ -580,19 +457,33 @@ def test_bd_dd_archive(
 ):
     """Test that basic video archiving works."""
 
-    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+            }
+        }
+    )
 
     Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
+    Tagger = NullVideoTagger(DefaultDDConfig)
 
     ArchivePath = Path(DefaultDDConfig.getVideoArchiveDir())
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
+        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.isx'
 
-    ArchivedFile = Archiver.archive(DefaultBD)
-    assert ArchivedFile == ExpectedArchivedFile
-    assert ArchivedFile.exists()
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    assert len(ArchivedDiscs) == 1
+    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+        assert str(ArchivedFile) == str(ExpectedArchivedFile)
+        assert ArchivedFile.exists()
 
 
 def test_bd_dd_rearchive(
@@ -610,8 +501,12 @@ def test_bd_dd_rearchive(
     DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
 
     Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
+    Tagger = NullVideoTagger(DefaultDDConfig)
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
+        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.isx'
 
@@ -628,10 +523,12 @@ def test_bd_dd_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    Tags = {}
-    ArchivedFile = Archiver.archive(DefaultBD)
-    assert ArchivedFile == ExpectedArchivedFile
-    assert ArchivedFile.exists()
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    assert len(ArchivedDiscs) == 1
+    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+        assert ArchivedFile == ExpectedArchivedFile
+        assert ArchivedFile.exists()
 
 
 def test_bd_dd_rearchive_no(
@@ -647,8 +544,12 @@ def test_bd_dd_rearchive_no(
     DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
 
     Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
+    Tagger = NullVideoTagger(DefaultDDConfig)
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
+        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+    )
 
     assert ExpectedArchivedFile.suffix == '.isx'
 
@@ -665,7 +566,8 @@ def test_bd_dd_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedFile = Archiver.archive(DefaultBD)
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    assert not ArchivedDiscs
 
 
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
@@ -683,28 +585,39 @@ def test_bd_makemkvcon_archive(
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
                 'archive_mode': ArchiveMode,
+                'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
     )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
     ArchivePath = Path(DefaultMakeMKVConConfig.getVideoArchiveDir())
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        ArchiveMode,
+        ArchiveTranscoder,
+    )
 
-    ArchivedFile = Archiver.archive(DefaultBD)
-    assert ArchivedFile == ExpectedArchivedFile
-    assert ArchivedFile.exists()
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
 
-    if ArchiveMode == 'iso':
-        assert ArchivedFile.suffix == '.iso'
-        assert ArchivedFile.is_file()
-    else:
-        assert ArchiveMode == 'directory'
-        assert ArchivedFile.suffix != '.iso'
-        assert ArchivedFile.is_dir()
+    assert len(ArchivedDiscs) == 1
+    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
+        assert ArchivedPath == ExpectedArchivedFile
+        assert ArchivedPath.exists()
+
+        if ArchiveMode == 'iso':
+            assert ArchivedPath.suffix == '.iso'
+            assert ArchivedPath.is_file()
+        else:
+            assert ArchiveMode == 'directory'
+            assert ArchivedPath.suffix != '.iso'
+            assert ArchivedPath.is_dir()
 
 
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
@@ -726,13 +639,22 @@ def test_bd_makemkvcon_rearchive(
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
                 'archive_mode': ArchiveMode,
+                'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
     )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
+
+    ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        ArchiveMode,
+        ArchiveTranscoder,
+    )
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -750,18 +672,20 @@ def test_bd_makemkvcon_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    Tags = {}
-    ArchivedFile = Archiver.archive(DefaultBD)
-    assert ArchivedFile == ExpectedArchivedFile
-    assert ArchivedFile.exists()
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
 
-    if ArchiveMode == 'iso':
-        assert ExpectedArchivedFile.suffix == '.iso'
-        assert ExpectedArchivedFile.is_file()
-    else:
-        assert ArchiveMode == 'directory'
-        assert ExpectedArchivedFile.suffix != '.iso'
-        assert ExpectedArchivedFile.is_dir()
+    assert len(ArchivedDiscs) == 1
+    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+        assert ArchivedFile == ExpectedArchivedFile
+        assert ArchivedFile.exists()
+
+        if ArchiveMode == 'iso':
+            assert ExpectedArchivedFile.suffix == '.iso'
+            assert ExpectedArchivedFile.is_file()
+        else:
+            assert ArchiveMode == 'directory'
+            assert ExpectedArchivedFile.suffix != '.iso'
+            assert ExpectedArchivedFile.is_dir()
 
 
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
@@ -781,14 +705,22 @@ def test_bd_makemkvcon_rearchive_no(
             'video': {
                 'archiver': '/usr/bin/makemkvcon',
                 'archive_mode': ArchiveMode,
+                'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
     )
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
-    ExpectedArchivedFile = Archiver.getArchivedPath(DefaultBD)
+    ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
+        DefaultMakeMKVConConfig,
+        DefaultBD,
+        ArchiveMode,
+        ArchiveTranscoder,
+    )
 
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -806,8 +738,9 @@ def test_bd_makemkvcon_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedFile = Archiver.archive(DefaultBD)
-    assert not ArchivedFile
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    assert not ArchivedDiscs
+
     assert ExpectedArchivedFile.exists()
 
     if ArchiveMode == 'iso':

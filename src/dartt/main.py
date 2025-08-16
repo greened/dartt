@@ -26,6 +26,7 @@ import logging
 from pathlib import Path
 import pyudev
 import sys
+from tempfile import  TemporaryDirectory
 from typing import List
 
 import dartt.collection as collection
@@ -34,6 +35,7 @@ import dartt.device as device
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
+import dartt.transcoder as transcoder
 
 
 def parseArgs(
@@ -80,10 +82,42 @@ def processCollection(
     Config: config.Config,
     Coll: collection.Collection,
 ):
-    for Disc in Coll.getAudioDiscs():
-        TranscodeResult = Disc.transcode(Config)
-        for ArchivePath, TranscodePath, Track in TranscodeResult:
-            Track.tag(ArchivePath, TranscodePath, Config)
+    for MusicDisc in Coll.getAudioDiscs():
+        Archiver = MusicDisc.getArchiver(Config)
+        ArchiveTranscoder = MusicDisc.getArchiveTranscoder(Config)
+        Transcoder = MusicDisc.getTranscoder(Config)
+        Tagger = MusicDisc.getTagger(Config)
+
+        for TrackInfo in MusicDisc.getTrackInfo():
+            Track = disc.AudioTrack(TrackInfo)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            assert ArchivedPath.exists()
+            TranscodedPath = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+            if TranscodedPath.exists():
+                continue
+
+            TrackTranscoder = Transcoder
+
+            if ArchivedPath.name == TranscodedPath.name:
+                if (
+                        not isinstance(
+                            Transcoder, transcoder.LinkAudioTranscoder
+                        ) and not isinstance(
+                            Transcoder, transcoder.CopyAudioTranscoder
+                        )
+                ):
+                    # We cannot run a transcoder on a transcoded file, so use a
+                    # copy transcoder.
+                    TrackTranscoder = transcoder.createAudioTranscoderFromType(
+                        Config, 'cp', '/usr/bin/cp'
+                    )
+
+            TranscodedPath = TrackTranscoder.transcode(
+                Track, ArchivedPath, Archiver, ArchiveTranscoder
+            )
+            Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
 
 
 def processDevice(
@@ -103,12 +137,32 @@ def processDevice(
             print(str(RE))
             return
 
-        print('Media rip')
+        Archiver = Media.getArchiver(Config)
+        ArchiveTranscoder = Media.getArchiveTranscoder(Config)
+        Transcoder = Media.getTranscoder(Config)
+        Tagger = Media.getTagger(Config)
 
-        Tracks = Media.rip(Config)
-        if Tracks:
-            logging.debug(f'Ripped tracks: {Tracks}')
-            Coll.addDisc(Media)
+        print('Media archive')
+        ArchivedTracks = Archiver.archive(Media, ArchiveTranscoder, Tagger)
+
+        print('Media rip')
+        with TemporaryDirectory() as TempDir:
+            Ripper = Media.getRipper(Config, Path(TempDir))
+            RippedItems = Ripper.rip(Media, Archiver, ArchiveTranscoder)
+            print(f'Ripped items: {RippedItems}')
+            if RippedItems:
+                logging.debug(f'Ripped items: {RippedItems}')
+                TracksToProcess = RippedItems
+
+                for Track, TrackPath in RippedItems:
+                    TranscodedItem, TranscodedPath = Transcoder.transcode(
+                        Track, TrackPath, Archiver, ArchiveTranscoder
+                    )
+                    Tagger.tag(
+                        TranscodedItem, Archiver, ArchiveTranscoder, Transcoder
+                    )
+
+        Coll.addDisc(Media)
 
     print('Device eject')
     Device.eject()

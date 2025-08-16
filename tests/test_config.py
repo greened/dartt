@@ -85,6 +85,7 @@ def ConfigDict(
         'audio': {
             'quality': 'High',
             'archiver': '/usr/bin/cdparanoia',
+            'archive_transcoder': '/usr/bin/flac',
             'archive_output_dir': '/home/me/archive/audio',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '3',
@@ -97,11 +98,13 @@ def ConfigDict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
+            'archive_transcoder': '/usr/bin/cp',
             'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/video',
+            'tagger': '',
         }
     }
 
@@ -115,6 +118,7 @@ def ConfigInputSequence(
         '',  # Default musicbrainz user
         '',  # Default base directory
         '',  # Default audio archiver
+        '',  # Default audio archive transcoder
         '',  # Default audio archive path
         '',  # Default ripper
         '5', # Audio ripper delay
@@ -124,12 +128,14 @@ def ConfigInputSequence(
         '',  # Default audio transcode path
         '',  # Default audio tagger
         '1',  # dd video archiver - no ask about archive mode
+        '',  # default video archive transcoder
         '',  # Default video archive path
         '',  # Default video ripper
         '',  # Default video rip mode
         '',  # Default video transcoder
         getValueKey('High', Config.qualities()), # Video quality
         '',  # Default video transcode path
+        # '',  # No ask about video tagger
     ]
 
 
@@ -139,6 +145,7 @@ def ConfigInputSequence(
     'ConfigSubpath, ExpectedConfigSubpath,'
     'AudioQuality, ExpectedAudioQuality,'
     'AudioArchiver, ExpectedAudioArchiver,'
+    'AudioArchiveTranscoder, ExpectedAudioArchiveTranscoder,'
     'AudioRipper, ExpectedAudioRipper,'
     'AudioRipperDelay, ExpectedAudioRipperDelay,'
     'AudioRipperArgs, ExpectedAudioRipperArgs,'
@@ -148,11 +155,13 @@ def ConfigInputSequence(
     'AudioTagger, ExpectedAudioTagger,'
     'VideoQuality, ExpectedVideoQuality,'
     'VideoArchiver, ExpectedVideoArchiver,'
+    'VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,'
     'Xorrisofs, VideoArchiveMode, VideoRipMode,'
     'VideoRipper, ExpectedVideoRipper,'
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
-    'VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,',
+    'VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,'
+    'VideoTagger, ExpectedVideoTagger,',
 
     config_gen_test_product(
         {
@@ -181,6 +190,12 @@ def ConfigInputSequence(
             'audio_archiver': (
                 [ ('', Config.defaultAudioArchiver()) ] +
                 [ (Archiver, Archiver) for Archiver in Config.audioArchivers() ]
+            ),
+            # Audio archive transcoder
+            'audio_archive_transcoder': (
+                [ ('', Config.defaultAudioArchiveTranscoder()) ] +
+                [ (Transcoder, Transcoder)
+                  for Transcoder in Config.audioArchiveTranscoders() ]
             ),
             # Audio ripper
             'audio_ripper': (
@@ -234,6 +249,12 @@ def ConfigInputSequence(
                 [ ('', Config.defaultVideoArchiver()) ] +
                 [ (Archiver, Archiver) for Archiver in Config.videoArchivers() ]
             ),
+            # Video archive transcoder
+            'video_archive_transcoder': (
+                [ ('', Config.defaultVideoArchiveTranscoder()) ] +
+                [ (Transcoder, Transcoder)
+                  for Transcoder in Config.videoArchiveTranscoders() ]
+            ),
             # Xorrisofs, video archive mode, video rip mode
             'iso_archive': [
                 ('', '', ''),
@@ -262,6 +283,15 @@ def ConfigInputSequence(
                 (str(Config.defaultVideoTranscodeSubpath()),
                  str(Config.defaultVideoTranscodeSubpath()))
             ],
+            # Video tagger
+            'video_tagger': (
+                [
+                    ('', Config.getDefaultVideoTagger(
+                        Config.defaultVideoTranscoder())
+                     )
+                ] +
+                [ (Tagger, Tagger) for Tagger in Config.videoTaggers() ]
+            ),
         }
     )
 )
@@ -275,6 +305,7 @@ def test_config_gen(
         ConfigSubpath, ExpectedConfigSubpath,
         AudioQuality, ExpectedAudioQuality,
         AudioArchiver, ExpectedAudioArchiver,
+        AudioArchiveTranscoder, ExpectedAudioArchiveTranscoder,
         AudioRipper, ExpectedAudioRipper,
         AudioRipperDelay, ExpectedAudioRipperDelay,
         AudioRipperArgs, ExpectedAudioRipperArgs,
@@ -284,11 +315,13 @@ def test_config_gen(
         AudioTagger, ExpectedAudioTagger,
         VideoQuality, ExpectedVideoQuality,
         VideoArchiver, ExpectedVideoArchiver,
+        VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,
         Xorrisofs, VideoArchiveMode, VideoRipMode,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
         VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,
+        VideoTagger, ExpectedVideoTagger,
 ):
     if not Xorrisofs:
         print('Disabling find of xorrisofs')
@@ -360,6 +393,8 @@ def test_config_gen(
             [
                 str(BaseOutputDir), # Specify base directory.
                 getValueKey(AudioArchiver, Config.audioArchivers()),
+                getValueKey(AudioArchiveTranscoder,
+                            Config.audioArchiveTranscoders()),
                 defaultInputOrPath(AudioArchiveSubpath),
                 getValueKey(AudioRipper, Config.audioRippers()),
                 AudioRipperDelay,
@@ -369,6 +404,8 @@ def test_config_gen(
                 defaultInputOrPath(AudioTranscodeSubpath),
                 getValueKey(AudioTagger, Config.audioTaggers()),
                 getValueKey(VideoArchiver, Config.videoArchivers()),
+                getValueKey(VideoArchiveTranscoder,
+                            Config.videoArchiveTranscoders()),
                 defaultInputOrPath(VideoArchiveSubpath),
 
             ] + VideoArchiveModeInput +
@@ -380,6 +417,7 @@ def test_config_gen(
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
                 getValueKey(VideoQuality, Config.qualities()),
                 defaultInputOrPath(VideoTranscodeSubpath),
+                getValueKey(VideoTagger, Config.videoTaggers()),
             ]
         )
 
@@ -416,6 +454,9 @@ def test_config_gen(
             'base_output_dir': str(BaseOutputDir),
             'audio': {
                 'archiver': str(sh.which(ExpectedAudioArchiver)).strip(),
+                'archive_transcoder': str(
+                    sh.which(ExpectedAudioArchiveTranscoder)
+                ).strip(),
                 'archive_output_dir': str(BaseOutputDir / ExpectedAudioArchiveSubpath),
                 'ripper': str(sh.which(ExpectedAudioRipper)).strip(),
                 'ripper_delay': ExpectedAudioRipperDelay,
@@ -427,6 +468,9 @@ def test_config_gen(
             },
             'video': {
                 'archiver': str(sh.which(ExpectedVideoArchiver)).strip(),
+                'archive_transcoder': str(
+                    sh.which(ExpectedVideoArchiveTranscoder)
+                ).strip(),
                 'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
                 'archive_mode': ExpectedVideoArchiveMode,
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
@@ -434,6 +478,7 @@ def test_config_gen(
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
                 'quality': ExpectedVideoQuality,
                 'transcode_output_dir': str(BaseOutputDir / ExpectedVideoTranscodeSubpath),
+                'tagger': '',
             },
         }
 
@@ -464,6 +509,7 @@ def test_config_dict(
         'audio': {
             'quality': 'High',
             'archiver': '/usr/bin/cdparanoia',
+            'archive_transcoder': '/usr/bin/flac',
             'archive_output_dir': '/home/me/archive/audio',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '5',
@@ -475,11 +521,13 @@ def test_config_dict(
         'video': {
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
+            'archive_transcoder': '/usr/bin/cp',
             'archive_output_dir': '/home/me/archive/video',
             'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/HandbrakeCLI',
             'transcode_output_dir': '/home/me/movies',
+            'tagger': '',
         }
     }
 
@@ -526,6 +574,9 @@ def test_api(
     ExpectedAudioArchiverType = Path(
         DefaultConfig._items['audio']['archiver']
     ).name
+    ExpectedAudioArchiveTranscoderType = Path(
+        DefaultConfig._items['audio']['archive_transcoder']
+    ).name
     ExpectedAudioRipperType = Path(DefaultConfig._items['audio']['ripper']).name
     ExpectedAudioRipperCommand = DefaultConfig._items['audio']['ripper']
     ExpectedAudioRipperDelay = int(
@@ -542,6 +593,10 @@ def test_api(
     ExpectedAudioTaggerCommand = DefaultConfig._items['audio']['tagger']
     ExpectedAudioArchiveDir = DefaultConfig._items['audio']['archive_output_dir']
     assert DefaultConfig.getAudioArchiverType() == ExpectedAudioArchiverType
+    assert (
+        DefaultConfig.getAudioArchiveTranscoderType() ==
+        ExpectedAudioArchiveTranscoderType
+    )
     assert DefaultConfig.getAudioRipperType() == ExpectedAudioRipperType
     assert DefaultConfig.getAudioRipperCommand() == ExpectedAudioRipperCommand
     assert DefaultConfig.getAudioRipperDelay() == ExpectedAudioRipperDelay
@@ -555,6 +610,9 @@ def test_api(
     ExpectedVideoArchiverType = Path(
         DefaultConfig._items['video']['archiver']
     ).name
+    ExpectedVideoArchiveTranscoderType = Path(
+        DefaultConfig._items['video']['archive_transcoder']
+    ).name
     ExpectedVideoArchiverCommand = DefaultConfig._items['video']['archiver']
     ExpectedVideoArchiveMode = 'directory'
     ExpectedVideoRipperType = Path(DefaultConfig._items['video']['ripper']).name
@@ -563,15 +621,31 @@ def test_api(
         Path(DefaultConfig._items['video']['transcoder']).name
     )
     ExpectedVideoTranscoderCommand = DefaultConfig._items['video']['transcoder']
+    ExpectedVideoTaggerType = (
+        Path(DefaultConfig._items['video']['tagger']).name
+    )
+    ExpectedVideoTaggerCommand = DefaultConfig._items['video']['tagger']
     ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
+    ExpectedVideoTaggerType = (
+        Path(DefaultConfig._items['video']['tagger']).name
+    )
+    ExpectedVideoTaggerCommand = DefaultConfig._items['video']['tagger']
     assert DefaultConfig.getVideoArchiverType() == ExpectedVideoArchiverType
+    assert (
+        DefaultConfig.getVideoArchiveTranscoderType() ==
+        ExpectedVideoArchiveTranscoderType
+    )
     assert DefaultConfig.getVideoArchiverCommand() == ExpectedVideoArchiverCommand
     assert DefaultConfig.getVideoArchiveMode() == ExpectedVideoArchiveMode
     assert DefaultConfig.getVideoRipperType() == ExpectedVideoRipperType
     assert DefaultConfig.getVideoRipperCommand() == ExpectedVideoRipperCommand
     assert DefaultConfig.getVideoTranscoderType() == ExpectedVideoTranscoderType
     assert DefaultConfig.getVideoTranscoderCommand() == ExpectedVideoTranscoderCommand
+    assert DefaultConfig.getVideoTaggerType() == ExpectedVideoTaggerType
+    assert DefaultConfig.getVideoTaggerCommand() == ExpectedVideoTaggerCommand
     assert DefaultConfig.getVideoArchiveDir() == ExpectedVideoArchiveDir
+    assert DefaultConfig.getVideoTaggerType() == ExpectedVideoTaggerType
+    assert DefaultConfig.getVideoTaggerCommand() == ExpectedVideoTaggerCommand
 
 
 def test_reconfig(
@@ -637,8 +711,9 @@ def test_partial_config_gen(
 
         # Find all tools except a video ripper or transcoder, causing us to skip
         # configuring video settings.
+        BadTools = ['makemkvcon', 'HandbrakeCLI', 'cp', 'ln', 'dd']
         def which(Tool: str):
-            if Tool == 'makemkvcon' or Tool == 'HandbrakeCLI' or Tool == 'dd':
+            if not Tool or Tool in BadTools:
                 raise sh.ErrorReturnCode_1(Tool, MockStdOut(), MockStdOut())
             return Path.home() / 'bin' / Tool
 
@@ -657,6 +732,7 @@ def test_partial_config_gen(
                 '',                 # Default password
                 str(BaseOutputDir), # Specify base directory.
                 '',                 # Default audio archiver
+                '',                 # Default audio archive transcoder
                 '',                 # Default audio archive patch
                 '',                 # Default audio ripper
                 '',                 # Default audio ripper delay
@@ -683,6 +759,9 @@ def test_partial_config_gen(
             'audio': {
                 'quality': Config.defaultQuality(),
                 'archiver': str(sh.which(Config.defaultAudioArchiver())).strip(),
+                'archive_transcoder': str(
+                    sh.which(Config.defaultAudioArchiveTranscoder())
+                ).strip(),
                 'archive_output_dir': str(BaseOutputDir / Config.defaultAudioArchiveSubpath()),
                 'ripper': str(sh.which(Config.defaultAudioRipper())).strip(),
                 'ripper_delay': str(Config.defaultAudioRipperDelay()),
@@ -694,10 +773,13 @@ def test_partial_config_gen(
             'video': {
                 'quality': '',
                 'archiver': '',
+                'archive_transcoder': '',
                 'archive_output_dir': '',
                 'ripper': '',
                 'transcoder': '',
+                'tagger': '',
                 'transcode_output_dir': '',
+                'tagger': '',
                 'xorrisofs': str(sh.which('xorrisofs')).strip(),
             }
         }
@@ -749,9 +831,9 @@ def test_reconfig_bad_default(
         NewConfig.write(ConfigPath)
 
         ConfigInputSequence[3] = '0'     # Default audio archiver
-        ConfigInputSequence[5] = '0'     # Default audio ripper
-        ConfigInputSequence[6] = '6'     # Audio ripper delay
-        ConfigInputSequence[7] = '-o 10' # Audio ripper args
+        ConfigInputSequence[6] = '0'     # Default audio ripper
+        ConfigInputSequence[7] = '6'     # Audio ripper delay
+        ConfigInputSequence[8] = '-o 10' # Audio ripper args
         Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
@@ -805,6 +887,7 @@ def test_reconfig_bad_input(
                 '',  # Default base directory
                 '4', # Bad audio archiver
                 '0', # Default audio archiver
+                '',  # Default audio archive transcoder
                 '',  # Default audio archive path
                 '4', # Bad audio ripper
                 '0', # Default audio ripper
@@ -818,12 +901,14 @@ def test_reconfig_bad_input(
                 '',  # Default audio transcode path
                 '',  # Default audio tagger
                 '',  # Default video archiver
+                '',  # Default video archive transcoder
                 '',  # Default video archive path
                 '',  # Default video ripper
                 '',  # Default video rip mode
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
                 '',  # Default video transcode path
+                # '',  # No ask about video tagger
             ]
         )
 
@@ -868,9 +953,9 @@ def test_reconfig_missing_item(
         NewConfig.write(ConfigPath)
 
         ConfigInputSequence[3] = '0'     # Default audio archiver
-        ConfigInputSequence[5] = '0'     # Default audio ripper
-        ConfigInputSequence[6] = '6'     # Audio ripper delay
-        ConfigInputSequence[7] = '-o 10' # Audio ripper args
+        ConfigInputSequence[6] = '0'     # Default audio ripper
+        ConfigInputSequence[7] = '6'     # Audio ripper delay
+        ConfigInputSequence[8] = '-o 10' # Audio ripper args
 
         Input = InputSequenceFactory(ConfigInputSequence)
 

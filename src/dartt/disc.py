@@ -53,23 +53,6 @@ class AudioTrack(Track):
     def Artist(self):
         return self._TrackInfo.Artist
 
-    def transcode(self, Config: config.Config) -> Path:
-        import dartt.transcoder as transcoder
-        Transcoder = transcoder.createAudioTranscoder(Config)
-        return Transcoder.transcode(self)
-
-    def tag(
-            self,
-            ArchivePath: Path,
-            TranscodePath: Path,
-            Config: config.Config
-    ) -> Path:
-        import dartt.tagger as tagger
-        Tagger = tagger.createAudioTagger(Config)
-        TagPath = Tagger.getTagPath(ArchivePath, self)
-        if not TagPath.exists():
-            return Tagger.tag(ArchivePath, TranscodePath, self)
-
     def __repr__(self) -> str:
         return f'{self.Number}. {self.Title} - {self.Artist}'
 
@@ -81,12 +64,32 @@ class Disc(ABC):
     def __init__(self):
         pass
 
-    def rip(self, Config):
-        return []
+    @abstractmethod
+    def isAudio(self):
+        pass
+
+    @abstractmethod
+    def getArchiver(self, Config):
+        pass
+
+    @abstractmethod
+    def getArchiveTranscoder(self, Config):
+        pass
+
+    @abstractmethod
+    def getRipper(self, Config, TempDir: Path):
+        pass
+
+    @abstractmethod
+    def getTranscoder(self, Config, TempDir: Path):
+        pass
 
 class AudioDisc(Disc):
     def __init__(self):
         super().__init__()
+
+    def isAudio(self):
+        return True
 
     @abstractmethod
     def getTitle(self):
@@ -108,6 +111,9 @@ class VideoDisc(Disc):
     def __init__(self, Device: device.Device):
         super().__init__()
         self._Device = Device
+
+    def isAudio(self):
+        return False
 
     def getID(self) -> int:
         pass

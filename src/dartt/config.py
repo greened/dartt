@@ -110,6 +110,26 @@ class Config:
         return cls.audioArchivers()[0]
 
     @classmethod
+    def audioArchiveTranscoders(cls):
+        """ Return all supported audio transcoders for creating archives.
+
+        :param cls: The Config class
+        :returns: Supported audio transcoders
+
+        """
+        return [ 'flac', 'cp' ]
+
+    @classmethod
+    def defaultAudioArchiveTranscoder(cls):
+        """ Return the default audio transcoder for creating archives.
+
+        :param cls: The Config class
+        :returns: The default audio transcoder
+
+        """
+        return cls.audioArchiveTranscoders()[0]
+
+    @classmethod
     def audioRippers(cls):
         """ Return all supported audio rippers.
 
@@ -245,6 +265,26 @@ class Config:
         return cls.videoArchivers()[0]
 
     @classmethod
+    def videoArchiveTranscoders(cls):
+        """ Return all supported video transcoders for creating archives.
+
+        :param cls: The Config class
+        :returns: Supported video transcoders for creating archives.
+
+        """
+        return [ 'cp', 'ln', 'HandbrakeCLI' ]
+
+    @classmethod
+    def defaultVideoArchiveTranscoder(cls):
+        """ Return the default video transcoder for creating archives.
+
+        :param cls: The Config class
+        :returns: The default video transcoder for creating archives.
+
+        """
+        return cls.videoArchiveTranscoders()[0]
+
+    @classmethod
     def videoRippers(cls):
         """ Return all supported video rippers.
 
@@ -282,7 +322,7 @@ class Config:
         :returns: Supported video transcoders
 
         """
-        return [ 'HandbrakeCLI' ]
+        return [ 'cp', 'ln', 'HandbrakeCLI' ]
 
     @classmethod
     def defaultVideoTranscoder(cls):
@@ -304,6 +344,35 @@ class Config:
 
         """
         return Path('video')
+
+    @classmethod
+    def videoTaggers(cls):
+        """ Return all supported video taggers.
+
+        :param cls: The Config class
+        :returns: Supported video taggers
+
+        """
+        return [ '' ]
+
+    @classmethod
+    def getDefaultVideoTagger(cls, VideoTranscoder: str):
+        """ Return the default video tagger.
+
+        :param cls: The Config class
+        :param AudioTranscoder: The transcoder being used
+        :returns: The default audio tagger for the given transcoder
+
+        """
+        if not VideoTranscoder:
+            return ''
+
+        Taggers = {
+            'cp': '',
+            'ln': '',
+        }
+
+        return Taggers[VideoTranscoder]
 
     def __init__(self):
         """Construct a Config object.  This reads config items from a hierarchy
@@ -350,6 +419,12 @@ class Config:
     def getAudioArchiverCommand(self) -> str:
         return self._items['audio']['archiver']
 
+    def getAudioArchiveTranscoderType(self) -> str:
+        return Path(self._items['audio']['archive_transcoder']).name
+
+    def getAudioArchiveTranscoderCommand(self) -> str:
+        return self._items['audio']['archive_transcoder']
+
     def getAudioRipperType(self) -> str:
         return Path(self._items['audio']['ripper']).name
 
@@ -390,6 +465,12 @@ class Config:
     def getVideoArchiveMode(self) -> str:
         return self._items['video']['archive_mode']
 
+    def getVideoArchiveTranscoderType(self) -> str:
+        return Path(self._items['video']['archive_transcoder']).name
+
+    def getVideoArchiveTranscoderCommand(self) -> str:
+        return self._items['video']['archive_transcoder']
+
     def getXorrisofsCommand(self) -> str:
         return self._items['video']['xorrisofs']
 
@@ -407,6 +488,14 @@ class Config:
 
     def getVideoTranscoderCommand(self) -> str:
         return self._items['video']['transcoder']
+
+    def getVideoTaggerType(self) -> str:
+        if not self._items['video']['tagger']:
+            return ''
+        return Path(self._items['video']['tagger']).name
+
+    def getVideoTaggerCommand(self) -> str:
+        return self._items['video']['tagger']
 
     def getVideoArchiveDir(self) -> str:
         return self._items['video']['archive_output_dir']
@@ -481,6 +570,25 @@ class Config:
                     self.getAudioArchiverType() or DefaultAudioArchiver
                 )[1]
             )).strip()
+
+            AudioArchiveTranscoders = [
+                Transcoder for Transcoder in self.audioArchiveTranscoders()
+                if found(Transcoder)
+            ]
+            if AudioArchiveTranscoders:
+                DefaultAudioArchiveTranscoder = (
+                    self.defaultAudioArchiveTranscoder()
+                    if self.defaultAudioArchiveTranscoder()
+                    in AudioArchiveTranscoders
+                    else AudioArchiveTranscoders[0])
+                self._items['audio']['archive_transcoder'] = str(sh.which(
+                    utils.menu(
+                        'Default audio archive transcoder',
+                        AudioArchiveTranscoders,
+                        self.getAudioArchiveTranscoderType() or
+                        DefaultAudioArchiveTranscoder
+                    )[1]
+                )).strip()
 
             DefaultAudioArchiveOutputDirectory = (
                 self._items['base_output_dir'] /
@@ -594,6 +702,27 @@ class Config:
                 )[1]
             )).strip()
 
+            VideoArchiveTranscoders = [
+                Transcoder for Transcoder in self.videoArchiveTranscoders()
+                if found(Transcoder)
+            ]
+
+            if VideoArchiveTranscoders:
+                DefaultVideoArchiveTranscoder = (
+                    self.defaultVideoArchiveTranscoder()
+                    if self.defaultVideoArchiveTranscoder()
+                    in VideoArchiveTranscoders
+                    else VideoArchiveTranscoders[0]
+                )
+                self._items['video']['archive_transcoder'] = str(sh.which(
+                    utils.menu(
+                        'Default video archive transcoder',
+                        VideoArchiveTranscoders,
+                        self.getVideoArchiveTranscoderType() or
+                        DefaultVideoArchiveTranscoder
+                    )[1]
+                )).strip()
+
             DefaultVideoArchiveOutputDirectory = (
                 self._items['base_output_dir'] /
                 self.defaultVideoArchiveSubpath()
@@ -690,6 +819,20 @@ class Config:
                 )
             )
 
+        VideoTaggers = [Tagger for Tagger in self.videoTaggers()
+                            if found(Tagger)]
+        if VideoTaggers:
+            DefaultTagger = self.getDefaultVideoTagger(self.getVideoTranscoderType())
+            DefaultTagger = (DefaultTagger if DefaultTagger in VideoTaggers
+                             else VideoTaggers[0])
+            self._items['video']['tagger'] = str(sh.which(
+                utils.menu(
+                    'Default video tagger',
+                    VideoTaggers,
+                    self.getVideoTaggerType() or DefaultTagger
+                )[1]
+            )).strip()
+
         self.write(ConfigPath)
 
     def _create(self):
@@ -716,6 +859,7 @@ class Config:
             'audio': {
                 'quality': '',
                 'archiver': '',
+                'archive_transcoder': '',
                 'ripper': '',
                 'ripper_delay': '',
                 'ripper_args': [],
@@ -727,10 +871,12 @@ class Config:
             'video': {
                 'quality': '',
                 'archiver': '',
+                'archive_transcoder': '',
                 'ripper': '',
                 'archive_output_dir': '',
                 'transcoder': '',
                 'transcode_output_dir': '',
+                'tagger': '',
             }
         }
 

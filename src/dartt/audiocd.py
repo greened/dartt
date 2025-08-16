@@ -24,11 +24,15 @@ import logging
 from pathlib import Path
 from typing import List, Tuple
 
+import dartt.archiver as archiver
 import dartt.config as config
 import dartt.device as device
 import dartt.musicbrainz as mb
 import dartt.disc as disc
 import dartt.ripper as ripper
+import dartt.tagger as tagger
+import dartt.transcoder as transcoder
+import dartt.utils as utils
 
 class AudioCD(disc.AudioDisc):
     def __init__(
@@ -83,8 +87,8 @@ class AudioCD(disc.AudioDisc):
     def getDiscIDPath(self, Config: config.Config) -> Path:
         DiscIDDir = (
             Path(Config.getAudioArchiveDir()) /
-            f'{self._DiscInfo.Artists[0]}' /
-            f'{self._DiscInfo.Title}'
+            f'{utils.sanitizeFilename(self._DiscInfo.Artists[0])}' /
+            f'{utils.sanitizeFilename(self._DiscInfo.Title)}'
         )
 
         if self.hasNum():
@@ -95,8 +99,8 @@ class AudioCD(disc.AudioDisc):
     def getDiscInfoPath(self, Config: config.Config) -> Path:
         DiscInfoDir = (
             Path(Config.getAudioArchiveDir()) /
-            f'{self._DiscInfo.Artists[0]}' /
-            f'{self._DiscInfo.Title}'
+            f'{utils.sanitizeFilename(self._DiscInfo.Artists[0])}' /
+            f'{utils.sanitizeFilename(self._DiscInfo.Title)}'
         )
 
         if self.hasNum():
@@ -139,65 +143,31 @@ class AudioCD(disc.AudioDisc):
                     f'    INDEX "{Minutes:0>2}:{Seconds:0>2}:{Frames:0>2}"\n'
                 )
 
-    def rip(self, Config: config.Config) -> List[disc.AudioTrack]:
-        if not self._DiscInfo:
-            return None
-        Ripper = ripper.createAudioRipper(Config)
-        return Ripper.rip(self)
-
-    def transcode(
+    def getArchiver(
             self, Config: config.Config
-    ) -> List[Tuple[Path, Path, disc.AudioTrack]]:
-        from dartt.transcoder import createAudioTranscoder
+    ) -> archiver.AudioArchiver:
+        Archiver = archiver.createAudioArchiver(Config)
+        return Archiver
 
-        Ripper = ripper.createAudioRipper(Config)
-        Transcoder = createAudioTranscoder(Config)
+    def getArchiveTranscoder(
+            self, Config: config.Config
+    ) -> transcoder.AudioTranscoder:
+        Transcoder = transcoder.createAudioArchiveTranscoder(Config)
+        return Transcoder
 
-        Result = list()
+    def getRipper(
+            self, Config: config.Config, TempDir: Path
+    ) -> ripper.AudioRipper:
+        Ripper = ripper.createAudioRipper(Config, TempDir)
+        return Ripper
 
-        for Track in self.getTrackInfo():
-            ArchivedPath = Ripper.getArchivedPath(Track)
-            if not ArchivedPath.exists():
-                continue
+    def getTranscoder(self, Config: config.Config) -> transcoder.AudioTranscoder:
+        Transcoder = transcoder.createAudioTranscoder(Config)
+        return Transcoder
 
-            TranscodedPath = Transcoder.getTranscodedPath(Track)
-            if not TranscodedPath.exists():
-                TranscodePath = Transcoder.transcode(ArchivedPath, Track)
-                assert TranscodePath.exists()
-            Result.append(
-                (ArchivedPath, TranscodedPath, disc.AudioTrack(Track))
-            )
-
-        return Result
-
-    def tag(self, Config: config.Config) -> List[Tuple[
-            Path, disc.AudioTrack
-    ]]:
-        from dartt.transcoder import createAudioTranscoder
-        from dartt.tagger import createAudioTagger
-
-        Ripper = ripper.createAudioRipper(Config)
-        Transcoder = createAudioTranscoder(Config)
-        Tagger = createAudioTagger(Config)
-
-        Tracks = []
-
-        for Track in self.getTrackInfo():
-            ArchivedPath = Ripper.getArchivedPath(Track)
-            if not ArchivedPath.exists():
-                continue
-            TranscodedPath = Transcoder.getTranscodedPath(Track)
-            if not TranscodedPath.exists():
-                continue
-
-            TagPath = Tagger.getTagPath(ArchivedPath, Track)
-            if not TagPath.exists():
-                Result = Tagger.tag(ArchivedPath, TranscodedPath, Track)
-                assert Result.exists()
-
-            Tracks.append((TagPath, disc.AudioTrack(Track)))
-
-        return Tracks
+    def getTagger(self, Config: config.Config) -> tagger.AudioTagger:
+        Tagger = tagger.createAudioTagger(Config)
+        return Tagger
 
     def __repr__(self):
         Result = (

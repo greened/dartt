@@ -37,6 +37,7 @@ from dartt.config import Config
 from dartt.disc import AudioTrack
 import dartt.musicbrainz as mb
 from dartt.optical import OpticalDrive
+import dartt.utils as utils
 
 from . import common
 
@@ -240,6 +241,7 @@ def DefaultConfig(
         'audio': {
             'quality': 'Very High',
             'archiver': '/usr/bin/cdparanoia',
+            'archive_transcoder': '/usr/bin/flac',
             'ripper': '/usr/bin/cdparanoia',
             'ripper_delay': '0',
             'ripper_args': [],
@@ -252,11 +254,13 @@ def DefaultConfig(
             'quality': 'Very High',
             'archiver': '/usr/bin/makemkvcon',
             'archive_mode': 'directory',
+            'archive_transcoder': '/usr/bin/cp',
             'ripper': '/usr/bing/makemkvcon',
             'rip_mode': 'directory',
             'archive_output_dir': str(Path.home() / 'archive/video'),
             'transcoder': 'HandbrakeCLI',
             'transcode_output_dir': str(Path.home() / 'video'),
+            'tagger': '',
         }
     }
 
@@ -289,6 +293,7 @@ def ToolConfig(
             'audio': {
                 'quality': 'Very High',
                 'archiver': '/usr/bin/cdparanoia',
+                'archive_transcoder': '/usr/bin/flac',
                 'ripper': '/usr/bin/cdparanoia',
                 'ripper_delay': '0',
                 'ripper_args': [],
@@ -301,6 +306,7 @@ def ToolConfig(
                 'quality': 'Very High',
                 'archiver': '/usr/bin/dd',
                 'archive_mode': 'isx',
+                'archive_transcoder': '/usr/bin/cp',
                 'ripper': '/usr/bin/dd',
                 'rip_mode': 'isx',
                 'archive_output_dir': str(Path.home() / 'archive/video'),
@@ -922,6 +928,52 @@ def DefaultTags(
 
 
 @pytest.fixture
+def CueTagsFactory() -> Callable[[AudioCD, Path], List[Dict[str, str]]]:
+    """Generate tag data.
+
+    :returns: A factory to create a tag dictionary.
+
+    """
+    def makeTags(CD: AudioCD, ArchivedPath: Path) -> List[Dict[str, str]]:
+        """Generate a dictionary of tags for an AudioCD.
+
+        :param CD: An AudioCD object.
+        :param ArchivedPath: A path for the file being tagged.
+        :returns: A tag dictionary for the given AudioCD and Path.
+
+        """
+        return {
+                'CUESHEET': common.getExpectedCue(CD, ArchivedPath).strip(),
+        }
+    return makeTags
+
+
+@pytest.fixture
+def DefaultCueTags(
+        DefaultCD, CueTagsFactory
+) -> Callable[[Path], List[Dict[str, str]]]:
+    """Generate default tag data.
+
+    :param DefaultCD: A default CD generator.
+    :param CueTagsFactor: A factory to create a tag dictionary.
+    :returns: A dictionary containing default test data.
+
+    """
+    def makeTags(ArchivedPath: Path) -> List[Dict[str, str]]:
+        """Generate a dictionary of tags for a default CD.
+
+        :param ArchivedPath: A path for the file being tagged.
+        :returns: A tag dictionary for the given default CD and Path.
+
+        """
+        Tags = CueTagsFactory(DefaultCD, ArchivedPath)
+        print(f'Returning Tags {Tags}')
+        return [Tags]
+
+    return makeTags
+
+
+@pytest.fixture
 def MetaFlacSubprocessFactory(fs) -> Callable[
     [common.MockMetaFlacSubprocessConstructorArg],
     common.MockMetaFlacSubprocess
@@ -959,6 +1011,329 @@ def DefaultMetaFlacSubprocess(
 
     """
     return MetaFlacSubprocessFactory(DefaultTags)
+
+
+@pytest.fixture
+def ArchiveSubprocessMapFactory(
+        CDParanoiaSubprocessMapFactory,
+        FlacSubprocessMapFactory,
+        MetaFlacSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for archive tests.
+
+    :param CDParamoiaSubprocessMapFactory: Factory for cdparanoia subprocess map
+    :param FlacSubprocessMapFactory: Factory for flac subprocess map
+    :param MetaFlacSubprocessMapFactory: Factory for metaflac subprocess map
+    :returns: A command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockMetaFlacSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param CDParanoiaFactoryArg: Constructor argument for cdparanoia.
+        :param FlacFactoryArg: Constructor argument for flac
+        :param MetaFlacFactoryArg: Constructor argument for metaflac
+        :returns: A comamnd map for transcoder tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    CDParanoiaSubprocessMapFactory,
+                    FlacSubprocessMapFactory,
+                    MetaFlacSubprocessMapFactory,
+                ],
+                [CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg],
+        ):
+            Map = Factory(FactoryArg)
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedArchiveSubprocessFactory(
+        PatchedSubprocessFactory,
+        ArchiveSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockCDParanoiaSubprocessConstructorArg,
+        common.MockFlacSubprocessConstructorArg,
+        common.MockMetaFlacSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for archiver tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param ArchiveSubprocessMapFactory: Factory to create command map.
+
+    :returns: A factory to patch subprocess.run for archiver tests.
+
+    """
+    def makeCombinedSubprocess(
+            CDParanoiaFactoryArg: common.MockCDParanoiaSubprocessConstructorArg,
+            FlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+            MetaFlacFactoryArg: common.MockFlacSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for archiver tests.
+
+        :param CDParanoiaFactoryArg: Constructor args for cdparanoia.
+        :param FlacFactoryArg: Constructor args for flac.
+        :param MetaFlacFactoryArg: Constructor args for metaflac.
+        :returns: The command map.
+
+        """
+        Map = ArchiveSubprocessMapFactory(
+            CDParanoiaFactoryArg, FlacFactoryArg, MetaFlacFactoryArg,
+        )
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultArchiveSubprocess(
+        PatchedArchiveSubprocessFactory,
+        DefaultDiscID,
+        DefaultCD,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for archiver tests.
+    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedArchiveSubprocessFactory(
+
+        CDParanoiaFactoryArg=DefaultDiscID.tracks,
+        FlacFactoryArg=[],
+        MetaFlacFactoryArg=[
+            {
+                'CUESHEET': common.getExpectedCue(
+                    DefaultCD,
+                    (
+                        Path(DefaultConfig['audio']['archive_output_dir']) /
+                        utils.sanitizeFilename(DefaultCD.getArtists()[0]) /
+                        utils.sanitizeFilename(DefaultCD.getTitle())
+                    ),
+                ),
+            },
+        ],
+    )
+
+
+@pytest.fixture
+def BDDDArchiveSubprocessMapFactory(
+        DDSubprocessMapFactory,
+        BlockdevSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockDDSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for archive tests.
+
+    :param DDSubprocessMapFactory: Factory for dd subprocess map
+    :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
+    :returns: A command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            DDFactoryArg: common.MockDDSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param DDFactoryArg: Constructor argument for dd.
+        :returns: A comamnd map for archiver tests.
+
+        """
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    DDSubprocessMapFactory,
+                    BlockdevSubprocessMapFactory,
+                ],
+                [
+                    DDFactoryArg,
+                    None,
+                ],
+        ):
+            Map = Factory(FactoryArg) if FactoryArg else Factory()
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedBDDDArchiveSubprocessFactory(
+        PatchedSubprocessFactory,
+        BDDDArchiveSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockDDSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for archiver tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param BDDDArchiveSubprocessMapFactory: Factory to create command map.
+
+    :returns: A factory to patch subprocess.run for archiver tests.
+
+    """
+    def makeCombinedSubprocess(
+            DDFactoryArg: common.MockDDSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for archiver tests.
+
+        :param DDFactoryArg: Constructor args for dd.
+        :returns: The command map.
+
+        """
+        Map = BDDDArchiveSubprocessMapFactory(DDFactoryArg)
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultBDDDArchiveSubprocess(
+        PatchedBDDDArchiveSubprocessFactory,
+        DefaultBDTree,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for archiver tests.
+    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDDDArchiveSubprocessFactory(DDFactoryArg=DefaultBDTree)
+
+
+@pytest.fixture
+def BDMakeMKVConArchiveSubprocessMapFactory(
+        MakeMKVConSubprocessMapFactory,
+        XorrisofsSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to create a command map for archive tests.
+
+    :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon subprocess map
+    :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
+    :returns: A command dictionary.
+
+    """
+    def makeSubprocessMapFactory(
+            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+    ):
+        """Generate a command map for transcoder tests.
+
+        :param MakeMKVConFactoryArg: Constructor argument for dd.
+        :returns: A comamnd map for archiver tests.
+
+        """
+
+        Result = dict()
+        for Factory, FactoryArg in zip(
+                [
+                    MakeMKVConSubprocessMapFactory,
+                    XorrisofsSubprocessMapFactory,
+                ],
+                [
+                    MakeMKVConFactoryArg,
+                    None,
+                ],
+        ):
+            Map = Factory(FactoryArg) if FactoryArg else Factory()
+            Result.update(Map)
+        return Result
+
+    return makeSubprocessMapFactory
+
+
+@pytest.fixture
+def PatchedBDMakeMKVConArchiveSubprocessFactory(
+        PatchedSubprocessFactory,
+        BDMakeMKVConArchiveSubprocessMapFactory,
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+    ],
+    Dict[str, common.MockSubprocess]
+]:
+    """Return a factory to patch subprocess.run for archiver tests.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run.
+    :param BDMakeMKVConArchiveSubprocessMapFactory: Factory to create command
+           map.
+
+    :returns: A factory to patch subprocess.run for archiver tests.
+
+    """
+    def makeCombinedSubprocess(
+            MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+    ) -> Dict[str, common.MockSubprocess]:
+        """Patch subprocess.run for archiver tests.
+
+        :param MakeMKVConFactoryArg: Constructor args for dd.
+        :returns: The command map.
+
+        """
+        Map = BDMakeMKVConArchiveSubprocessMapFactory(MakeMKVConFactoryArg)
+        PatchedSubprocessFactory(Map)
+        return Map
+
+    return makeCombinedSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultBDMakeMKVConArchiveSubprocess(
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        DefaultBDTree,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for archiver tests.
+    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDMakeMKVConArchiveSubprocessFactory(
+        MakeMKVConFactoryArg=DefaultBDTree
+    )
 
 
 @pytest.fixture
@@ -1384,6 +1759,36 @@ def PatchedDefaultTagSubprocess(
 
 
 @pytest.fixture
+def PatchedDefaultTagDiscSubprocessFactory(
+        PatchedTagSubprocessFactory,
+        DefaultDiscID,
+        DefaultCueTags,
+) -> Dict[str, common.MockSubprocess]:
+    """Return a factory to patch subprocess.run for tagger tests using defaults.
+
+    :param PatchedTagSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default track info for tagger tests.
+    :param DefaultCueTags: Default tag info for tagger tests.
+    :returns: A factory to patch subprocess.run
+
+    """
+    def makeCommand(ArchivedPath: Path):
+        """A factory to patch subprocess.run for tagger tests.
+
+        :param ArchivedPath: The path to set in the cue sheet.
+        :returns Patched subprocess.run.
+
+        """
+        return PatchedTagSubprocessFactory(
+            CDParanoiaFactoryArg=DefaultDiscID.tracks,
+            FlacFactoryArg=[],
+            MetaFlacFactoryArg=DefaultCueTags(ArchivedPath),
+        )
+
+    return makeCommand
+
+
+@pytest.fixture
 def PatchedPyUdevFactory(
         DevicesFactory,
         monkeypatch,
@@ -1516,6 +1921,9 @@ def PatchedWhichFactory(
 
         """
         def find(Tool: str) -> Path:
+            if not Tool:
+                raise sh.ErrorReturnCode_1(f'/usr/bin/which {Tool}', b'', b'')
+
             if Tool in Excludes:
                 print(f'Not finding {Tool}')
                 raise sh.ErrorReturnCode_1(f'/usr/bin/which {Tool}', b'', b'')

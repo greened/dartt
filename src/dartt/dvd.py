@@ -21,8 +21,10 @@
 from abc import ABC, abstractmethod
 import discid
 import logging
+from pathlib import Path
 from typing import Optional, Tuple
 
+import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
 import dartt.disc as disc
@@ -37,3 +39,23 @@ class DVD(disc.VideoDisc):
 
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         return ('', None)
+
+    def getArchiver(self, Config: config.Config):
+        Archiver = ripper.createVideoArchiver(Config)
+        return Archiver
+
+    def getArchiveTranscoder(self, Config: config.Config):
+        Transcoder = transcoder.createVideoArchiveTranscoder(Config)
+        return Transcoder
+
+    def getRipper(self, Config: config.Config, TempDir: Path):
+        Ripper = ripper.createVideoRipper(Config, TempDir)
+        return Ripper
+
+    def getTranscoder(self, Config: config.Config):
+        Transcoder = transcoder.createVideoTranscoder(Config)
+        return Transcoder
+
+    def getTagger(self, Config: config.Config):
+        Tagger = tagger.createVideoTagger(Config)
+        return Tagger

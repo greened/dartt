@@ -31,7 +31,6 @@ from dartt.collection import Collection
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.ripper import CDParanoiaRipper
 
 
 def test_collection(
@@ -42,17 +41,11 @@ def test_collection(
         MusicBrainzMock,
         DefaultMusicBrainz,
         PatchedDefaultDiscID,
-        PatchedDefaultCDParanoiaSubprocess,
+        PatchedDefaultArchiveSubprocess,
 ):
     DiscIDDict = mb.discIDToDict(DefaultDiscID)
 
     CDTracks =  DefaultCD.getTrackInfo()
-
-    Ripper = CDParanoiaRipper(DefaultConfig)
-
-    RipPath = Path(DefaultConfig.getAudioArchiveDir())
-
-    RippedTracks = DefaultCD.rip(DefaultConfig)
 
     # Convert mock DiscID to real DiscID.
     ExpectedDiscIDs = [mb.getDiscIDFromDict(DiscIDDict)]

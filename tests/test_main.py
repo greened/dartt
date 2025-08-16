@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import itertools
 import logging
 from pathlib import Path
 import  tomllib
@@ -13,6 +14,7 @@ import pyudev
 import sys
 from typing import Callable, Dict, Iterable, Sequence
 
+import dartt.archiver as archiver
 import dartt.audiocd as audiocd
 import dartt.collection as collection
 import dartt.config as config
@@ -69,7 +71,7 @@ def test_main_no_args(
 
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 
-        RipPath = Path(DefaultConfig.getAudioArchiveDir())
+        ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
         # Convert mock DiscID to real DscID.
         print(f'DiscIDDict: {DiscIDDict}')
@@ -83,8 +85,11 @@ def test_main_no_args(
         ReadDiscID = mb.getDiscIDFromDict(ReadDiscIDDict)
         assert mb.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
 
-        Ripper = ripper.CDParanoiaRipper(DefaultConfig)
-        Transcoder = transcoder.FlacTranscoder(DefaultConfig)
+        Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
+        ArchiveTranscoder = transcoder.FlacTranscoder(
+            DefaultConfig, '/usr/bin/flac'
+        )
+        Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
         Tagger = tagger.MetaFlacTagger(DefaultConfig)
 
         ExpectedDiscInfo = DefaultCD.getDiscInfo()
@@ -98,11 +103,11 @@ def test_main_no_args(
         assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:
-            RippedPath = Ripper.getArchivedPath(Track)
-            TranscodedPath = Transcoder.transcode(RippedPath, Track)
-            TagPath = Tagger.getTagPath(RippedPath, Track)
-            ExpectedInput = Ripper.getArchivedPath(Track)
-            ExpectedOutput = Transcoder.getTranscodedPath(Track)
+            TagPath = Tagger.getTagPath(Track, Archiver, ArchiveTranscoder)
+            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedOutput = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
             ExpectedTags = {
@@ -199,6 +204,12 @@ def test_main_monitor(
 ):
     PatchedUDisksCtlFactory(common.MockBDTree())
 
+    Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
     with monkeypatch.context() as M:
         Observer = None
         def startObserver(Observe: pyudev.MonitorObserver):
@@ -223,7 +234,7 @@ def test_main_monitor(
         ):
             print('Process collection')
             for Disc in Coll.getAudioDiscs():
-                Disc.transcode(Config)
+                Transcoder.transcode(Disc, Archiver, ArchiveTranscoder)
             stopObserver()
 
         M.setattr(
@@ -249,18 +260,16 @@ def test_main_monitor(
 
         AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
 
-        RipPath = Path(DefaultConfig.getAudioArchiveDir())
+        ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
         DiscIDPath = CD.getDiscIDPath(DefaultConfig)
         assert DiscIDPath.exists()
 
-        Ripper = ripper.CDParanoiaRipper(DefaultConfig)
-        Transcoder = transcoder.FlacTranscoder(DefaultConfig)
 
         for Track in AudioTracks:
-            RippedPath = Ripper.getArchivedPath(Track)
-            TranscodedPath = Transcoder.transcode(RippedPath, Track)
-            ExpectedInput = Ripper.getArchivedPath(Track)
-            ExpectedOutput = Transcoder.getTranscodedPath(Track)
+            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedOutput = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
 
@@ -287,3 +296,164 @@ def test_main_id(
         Captured = capsys.readouterr()
 
         assert DefaultDiscID.id in Captured.out
+
+
+def test_main_transcode_missing(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCD,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedDefaultPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = tagger.MetaFlacTagger(DefaultConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(
+        [response for response in itertools.repeat('n', len(ArchivedTracks))]
+    )
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr('builtins.input', genInput)
+
+        main()
+
+        for ArchivedTrack, ArchivedPath in ArchivedTracks:
+            TranscodedPath = Transcoder.getTranscodedPath(
+                ArchivedTrack, Archiver, ArchiveTranscoder
+            )
+            assert TranscodedPath.exists()
+            assert not TranscodedPath.is_symlink()
+            assert TranscodedPath.is_file()
+
+
+def test_main_transcode_missing_copy(
+        fs,
+        monkeypatch,
+        ToolConfig,
+        DefaultCD,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedDefaultPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    DefaultCopyConfig = ToolConfig(
+        {'audio': {'transcoder': '/usr/bin/cp'}}
+    )
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultCopyConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultCopyConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.CopyAudioTranscoder(DefaultCopyConfig)
+    Tagger = tagger.MetaFlacTagger(DefaultCopyConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(
+        [response for response in itertools.repeat('n', len(ArchivedTracks))]
+    )
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultCopyConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr('builtins.input', genInput)
+
+        main()
+
+        for ArchivedTrack, ArchivedPath in ArchivedTracks:
+            TranscodedPath = Transcoder.getTranscodedPath(
+                ArchivedTrack, Archiver, ArchiveTranscoder
+            )
+            assert TranscodedPath.exists()
+            assert not TranscodedPath.is_symlink()
+            assert TranscodedPath.is_file()
+
+
+def test_main_transcode_missing_link(
+        fs,
+        monkeypatch,
+        ToolConfig,
+        DefaultCD,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedDefaultPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    DefaultLinkConfig = ToolConfig(
+        {'audio': {'transcoder': '/usr/bin/ln'}}
+    )
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultLinkConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultLinkConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.LinkAudioTranscoder(DefaultLinkConfig)
+    Tagger = tagger.MetaFlacTagger(DefaultLinkConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(
+        [response for response in itertools.repeat('n', len(ArchivedTracks))]
+    )
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultLinkConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr('builtins.input', genInput)
+
+        main()
+
+        for ArchivedTrack, ArchivedPath in ArchivedTracks:
+            TranscodedPath = Transcoder.getTranscodedPath(
+                ArchivedTrack, Archiver, ArchiveTranscoder
+            )
+            assert TranscodedPath.exists()
+            assert TranscodedPath.is_symlink()
+            assert str(TranscodedPath.readlink()) == str(ArchivedPath)

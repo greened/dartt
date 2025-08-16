@@ -31,8 +31,13 @@ import subprocess
 from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
 import xmltodict
 
+from dartt.archiver import AudioArchiver, VideoArchiver
+from dartt.audiocd import AudioCD
 import dartt.browser as browser
-
+import dartt.config as config
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.transcoder import AudioTranscoder, VideoTranscoder
+import dartt.utils as utils
 
 class MockTrack:
     def __init__(self, Title: str, Number: int, Length: int, ISrc: str):
@@ -383,8 +388,6 @@ class MockMakeMKVConSubprocess(MockSubprocess):
         self._BD = BD
 
     def run(self, Args: Sequence[str]):
-        ext = 'iso'
-
         Backup = False
         Output = None
         Type = None
@@ -410,6 +413,8 @@ class MockMakeMKVConSubprocess(MockSubprocess):
         assert Type == 'disc'
         assert Device
         assert Output
+
+        print(f'Running makemkvcon {Args}')
 
         if Backup:
             assert Decrypt, 'Encrypted backup not tested'
@@ -456,6 +461,8 @@ class MockXorrisofsSubprocess(MockSubprocess):
 
         Output.parent.mkdir(parents=True, exist_ok=True)
         Output.touch()
+        assert Output.exists()
+        assert Output.is_file()
 
 
 class MockFlacSubprocess(MockSubprocess):
@@ -468,6 +475,7 @@ class MockFlacSubprocess(MockSubprocess):
         assert Args[3] == '-o'
         OutputFile = Path(Args[4])
         print(f'Transcoding {InputFile} -> {OutputFile}')
+        assert InputFile.suffix == '.wav' or InputFile.suffix == '.aiff'
         InputFile.parent.mkdir(parents=True, exist_ok=True)
         OutputFile.parent.mkdir(parents=True, exist_ok=True)
         InputFile.touch()
@@ -1032,8 +1040,313 @@ def removeDirectoryTree(path):
         item_path = os.path.join(path, item)
         if os.path.isfile(item_path):
             os.remove(item_path)
+        elif os.path.islink(item_path):
+            os.unlink(item_path)
         elif os.path.isdir(item_path):
             removeDirectoryTree(item_path)  # Recursive call for subdirectories
 
     # After all contents are removed, delete the directory itself
     os.rmdir(path)
+
+
+def getExpectedCue(CD: AudioCD, ExpectedArchivedFile: Path):
+    """Generate an expected cue file contents string.
+
+    :param CD: An AudioCD being processed.
+    :param ExpectedArchivedFile: The expected archive file name.
+
+    :returns: A string of the cue file contents.
+    """
+    from importlib.metadata import version
+
+    CDTracks =  CD.getTrackInfo()
+
+    DiscPerformer = ' '.join(CD.getDiscInfo().Artists)
+    DiscTitle = CD.getTitle()
+    if CD.hasNum():
+        DiscTitle += f'Disc {CD.getNum()} - {CD.getNumTitle()}'
+
+    ExpectedCue = f"""REM DISCID {CD.getDiscID().id}
+REM COMMENT "dartt {version("dartt")}"
+CATALOG {CD.getDiscID().mcn}
+PERFORMER "{DiscPerformer}"
+TITLE "{CD.getTitle()}"
+FILE "{ExpectedArchivedFile}" WAVE
+"""
+
+    assert len(CDTracks) == len(CD.getDiscInfo().Offsets)
+
+    FramesPerSecond = 75
+    for Track, Offset in zip(CDTracks, CD.getDiscInfo().Offsets):
+        Frames = Offset % FramesPerSecond
+        Seconds = Offset // FramesPerSecond
+        Minutes = Seconds // 60
+        Seconds = Seconds % 60
+
+        ExpectedCue += f"""  TRACK {Track.Number:0>2} AUDIO
+    TITLE "{Track.Title}"
+    PERFORMER "{Track.Artist}"
+    INDEX "{Minutes:0>2}:{Seconds:0>2}:{Frames:0>2}"
+"""
+
+    return ExpectedCue
+
+
+def getExpectedAudioArchivedPath(
+        Config: config.Config,
+        Track: AudioTrack,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+) -> Path:
+    ArchivePath = Path(Config.getAudioArchiveDir())
+
+    Result = (
+        ArchivePath /
+        f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+        f'{utils.sanitizeFilename(Track.Disc.Title)}'
+    )
+
+    if Track.Disc.DiscNum:
+        Result = Result / Track.Disc.DiscNumTitle
+
+    TranscoderExt = ArchiveTranscoder.getFileExtension(
+        Archiver, ArchiveTranscoder
+    )
+
+    RipperExt = '.wav'
+
+    Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+
+    return (
+        Result /
+        f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}{Ext}'
+    )
+
+
+def getExpectedAudioArchivedDiscPath(
+        Config: config.Config,
+        Disc: AudioCD,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+) -> Path:
+    ArchivePath = Path(Config.getAudioArchiveDir())
+
+    Result = (
+        ArchivePath /
+        f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
+        f'{utils.sanitizeFilename(Disc.getTitle())}'
+    )
+
+    if Disc.hasNumTitle():
+        Result = Result / Disc.getNumTitle()
+
+    TranscoderExt = ArchiveTranscoder.getFileExtension(
+        Archiver, ArchiveTranscoder
+    )
+
+    RipperExt = '.wav'
+
+    Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+
+    return Result.with_suffix(Ext)
+
+
+def getExpectedVideoDDArchivedPath(
+            Config: config.Config,
+            Disc: VideoDisc,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
+    ArchivePath = Path(Config.getVideoArchiveDir())
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Result = ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = Result / f'Disc {Disc.getNum()}.isx'
+
+    return Result
+
+
+def getExpectedVideoMakeMKVConArchivedPath(
+        Config: config.Config,
+        Disc: VideoDisc,
+        ArchiveMode: str,
+        ArchiveTranscoder: VideoTranscoder,
+) -> Path:
+    ArchivePath = Path(Config.getVideoArchiveDir())
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Result = ArchivePath / f'{utils.sanitizeFilename(Name)}'
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    if ArchiveMode == 'iso':
+        Result = Result / f'Disc {Disc.getNum()}.iso'
+    else:
+        assert ArchiveMode == 'directory'
+        Result = Result / f'Disc {Disc.getNum()}'
+
+    return Result
+
+
+def getExpectedAudioRippedPath(
+        Config: config.Config, TempDir: Path, Track: AudioTrack, ExtraArgs=[]
+) -> Path:
+    RippedPath = TempDir / f'track{Track.Number:>02}.cdda.wav'
+    if '-f' in ExtraArgs:
+        RippedPath = RippedPath.with_suffix('.aiff')
+    return RippedPath
+
+
+def getExpectedAudioRippedDiscPath(
+        Config: config.Config, TempDir: Path, Disc: AudioDisc, ExtraArgs=[]
+) -> Path:
+    return TempDir / 'rip.wav'
+
+
+def getExpectedVideoDDRippedPath(Config: config.Config, TempDir: Path) -> Path:
+    RippedPath = TempDir / f'disc.isx'
+    return RippedPath
+
+
+def getExpectedVideoMakeMKVConRippedPath(
+        Config: config.Config, TempDir: Path
+) -> Path:
+    RippedPath = TempDir / f'rip'
+    RipMode = Config.getVideoRipMode()
+
+    if RipMode == 'iso':
+        return RippedPath.with_suffix('.iso')
+
+    assert RipMode == 'directory'
+    return RippedPath
+
+
+def getExpectedAudioTranscodedPath(
+        Config: config.Config,
+        Track: AudioTrack,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+        Transcoder: AudioTranscoder,
+) -> Path:
+    Base = (
+        Path(Config.getAudioArchiveDir())
+        if Transcoder == ArchiveTranscoder
+        else Path(Config.getAudioTranscodeDir())
+    )
+
+    Result = (
+        Base /
+        f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+        f'{utils.sanitizeFilename(Track.Disc.Title)}'
+    )
+
+    if Track.Disc.DiscNum:
+        Result = Result / f'Disc {Track.Disc.DiscNumTitle}'
+
+    return (
+        Result / (f'{Track.Number:>02}. ' +
+                  f'{utils.sanitizeFilename(Track.Title)}.flac')
+    )
+
+
+def getExpectedAudioTranscodedDiscPath(
+        Config: config.Config,
+        Disc: AudioDisc,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+        Transcoder: AudioTranscoder,
+) -> Path:
+    Base = (
+        Path(Config.getAudioArchiveDir())
+        if Transcoder == ArchiveTranscoder
+        else Path(Config.getAudioTranscodeDir())
+    )
+
+    Result = (
+        Base /
+        f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
+        f'{utils.sanitizeFilename(Disc.getTitle())}'
+    )
+
+    if Disc.hasNumTitle():
+        Result = Result / f'Disc {Disc.getNumTitle()}'
+
+    return Result.with_suffix('.flac')
+
+
+def getExpectedVideoTranscodedPath(
+        Config: config.Config,
+        Disc: VideoDisc,
+        Archiver: VideoArchiver,
+        ArchiveTranscoder: VideoTranscoder,
+        Transcoder: VideoTranscoder,
+) -> Path:
+    Base = (
+        Path(Config.getVideoArchiveDir())
+        if Transcoder == ArchiveTranscoder
+        else Path(Config.getVideoTranscodeDir())
+    )
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Result = Base / f'{utils.sanitizeFilename(Name)}'
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = (
+        Result /
+        f'Disc {Disc.getNum()}'
+        f'{Archiver.getFileExtension(ArchiveTranscoder)}'
+    )
+
+    return Result
+
+
+def getExpectedAudioTagPath(
+        Config: config.Config,
+        Track: AudioTrack,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+) -> Path:
+    ArchivedPath = getExpectedAudioArchivedPath(
+        Config, Track, Archiver, ArchiveTranscoder
+    )
+
+    return (ArchivedPath.parent /
+            f'{utils.sanitizeFilename(Track.Title)}.tags')
+
+
+def getExpectedAudioTagDiscPath(
+        Config: config.Config,
+        Disc: AudioDisc,
+        Archiver: AudioArchiver,
+        ArchiveTranscoder: AudioTranscoder,
+) -> Path:
+    ArchivedPath = getExpectedAudioArchivedDiscPath(
+        Config, Disc, Archiver, ArchiveTranscoder
+    )
+
+    Name = utils.sanitizeFilename(Disc.getTitle())
+    if Disc.hasNumTitle():
+        Name = utils.sanitizeFilename(Disc.getNumTitle())
+
+    return (ArchivedPath.parent / f'{Name}.tags')
+
+
+def getExpectedVideoTagPath(
+        Config: config.Config,
+        Disc: VideoDisc,
+        Archiver: VideoArchiver,
+        ArchiveTranscoder: VideoTranscoder,
+) -> Path:
+    ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+    DiscName = f'Disc {Disc.getNum()}'
+    return (ArchivedPath.parent / f'{utils.sanitizeFilename(DiscName)}.tags')

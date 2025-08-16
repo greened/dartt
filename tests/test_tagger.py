@@ -23,45 +23,122 @@
 from pathlib import Path
 import pytest
 import sh
+from tempfile import  TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, Sequence
 
+from dartt.archiver import CDParanoiaArchiver, MakeMKVConArchiver
 import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
-from dartt.transcoder import FlacTranscoder
-from dartt.tagger import MetaFlacTagger, readTagFile
+from dartt.transcoder import (
+    FlacTranscoder, CopyAudioTranscoder, LinkVideoTranscoder
+)
+from dartt.tagger import (
+    MetaFlacTagger,
+    NullVideoTagger,
+    readTagFile,
+    createAudioTaggerFromType,
+    createAudioTagger,
+    createVideoTaggerFromType,
+    createVideoTagger,
+)
 import dartt.utils as utils
 
 from . import common
 
 
+@pytest.mark.parametrize(
+    'TaggerType, ExpectedTagger',
+    [
+        ('metaflac', MetaFlacTagger),
+    ]
+)
+def test_createAudioTaggerFromType(TaggerType, ExpectedTagger, DefaultConfig):
+    Tagger = createAudioTaggerFromType(DefaultConfig, TaggerType)
+    assert isinstance(Tagger, ExpectedTagger)
+
+
+@pytest.mark.parametrize(
+    'TaggerType, ExpectedTagger',
+    [
+        ('metaflac', MetaFlacTagger),
+    ]
+)
+def test_createAudioTagger(TaggerType, ExpectedTagger, ToolConfig):
+    Config = ToolConfig(
+        {
+            'audio': {
+                'tagger': f'/usr/bin/{TaggerType}',
+            }
+        }
+    )
+    Tagger = createAudioTagger(Config)
+    assert isinstance(Tagger, ExpectedTagger)
+
+
+@pytest.mark.parametrize(
+    'TaggerType, ExpectedTagger',
+    [
+        ('', NullVideoTagger),
+    ]
+)
+def test_createVideoTaggerFromType(TaggerType, ExpectedTagger, DefaultConfig):
+    Tagger = createVideoTaggerFromType(DefaultConfig, TaggerType)
+    assert isinstance(Tagger, ExpectedTagger)
+
+
+@pytest.mark.parametrize(
+    'TaggerCommand, ExpectedTagger',
+    [
+        ('', NullVideoTagger),
+    ]
+)
+def test_createVideoTagger(TaggerCommand, ExpectedTagger, ToolConfig):
+    Config = ToolConfig(
+        {
+            'video': {
+                'tagger': TaggerCommand,
+            }
+        }
+    )
+    Tagger = createVideoTagger(Config)
+    assert isinstance(Tagger, ExpectedTagger)
+
+
 def test_tag(
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,
 ):
-    CDTracks =  DefaultCD.getTrackInfo()
-    Ripper = CDParanoiaRipper(DefaultConfig)
-    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
-    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-    Transcoder = FlacTranscoder(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = CopyAudioTranscoder(DefaultConfig)
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    for Track in AudioTracks:
-        ArchivePath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.transcode(ArchivePath, Track)
-        TagPath = Tagger.tag(ArchivePath, TranscodedPath, Track)
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        TranscodedPath = Transcoder.transcode(
+            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+        )
+        TagPath = Tagger.tag(
+            ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder
+        )
+
         ExpectedInput = TranscodedPath
-        ExpectedTagfile = (ArchivePath.parent /
-                           f'{utils.sanitizeFilename(Track.Title)}.tags')
+        ExpectedTagfile = common.getExpectedAudioTagPath(
+            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+        )
+
         ExpectedTags = {
-            'TITLE': f'{Track.Title}',
-            'ALBUM': f'{Track.Disc.Title}',
-            'TRACKNUMBER': f'{Track.Number}',
-            'ARTIST': f'{Track.Artist}',
-            'PERFORMER': f'{Track.Artist}',
+            'TITLE': f'{ArchivedTrack.Title}',
+            'ALBUM': f'{ArchivedTrack.Disc.Title}',
+            'TRACKNUMBER': f'{ArchivedTrack.Number}',
+            'ARTIST': f'{ArchivedTrack.Artist}',
+            'PERFORMER': f'{ArchivedTrack.Artist}',
         }
 
         assert ExpectedInput.exists()
@@ -74,22 +151,26 @@ def test_tag(
 
 
 def test_no_dup_tags(
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTagSubprocess,
 ):
-    CDTracks =  DefaultCD.getTrackInfo()
-    Ripper = CDParanoiaRipper(DefaultConfig)
-    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
-    AudioTracks = [Track for Track in map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)]
-    Transcoder = FlacTranscoder(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = CopyAudioTranscoder(DefaultConfig)
     Tagger = MetaFlacTagger(DefaultConfig)
 
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
     TagPaths = []
-    for Track in AudioTracks:
-        ArchivePath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.transcode(ArchivePath, Track)
-        TagPaths.append(Tagger.tag(ArchivePath, TranscodedPath, Track))
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        TranscodedPath = Transcoder.transcode(
+            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+        )
+        TagPaths.append(
+            Tagger.tag(ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder)
+        )
         for Name, Command in PatchedDefaultTagSubprocess.items():
             Command.cycle()
 
@@ -98,62 +179,121 @@ def test_no_dup_tags(
         Command.reset()
 
     NewTagPaths = []
-    for Track in AudioTracks:
-        ArchivePath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.getTranscodedPath(Track)
-        NewTagPaths.append(Tagger.tag(ArchivePath, TranscodedPath, Track))
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        TranscodedPath = Transcoder.getTranscodedPath(
+            ArchivedTrack, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        NewTagPaths.append(
+            Tagger.tag(ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder)
+        )
         for Name, Command in PatchedDefaultTagSubprocess.items():
             Command.cycle()
 
     assert NewTagPaths == TagPaths
 
-    for TagPath, Track in zip(TagPaths, AudioTracks):
+    for TagPath, (ArchivedTrack, ArchivedPath) in zip(TagPaths, ArchivedTracks):
         assert TagPath.exists()
         Tags = readTagFile(TagPath)
         ExpectedTags = {
-            'TITLE': f'{Track.Title}',
-            'ALBUM': f'{Track.Disc.Title}',
-            'TRACKNUMBER': f'{Track.Number}',
-            'ARTIST': f'{Track.Artist}',
-            'PERFORMER': f'{Track.Artist}',
+            'TITLE': f'{ArchivedTrack.Title}',
+            'ALBUM': f'{ArchivedTrack.Disc.Title}',
+            'TRACKNUMBER': f'{ArchivedTrack.Number}',
+            'ARTIST': f'{ArchivedTrack.Artist}',
+            'PERFORMER': f'{ArchivedTrack.Artist}',
         }
         assert Tags == ExpectedTags
 
 
 def test_tag_disc(
+        fs,
         DefaultConfig,
         DefaultCD,
-        PatchedDefaultTagSubprocess,
+        PatchedDefaultTagDiscSubprocessFactory,
+        DefaultCueTags,
 ):
-    CDTracks =  DefaultCD.getTrackInfo()
-    Ripper = CDParanoiaRipper(DefaultConfig)
-    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
-    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-    Transcoder = FlacTranscoder(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    RippedTracks = Ripper.rip(DefaultCD)
-    assert len(RippedTracks) == len(CDTracks)
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
+            DefaultCD, Archiver, ArchiveTranscoder
+    )
+    PatchedDefaultTagDiscSubprocessFactory(TranscodedPath)
 
-    for Track in AudioTracks:
-        ArchivePath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.transcode(ArchivePath, Track)
-        TagPath = Tagger.tag(ArchivePath, TranscodedPath, Track)
-        ExpectedInput = TranscodedPath
-        ExpectedTagfile = (ArchivePath.parent /
-                               f'{utils.sanitizeFilename(Track.Title)}.tags')
-        ExpectedTags = {
-            'TITLE': f'{Track.Title}',
-            'ALBUM': f'{Track.Disc.Title}',
-            'TRACKNUMBER': f'{Track.Number}',
-            'ARTIST': f'{Track.Artist}',
-            'PERFORMER': f'{Track.Artist}',
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+        RippedPath = Ripper.ripDisc(DefaultCD, Archiver, ArchiveTranscoder)
+        TranscodedPath = Transcoder.transcodeDisc(
+            DefaultCD, RippedPath, Archiver, ArchiveTranscoder
+        )
+
+
+    CueFile = TranscodedPath.with_suffix('.cue')
+    DefaultCD.writeCue(CueFile, TranscodedPath)
+    assert CueFile.exists()
+
+    ExpectedTagPath = common.getExpectedAudioTagDiscPath(
+        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+    )
+    TagPath = Tagger.tagDisc(
+        TranscodedPath, CueFile
+    )
+
+    ExpectedCue = common.getExpectedCue(DefaultCD, TranscodedPath)
+    with open(CueFile, 'r') as Cue:
+        CueText = Cue.read()
+
+        assert CueText == ExpectedCue
+
+    assert TagPath.exists()
+
+    Tags = readTagFile(TagPath)
+    ExpectedTags = DefaultCueTags(TranscodedPath)[0]
+
+    assert Tags == ExpectedTags
+
+
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+def test_bd_tag(
+        fs,
+        ArchiveMode,
+        ToolConfig,
+        DefaultBD,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_mode': ArchiveMode,
+                'archive_transcoder': '/usr/bin/ln',
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
         }
+    )
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Transcoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
+
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
+        TranscodedPath = Transcoder.transcode(
+            ArchivedDisc, ArchivedPath, Archiver, ArchiveTranscoder
+        )
+        TagPath = Tagger.tag(
+            ArchivedDisc, Archiver, ArchiveTranscoder, Transcoder
+        )
+
+        ExpectedInput = TranscodedPath
+        ExpectedTagfile = common.getExpectedVideoTagPath(
+            DefaultMakeMKVConConfig, DefaultBD, Archiver, ArchiveTranscoder
+        )
 
         assert ExpectedInput.exists()
         assert TagPath == ExpectedTagfile
-        Tags = readTagFile(TagPath)
-        assert Tags == ExpectedTags
-
-        for Name, Command in PatchedDefaultTagSubprocess.items():
-            Command.cycle()
+        assert not TagPath.exists()

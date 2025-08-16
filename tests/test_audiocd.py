@@ -23,14 +23,18 @@
 import discid
 from pathlib import Path
 import tomllib
+from tempfile import  TemporaryDirectory
 from typing import Callable
 
+from dartt.archiver import CDParanoiaArchiver
 import dartt.audiocd  as audiocd
 import dartt.config as config
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
-import dartt.transcoder as transcoder
+from dartt.tagger import MetaFlacTagger, readTagFile
+from dartt.transcoder import FlacTranscoder
+import dartt.utils as utils
 
 from . import common
 
@@ -55,20 +59,27 @@ def test_audiocd_rip(
         DefaultCD,
         PatchedDefaultCDParanoiaSubprocess,
 ):
-    Ripper = CDParanoiaRipper(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
 
-    CDTracks =  DefaultCD.getTrackInfo()
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    RippedTracks = DefaultCD.rip(DefaultConfig)
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    assert len(RippedTracks) == len(CDTracks)
+        assert len(RippedTracks) == len(DefaultCD.getTrackInfo())
 
-    for RippedTrack, CDTrack in zip(RippedTracks, CDTracks):
-        ExpectedPath = Ripper.getArchivedPath(RippedTrack)
-        assert ExpectedPath.exists()
-        assert RippedTrack.Number == CDTrack.Number
-        assert RippedTrack.Title ==  CDTrack.Title
-        assert RippedTrack.Artist == CDTrack.Artist
+        for (RippedTrack, RippedPath), CDTrack in zip(
+                RippedTracks, DefaultCD.getTrackInfo()
+        ):
+            ExpectedPath = common.getExpectedAudioRippedPath(
+                DefaultConfig, Path(TempDir), RippedTrack
+            )
+            assert str(ExpectedPath) == str(RippedPath)
+            assert ExpectedPath.exists()
+            assert RippedTrack.Number == CDTrack.Number
+            assert RippedTrack.Title ==  CDTrack.Title
+            assert RippedTrack.Artist == CDTrack.Artist
 
 
 def test_audiocd_transcode(
@@ -76,20 +87,29 @@ def test_audiocd_transcode(
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
 ):
-    CDTracks = DefaultCD.getTrackInfo()
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
 
-    RippedTracks = DefaultCD.rip(DefaultConfig)
-    assert len(RippedTracks) == len(CDTracks)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    TranscodedTracks = DefaultCD.transcode(DefaultConfig)
-    assert len(TranscodedTracks) == len(CDTracks)
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    Transcoder = transcoder.FlacTranscoder(DefaultConfig)
+        for RippedTrack, RippedPath in RippedTracks:
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+            )
 
-    for TranscodedTrack, CDTrack in zip(TranscodedTracks, CDTracks):
-        ArchivedPath, TranscodedPath, AudioTrack = TranscodedTrack
-        ExpectedPath = Transcoder.getTranscodedPath(AudioTrack)
-        assert ExpectedPath.exists()
+            ExpectedPath = common.getExpectedAudioTranscodedPath(
+                DefaultConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+                Transcoder
+            )
+            assert str(ExpectedPath) == str(TranscodedPath)
+            assert ExpectedPath.exists()
 
 
 def test_audiocd_tag(
@@ -97,28 +117,40 @@ def test_audiocd_tag(
         DefaultCD,
         PatchedDefaultTagSubprocess,
 ):
-    CDTracks =  DefaultCD.getTrackInfo()
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = MetaFlacTagger(DefaultConfig)
 
-    RippedTracks = DefaultCD.rip(DefaultConfig)
-    assert len(RippedTracks) == len(CDTracks)
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-    TranscodedTracks = DefaultCD.transcode(DefaultConfig)
-    assert len(TranscodedTracks) == len(CDTracks)
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
 
-    TaggedTracks = DefaultCD.tag(DefaultConfig)
-    assert len(TaggedTracks) == len(CDTracks)
+        for RippedTrack, RippedPath in RippedTracks:
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath,Archiver, ArchiveTranscoder
+            )
 
-    import dartt.tagger as tagger
+            TaggedPath = Tagger.tag(
+                RippedTrack, Archiver, ArchiveTranscoder, Transcoder
+            )
 
-    for TaggedTrack, CDTrack in zip(TaggedTracks, CDTracks):
-        TaggedPath, AudioTrack = TaggedTrack
-        assert TaggedPath.exists()
-        Tags = tagger.readTagFile(TaggedPath)
-        assert Tags['TITLE'] == CDTrack.Title
-        assert Tags['ALBUM'] == DefaultCD.getTitle()
-        assert Tags['TRACKNUMBER'] == str(CDTrack.Number)
-        assert Tags['ARTIST'] == CDTrack.Artist
-        assert Tags['PERFORMER'] == CDTrack.Artist
+            ExpectedPath = common.getExpectedAudioTagPath(
+                DefaultConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+            )
+            assert str(ExpectedPath) == str(TaggedPath)
+            assert ExpectedPath.exists()
+
+            Tags = readTagFile(TaggedPath)
+            assert Tags['TITLE'] == RippedTrack.Title
+            assert Tags['ALBUM'] == DefaultCD.getTitle()
+            assert Tags['TRACKNUMBER'] == str(RippedTrack.Number)
+            assert Tags['ARTIST'] == RippedTrack.Artist
+            assert Tags['PERFORMER'] == RippedTrack.Artist
 
 
 def test_audiocd_dirs(
@@ -127,24 +159,28 @@ def test_audiocd_dirs(
 ):
     ExpectedDiscIDPath = (
         Path(DefaultConfig.getAudioArchiveDir()) /
-        f'{DefaultCD._DiscInfo.Artists[0]}' /
-        f'{DefaultCD._DiscInfo.Title}' / 'discid.toml'
+        f'{utils.sanitizeFilename(DefaultCD._DiscInfo.Artists[0])}' /
+        f'{utils.sanitizeFilename(DefaultCD._DiscInfo.Title)}' / 'discid.toml'
     )
 
     ExpectedDiscInfoPath = (
         Path(DefaultConfig.getAudioArchiveDir()) /
-        f'{DefaultCD._DiscInfo.Artists[0]}' /
-        f'{DefaultCD._DiscInfo.Title}' / 'discinfo.toml'
+        f'{utils.sanitizeFilename(DefaultCD._DiscInfo.Artists[0])}' /
+        f'{utils.sanitizeFilename(DefaultCD._DiscInfo.Title)}' / 'discinfo.toml'
     )
 
     print(f'DiscIDPath: {DefaultCD.getDiscIDPath(DefaultConfig)}')
     print(f'ExpectedDiscIDPath: {ExpectedDiscIDPath}')
-    assert DefaultCD.getDiscIDPath(DefaultConfig) == ExpectedDiscIDPath
+    assert (
+        str(DefaultCD.getDiscIDPath(DefaultConfig)) == str(ExpectedDiscIDPath)
+    )
 
     print(f'DiscInfoPath: {DefaultCD.getDiscInfoPath(DefaultConfig)}')
     print(f'ExpectedDiscInfoPath: {ExpectedDiscInfoPath}')
-    assert DefaultCD.getDiscInfoPath(DefaultConfig) == ExpectedDiscInfoPath
-
+    assert (
+        str(DefaultCD.getDiscInfoPath(DefaultConfig)) ==
+        str(ExpectedDiscInfoPath)
+    )
 
 def test_audiocd_multiple_media_dirs(
         DefaultConfig,
@@ -159,14 +195,16 @@ def test_audiocd_multiple_media_dirs(
 
     ExpectedDiscIDPath = (
         Path(DefaultConfig.getAudioArchiveDir()) /
-        f'{CD._DiscInfo.Artists[0]}' /
-        f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discid.toml'
+        f'{utils.sanitizeFilename(CD._DiscInfo.Artists[0])}' /
+        f'{utils.sanitizeFilename(CD._DiscInfo.Title)}' / 'Multi Disc 2' /
+        'discid.toml'
     )
 
     ExpectedDiscInfoPath = (
         Path(DefaultConfig.getAudioArchiveDir()) /
-        f'{CD._DiscInfo.Artists[0]}' /
-        f'{CD._DiscInfo.Title}' / 'Multi Disc 2' / 'discinfo.toml'
+        f'{utils.sanitizeFilename(CD._DiscInfo.Artists[0])}' /
+        f'{utils.sanitizeFilename(CD._DiscInfo.Title)}' / 'Multi Disc 2' /
+        'discinfo.toml'
     )
 
     print(f'DiscIDPath: {CD.getDiscIDPath(DefaultConfig)}')

@@ -161,7 +161,7 @@ class Collection:
         return self._AudioDiscs
 
     def addDisc(self, Disc: disc.Disc):
-        if isinstance(Disc, audiocd.AudioCD):
+        if Disc.isAudio():
             self._AudioDiscCacheEntries.append(
                 [Disc.getDiscID(), Disc.getDiscInfo()]
             )

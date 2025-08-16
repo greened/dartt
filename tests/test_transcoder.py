@@ -21,51 +21,184 @@
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
 from pathlib import Path
+import pyfakefs
 import pytest
 import sh
+from tempfile import  TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, Sequence
 
+from dartt.archiver import CDParanoiaArchiver, MakeMKVConArchiver
 import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import CDParanoiaRipper
-from dartt.transcoder import FlacTranscoder
+from dartt.tagger import MetaFlacTagger, NullVideoTagger
+from dartt.transcoder import (
+    FlacTranscoder,
+    LinkAudioTranscoder,
+    CopyAudioTranscoder,
+    LinkVideoTranscoder,
+    CopyVideoTranscoder,
+    createAudioTranscoderFromType,
+    createAudioTranscoder,
+    createAudioArchiveTranscoder,
+    createVideoTranscoderFromType,
+    createVideoTranscoder,
+    createVideoArchiveTranscoder,
+)
 import dartt.utils as utils
 
 from . import common
 
 
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('flac', FlacTranscoder),
+        ('cp', CopyAudioTranscoder),
+        ('ln', LinkAudioTranscoder),
+    ]
+)
+def test_createAudioTranscoderFromType(
+        TranscoderType, ExpectedTranscoder, DefaultConfig
+):
+    Transcoder = createAudioTranscoderFromType(
+        DefaultConfig, TranscoderType, f'/usr/bin/{TranscoderType}'
+    )
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('flac', FlacTranscoder),
+        ('cp', CopyAudioTranscoder),
+        ('ln', LinkAudioTranscoder),
+    ]
+)
+def test_createAudioTranscoder(TranscoderType, ExpectedTranscoder, ToolConfig):
+    Config = ToolConfig(
+        {
+            'audio': {
+                'transcoder': f'/usr/bin/{TranscoderType}',
+            }
+        }
+    )
+    Transcoder = createAudioTranscoder(Config)
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('flac', FlacTranscoder),
+        ('cp', CopyAudioTranscoder),
+        ('ln', LinkAudioTranscoder),
+    ]
+)
+def test_createAudioArchiveTranscoder(
+        TranscoderType, ExpectedTranscoder, ToolConfig
+):
+    Config = ToolConfig(
+        {
+            'audio': {
+                'archive_transcoder': f'/usr/bin/{TranscoderType}',
+            }
+        }
+    )
+    Transcoder = createAudioArchiveTranscoder(Config)
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('cp', CopyVideoTranscoder),
+        ('ln', LinkVideoTranscoder),
+    ]
+)
+def test_createVideoTranscoderFromType(
+        TranscoderType, ExpectedTranscoder, DefaultConfig
+):
+    Transcoder = createVideoTranscoderFromType(
+        DefaultConfig, TranscoderType, f'/usr/bin/{TranscoderType}'
+    )
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('cp', CopyVideoTranscoder),
+        ('ln', LinkVideoTranscoder),
+    ]
+)
+def test_createVideoTranscoder(TranscoderType, ExpectedTranscoder, ToolConfig):
+    Config = ToolConfig(
+        {
+            'video': {
+                'transcoder': f'/usr/bin/{TranscoderType}',
+            }
+        }
+    )
+    Transcoder = createVideoTranscoder(Config)
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
+@pytest.mark.parametrize(
+    'TranscoderType, ExpectedTranscoder',
+    [
+        ('cp', CopyVideoTranscoder),
+        ('ln', LinkVideoTranscoder),
+    ]
+)
+def test_createVideoArchiveTranscoder(
+        TranscoderType, ExpectedTranscoder, ToolConfig
+):
+    Config = ToolConfig(
+        {
+            'video': {
+                'archive_transcoder': f'/usr/bin/{TranscoderType}',
+            }
+        }
+    )
+    Transcoder = createVideoArchiveTranscoder(Config)
+    assert isinstance(Transcoder, ExpectedTranscoder)
+
+
 def test_transcode(
+        fs,
         DefaultConfig,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
 ):
-    CDTracks =  DefaultCD.getTrackInfo()
-    Ripper = CDParanoiaRipper(DefaultConfig)
-    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
-    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-    Transcoder = FlacTranscoder(DefaultConfig)
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
 
-    Ripper.rip(DefaultCD)
-    for Track in AudioTracks:
-        RippedPath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.transcode(RippedPath, Track)
-        ExpectedInput = RippedPath
-        ExpectedOutput = (
-            Path(DefaultConfig.getAudioTranscodeDir()) /
-            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(Track.Disc.Title)}' /
-            (f'{Track.Number:>02}. ' +
-             f'{utils.sanitizeFilename(Track.Title)}.flac')
-        )
-
-        assert ExpectedInput.parent != ExpectedOutput.parent
-        assert ExpectedInput.exists()
-        assert ExpectedOutput.exists()
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        for RippedTrack, RippedPath in RippedTracks:
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+            )
+            ExpectedInput = RippedPath
+            ExpectedOutput = common.getExpectedAudioTranscodedPath(
+                DefaultConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+                Transcoder,
+            )
+            assert ExpectedInput.parent != ExpectedOutput.parent
+            assert ExpectedInput.exists()
+            assert ExpectedOutput.exists()
 
 
 def test_transcode_multiple_media(
+        fs,
         DefaultConfig,
         DiscIDFactory,
         DefaultMusicBrainz,
@@ -79,24 +212,222 @@ def test_transcode_multiple_media(
     PatchedDiscIDFactory(DiscIDIncludeOptional=True, DiscIDID=DiscID.id)
 
     CD = audiocd.AudioCD(DiscID, DefaultMusicBrainz)
-    CDTracks =  CD.getTrackInfo()
-    Ripper = CDParanoiaRipper(DefaultConfig)
-    TranscodeDir = Path(DefaultConfig.getAudioTranscodeDir())
-    AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
-    Transcoder = FlacTranscoder(DefaultConfig)
 
-    for Track in AudioTracks:
-        RippedPath = Ripper.getArchivedPath(Track)
-        TranscodedPath = Transcoder.transcode(RippedPath, Track)
-        ExpectedInput = RippedPath
-        ExpectedOutput = (
-            Path(DefaultConfig.getAudioTranscodeDir()) /
-            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(Track.Disc.Title)}' / 'Disc 2' /
-            (f'{Track.Number:>02}. ' +
-             f'{utils.sanitizeFilename(Track.Title)}.flac')
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+
+        RippedTracks = Ripper.rip(CD, Archiver, ArchiveTranscoder)
+        for RippedTrack, RippedPath in RippedTracks:
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+            )
+            ExpectedInput = RippedPath
+            ExpectedOutput = common.getExpectedAudioTranscodedPath(
+                DefaultConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+                Transcoder,
+            )
+
+            assert ExpectedInput.parent != ExpectedOutput.parent
+            assert ExpectedInput.exists()
+            assert ExpectedOutput.exists()
+
+
+def test_transcode_disc(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedDefaultTranscodeSubprocess,
+):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+
+    with TemporaryDirectory() as TempDir:
+        Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+        RippedDisc = Ripper.ripDisc(DefaultCD, Archiver, ArchiveTranscoder)
+        TranscodedPath = Transcoder.transcodeDisc(
+            DefaultCD, RippedDisc, Archiver, ArchiveTranscoder
         )
-
+        ExpectedInput = RippedDisc
+        ExpectedOutput = common.getExpectedAudioTranscodedDiscPath(
+            DefaultConfig,
+            DefaultCD,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+        )
         assert ExpectedInput.parent != ExpectedOutput.parent
         assert ExpectedInput.exists()
+        assert str(TranscodedPath) == str(ExpectedOutput)
         assert ExpectedOutput.exists()
+
+
+def test_audio_link_transcode(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedArchiveSubprocessFactory,
+        PatchedDefaultArchiveSubprocess,
+):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = LinkAudioTranscoder(DefaultConfig)
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        ExpectedOutput = common.getExpectedAudioTranscodedPath(
+            DefaultConfig,
+            ArchivedTrack,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+        )
+        TranscodedPath = Transcoder.transcode(
+            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        assert str(TranscodedPath) == str(ExpectedOutput)
+        assert TranscodedPath.is_symlink()
+        assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+
+
+def test_audio_copy_transcode(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+        PatchedArchiveSubprocessFactory,
+        PatchedDefaultArchiveSubprocess,
+):
+    Archiver = CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Transcoder = CopyAudioTranscoder(DefaultConfig)
+    Tagger = MetaFlacTagger(DefaultConfig)
+
+    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+
+    for ArchivedTrack, ArchivedPath in ArchivedTracks:
+        ExpectedOutput = common.getExpectedAudioTranscodedPath(
+            DefaultConfig,
+            ArchivedTrack,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+        )
+        TranscodedPath = Transcoder.transcode(
+            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        assert str(TranscodedPath) == str(ExpectedOutput)
+        assert not TranscodedPath.is_symlink()
+        assert TranscodedPath.is_file()
+
+
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+def test_bd_link_transcode(
+        fs,
+        ToolConfig,
+        ArchiveMode,
+        DefaultBD,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    DefaultLinkConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': ArchiveMode,
+                'transcoder': '/usr/bin/ln',
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+
+    Archiver = MakeMKVConArchiver(DefaultLinkConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultLinkConfig)
+    Transcoder = LinkVideoTranscoder(DefaultLinkConfig)
+    Tagger = NullVideoTagger(DefaultLinkConfig)
+
+    ArchivedDiscs = Archiver.archive(DefaultBD, Transcoder, Tagger)
+
+    assert len(ArchivedDiscs) == 1
+    ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
+
+    ExpectedOutput = common.getExpectedVideoTranscodedPath(
+        DefaultLinkConfig,
+        DefaultBD,
+        Archiver,
+        ArchiveTranscoder,
+        Transcoder,
+    )
+
+    TranscodedPath = Transcoder.transcode(
+        DefaultBD, ArchivedPath, Archiver, ArchiveTranscoder
+    )
+
+    assert TranscodedPath.exists()
+    assert str(TranscodedPath) == str(ExpectedOutput)
+    assert TranscodedPath.is_symlink()
+    assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+
+
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+def test_bd_copy_transcode(
+        fs,
+        ToolConfig,
+        ArchiveMode,
+        DefaultBD,
+        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+):
+    DefaultCopyConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_transcoder': '/usr/bin/cp',
+                'archive_mode': ArchiveMode,
+                'transcoder': '/usr/bin/cp',
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+
+    Archiver = MakeMKVConArchiver(DefaultCopyConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultCopyConfig)
+    Transcoder = LinkVideoTranscoder(DefaultCopyConfig)
+    Tagger = NullVideoTagger(DefaultCopyConfig)
+
+    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+
+    assert len(ArchivedDiscs) == 1
+    ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
+
+    CopyTranscoder = CopyVideoTranscoder(DefaultCopyConfig)
+
+    ExpectedOutput = common.getExpectedVideoTranscodedPath(
+        DefaultCopyConfig,
+        DefaultBD,
+        Archiver,
+        ArchiveTranscoder,
+        Transcoder,
+    )
+
+    TranscodedPath = CopyTranscoder.transcode(
+        DefaultBD, ArchivedPath, Archiver, ArchiveTranscoder
+    )
+
+    assert TranscodedPath.exists()
+    assert str(TranscodedPath) == str(ExpectedOutput)
+    assert not TranscodedPath.is_symlink()
+    if ArchiveMode == 'iso':
+        assert TranscodedPath.is_file()
+    else:
+        assert ArchiveMode == 'directory'
+        assert TranscodedPath.is_dir()

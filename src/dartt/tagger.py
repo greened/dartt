@@ -30,8 +30,7 @@ from tempfile import  TemporaryDirectory
 from typing import Dict, List
 
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack
-import dartt.transcoder as transcoder
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 import dartt.utils as utils
 
 class Tagger(ABC):
@@ -53,6 +52,15 @@ class AudioTagger(Tagger):
         super().__init__(Config)
 
     @abstractmethod
+    def getTagPath(
+            self,
+            Track: AudioTrack,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
     def tag(self, Track: AudioTrack) -> Path:
         pass
 
@@ -67,13 +75,43 @@ class VideoTagger(Tagger):
     ):
         super().__init__(Config)
 
+    @abstractmethod
+    def getTagPath(
+            self,
+            Disc: VideoDisc,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def tag(self,
+            Disc: VideoDisc,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+    ) -> Path:
+        pass
+
+
 def readTagFile(TagPath: Path) -> Dict[str, str]:
     Tags = {}
     with open(TagPath, 'r') as TagFile:
+        Key = None
+        Value = ''
         for Line in TagFile:
-            Key, Value = Line.partition('=')[::2]
-            Tags[Key.strip()] = Value.strip()
+            if '=' in Line:
+                if Key:
+                    Tags[Key.strip()] = Value.strip()
+                    logging.debug(f'Found tag: {Key.strip()} = {Value.strip()}')
+                Key, Value = Line.partition('=')[::2]
+            else:
+                Value += Line
+        if Key:
+            assert Value
             logging.debug(f'Found tag: {Key.strip()} = {Value.strip()}')
+            Tags[Key.strip()] = Value.strip()
+    print(f'Read tags {Tags}')
     return Tags
 
 class MetaFlacTagger(AudioTagger):
@@ -84,9 +122,29 @@ class MetaFlacTagger(AudioTagger):
         super().__init__(Config)
         self.MetaFlac = Config.getAudioTaggerCommand()
 
-    def getTagPath(self, ArchivePath: Path, Track: AudioTrack) -> Path:
-        return (ArchivePath.parent /
+    def getTagPath(
+            self,
+            Track: AudioTrack,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        return (ArchivedPath.parent /
                 f'{utils.sanitizeFilename(Track.Title)}.tags')
+
+    def getTagDiscPath(
+            self,
+            Disc: AudioDisc,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
+
+        Name = utils.sanitizeFilename(Disc.getTitle())
+        if Disc.hasNumTitle():
+            Name = utils.sanitizeFilename(Disc.getNumTitle())
+
+        return (ArchivedPath.parent / f'{Name}.tags')
 
     def _doTag(
         self,
@@ -94,6 +152,8 @@ class MetaFlacTagger(AudioTagger):
         TagPath: Path,
         Tags: Dict[str, str]
     ):
+        TagPath.parent.mkdir(parents=True, exist_ok=True)
+
         # Read existing tags.
         subprocess.run(
             [self.MetaFlac, f'--export-tags-to={TagPath}', str(AudioFile)]
@@ -125,9 +185,10 @@ class MetaFlacTagger(AudioTagger):
         )
 
     def tag(self,
-            ArchivePath: Path,
-            TranscodePath: Path,
-            Track: AudioTrack
+            Track: AudioTrack,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
     ) -> Path:
         print(f'Tagging audio file {Track.Disc.Artists[0]}:' +
               f' {Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
@@ -140,9 +201,13 @@ class MetaFlacTagger(AudioTagger):
             'PERFORMER': f'{Track.Artist}',
         }
 
-        TagPath = self.getTagPath(ArchivePath, Track)
+        TagPath = self.getTagPath(Track, Archiver, ArchiveTranscoder)
 
-        self._doTag(TranscodePath, TagPath, Tags)
+        TranscodedPath = Transcoder.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+
+        self._doTag(TranscodedPath, TagPath, Tags)
 
         return TagPath
 
@@ -155,15 +220,54 @@ class MetaFlacTagger(AudioTagger):
 
         with open(CueFile, 'r') as Cue:
             Tags = {
-                'CUESHEET': Cue.read()
+                'CUESHEET': Cue.read().strip(),
             }
 
             self._doTag(AudioFile, TagPath, Tags)
 
         return TagPath
 
-def createAudioTagger(Config: config.Config):
-    if (Config.getAudioTaggerType() == 'metaflac'):
+class NullVideoTagger(VideoTagger):
+    def __init__(
+            self,
+            Config: config.Config
+    ):
+        super().__init__(Config)
+
+    def getTagPath(
+            self,
+            Disc: VideoDisc,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        DiscName = f'Disc {Disc.getNum()}'
+        return (ArchivedPath.parent /
+                f'{utils.sanitizeFilename(DiscName)}.tags')
+
+    def tag(self,
+            Disc: VideoDisc,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+    ) -> Path:
+        TagPath = self.getTagPath(Disc, Archiver, ArchiveTranscoder)
+        return TagPath
+
+def createAudioTaggerFromType(Config: config.Config, TaggerType: str):
+    if (TaggerType == 'metaflac'):
         return MetaFlacTagger(Config)
 
-    raise RuntimeError(f'Unknown audio tagger {Config.getAudioTaggerType()}')
+    raise RuntimeError(f'Unknown audio tagger {TaggerType}')
+
+def createAudioTagger(Config: config.Config):
+    return createAudioTaggerFromType(Config, Config.getAudioTaggerType())
+
+def createVideoTaggerFromType(Config: config.Config, TaggerType: str):
+    if (TaggerType == ''):
+        return NullVideoTagger(Config)
+
+    raise RuntimeError(f'Unknown video tagger {TaggerType}')
+
+def createVideoTagger(Config: config.Config):
+    return createVideoTaggerFromType(Config, Config.getVideoTaggerType())

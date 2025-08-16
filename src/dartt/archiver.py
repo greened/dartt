@@ -28,12 +28,11 @@ import shutil
 import subprocess
 from tempfile import  TemporaryDirectory
 import time
-from typing import List
+from typing import List, Optional, Tuple
 
+from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
-import dartt.tagger as tagger
-import dartt.transcoder as transcoder
 import dartt.utils as utils
 
 class Archiver(ABC):
@@ -57,11 +56,84 @@ class AudioArchiver(Archiver):
         self._ArchivePath = Path(Config.getAudioArchiveDir())
 
     @abstractmethod
-    def getArchivedPath(self, Disc: AudioDisc):
+    def getFileExtension(
+            self, ArchiveTranscoder, RipperOnly=False
+    ):
+        """Return the file extension of the archive.  If RipperOnly is True,
+        return the ripper file extension.
+
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :param RipperOnly: Whether to ignore the transcoder and return the
+                           ripper's file extension.
+        :returns: The file extension created used by the transcoder if the
+                  transcoder is lossless and RipperOnly=False, otherwise the
+                  ripper's file extension.
+
+        """
         pass
 
     @abstractmethod
-    def archive(self, Disc:  AudioDisc) -> List[AudioTrack]:
+    def getArchivedPath(
+            self,
+            Track: AudioTrack,
+            ArchiveTranscoder,
+    ) -> Path:
+        """Return the path to the archive.
+
+        :param Track: The audio track to archive.
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :returns: The path to the archive.
+
+        """
+        pass
+
+    @abstractmethod
+    def getArchivedDiscPath(
+            self,
+            Disc: AudioDisc,
+            ArchiveTranscoder,
+    ) -> Path:
+        """Return the path to the archive.
+
+        :param Disc: The audio disc to archive.
+        :param ArchiveTranscoder: The transcoder in use for archving.
+        :returns: The path to the archive.
+
+        """
+        pass
+
+    @abstractmethod
+    def archive(
+            self,
+            Disc: AudioDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[AudioTrack, Path]]:
+        """Archive all the tracks of a disc individually.
+
+        :param Disc: The audio disc to archive.
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :param Tagger: The tagger in use.
+        :returns: A list of (track, path) tuples for each archived track.
+
+        """
+        pass
+
+    @abstractmethod
+    def archiveDisc(
+            self,
+            Disc: AudioDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> Path:
+        """Archive a disc as one audio file.
+
+        :param Disc: The audio disc to archive.
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :param Tagger: The tagger in use.
+        :returns: A path to the archive.
+
+        """
         pass
 
 
@@ -74,11 +146,45 @@ class VideoArchiver(Archiver):
         self._ArchivePath = Path(Config.getVideoArchiveDir())
 
     @abstractmethod
-    def getArchivedPath(self, Disc: VideoDisc):
+    def getArchivedPath(
+            self, Disc: AudioDisc, ArchiveTranscoder
+    ) -> Path:
+        """Return the path to the archive.
+
+        :param Disc: The video disc to archive.
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :returns: The path to the archive.
+
+        """
         pass
 
     @abstractmethod
-    def archive(self, Disc: VideoDisc) -> Path:
+    def getFileExtension(
+            self, ArchiveTranscoder
+    ):
+        """Return the file extension of the archive.
+
+        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :returns: The file extension created used by the transcoder.
+
+        """
+        pass
+
+    @abstractmethod
+    def archive(
+            self,
+            Disc: VideoDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[VideoDisc, Path]]:
+        """Archive a disc.
+
+        :param Disc: The video disc to archive.
+        :param ArchiveTranscoder: The transcoder in use for archving.
+        :param Tagger: The tagger in use.
+        :returns: A path to the archive.
+
+        """
         pass
 
 
@@ -88,62 +194,176 @@ class CDParanoiaArchiver(AudioArchiver):
             Config: config.Config
     ):
         super().__init__(Config)
-        self.CDParanoia = Config.getAudioArchiverCommand()
-        self.ArchivePath = Path(Config.getAudioArchiveDir())
-        self.Transcoder = transcoder.createAudioTranscoder(Config)
-        self.Tagger = tagger.createAudioTagger(Config)
+        self._ArchivePath = Path(Config.getAudioArchiveDir())
+        self._ExtraArgs = Config.getAudioRipperArgs()
 
-    def getArchivedPath(self, Disc: AudioDisc) -> Path:
+    def getFileExtension(
+            self, ArchiveTranscoder, RipperOnly=False
+    ):
+        RipperExt = '.wav'
+
+        if '-f' in self._ExtraArgs:
+            RipperExt = '.aiff'
+
+        if RipperOnly:
+            return RipperExt
+
+        TranscoderExt = ArchiveTranscoder.getFileExtension(
+            self, ArchiveTranscoder
+        )
+
+        return TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+
+    def getArchivedPath(
+            self, Track: AudioTrack, ArchiveTranscoder
+    ) -> Path:
         # TODO: Make configurable.
         Result = (
-            Path(self._Config.getAudioArchiveDir()) /
+            self._ArchivePath /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
+
+        if Track.Disc.DiscNum:
+            Result = Result / Track.Disc.DiscNumTitle
+
+        TranscoderExt = ArchiveTranscoder.getFileExtension(
+            self, ArchiveTranscoder
+        )
+
+        RipperExt = '.wav'
+
+        if '-f' in self._ExtraArgs:
+            RipperExt = '.aiff'
+
+        Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+
+        return (
+            Result /
+            f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}{Ext}'
+        )
+
+    def getArchivedDiscPath(
+            self, Disc: AudioDisc, ArchiveTranscoder
+    ) -> Path:
+        # TODO: Make configurable.
+        Result = (
+            self._ArchivePath /
             f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
             f'{utils.sanitizeFilename(Disc.getTitle())}'
         )
 
-        if Disc.hasNum():
+        if Disc.hasNumTitle():
             Result = Result / Disc.getNumTitle()
 
-        TranscoderExt = self.Transcoder.getFileExtension()
-
-        return Result.with_suffix(
-            TranscoderExt if self.Transcoder.isLossless() else '.wav'
+        TranscoderExt = ArchiveTranscoder.getFileExtension(
+            self, ArchiveTranscoder
         )
 
-    def archive(self, Disc: AudioDisc) -> Path:
+        RipperExt = '.wav'
+
+        if '-f' in self._ExtraArgs:
+            RipperExt = '.aiff'
+
+        Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+
+        return Result.with_suffix(Ext)
+
+    def archive(
+            self,
+            Disc: AudioDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[AudioTrack, Path]]:
+        logging.debug(
+            f'Archiving disc tracks: {Disc}'
+        )
+        with TemporaryDirectory() as TempDir:
+            TracksToRip = []
+            for TrackInfo in Disc.getTrackInfo():
+                ArchivedPath = self.getArchivedPath(
+                    AudioTrack(TrackInfo), ArchiveTranscoder
+                )
+                if (not ArchivedPath.exists() or
+                    utils.yesno('Track already archived, rip again')):
+                    TracksToRip.append(AudioTrack(TrackInfo))
+
+            MyCDParanoia = CDParanoia(
+                self._Config,
+                self._Config.getAudioArchiverCommand(),
+                Path(TempDir),
+            )
+
+            RippedTracks = MyCDParanoia.rip(Disc, TracksToRip)
+
+            ArchivedTracks = list()
+            if ArchiveTranscoder.isLossless():
+                for RippedTrack, RippedPath in RippedTracks:
+                    assert RippedPath.exists()
+                    ArchivedPath = ArchiveTranscoder.transcode(
+                        RippedTrack, RippedPath, self, ArchiveTranscoder
+                    )
+                    assert ArchivedPath.exists()
+                    ArchivedTracks.append((RippedTrack, ArchivedPath))
+                    Tagger.tag(
+                        RippedTrack, self, ArchiveTranscoder, ArchiveTranscoder
+                    )
+            else:
+                for RippedTrack, RippedPath in RippedTracks:
+                    assert RippedPath.exists()
+                    ArchivedPath = self.getArchivedPath(
+                        RippedTrack, ArchiveTranscoder
+                    )
+                    assert not ArchivedPath.exists()
+                    ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(RippedPath, ArchivedPath)
+                    assert ArchivedPath.exists()
+                    ArchivedTracks.append((RippedTrack, ArchivedPath))
+
+            return ArchivedTracks
+
+    def archiveDisc(
+            self,
+            Disc: AudioDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> Optional[Path]:
         logging.debug(
             f'Archiving disc: {Disc}'
         )
-        ArchivedPath = self.getArchivedPath(Disc)
-
         with TemporaryDirectory() as TempDir:
-            print(f'Archiving audio disc "{Disc.getTitle()}"')
-            if Disc.hasNum():
-                print(f'Disc {Disc.getNum()} {Disc.getNumTitle()}')
+            MyCDParanoia = CDParanoia(
+                self._Config, self._Config.getAudioArchiverCommand(),
+                Path(TempDir)
+            )
+
+            ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
             if (ArchivedPath.exists() and not
                 utils.yesno('Disc already archived, rip again')):
-                return ArchivedPath
+                return None
 
-            RippedPath = Path(TempDir) / 'rip.wav'
-            Cmd = [self.CDParanoia, '1-']
-            Cmd.extend([str(RippedPath)])
-            subprocess.run(Cmd)
+            RippedPath = MyCDParanoia.ripDisc(Disc)
+
             assert RippedPath.exists()
-            if self.Transcoder.isLossless():
-                self.Transcoder.transcodeDisc(ArchivedPath, RippedPath)
+
+            if ArchiveTranscoder.isLossless():
+                ArchivedPath = ArchiveTranscoder.transcodeDisc(
+                    Disc, RippedPath, self, ArchiveTranscoder
+                )
             else:
+                ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
                 ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy(RippedPath, ArchivedPath)
+                shutil.copy2(RippedPath, ArchivedPath)
 
-        assert ArchivedPath.exists()
+            assert ArchivedPath.exists()
 
-        CuePath = ArchivedPath.with_suffix('.cue')
-        Disc.writeCue(CuePath, ArchivedPath)
+            CuePath = ArchivedPath.with_suffix('.cue')
+            Disc.writeCue(CuePath, ArchivedPath)
 
-        if self.Transcoder.isLossless():
-            self.Tagger.tagDisc(ArchivedPath, CuePath)
+            if ArchiveTranscoder.isLossless():
+                Tagger.tagDisc(ArchivedPath, CuePath)
 
-        return ArchivedPath
+            return ArchivedPath
 
 
 class DDArchiver(VideoArchiver):
@@ -155,7 +375,14 @@ class DDArchiver(VideoArchiver):
         self._DD = Config.getVideoArchiverCommand()
         self._ArchivePath = Path(Config.getVideoArchiveDir())
 
-    def getArchivedPath(self, Disc) -> Path:
+    def getFileExtension(
+            self, ArchiveTranscoder
+    ):
+        return '.isx'
+
+    def getArchivedPath(
+            self, Disc: AudioDisc, ArchiveTranscoder
+    ) -> Path:
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
@@ -164,17 +391,25 @@ class DDArchiver(VideoArchiver):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        Result = Result / f'Disc {Disc.getNum()}.isx'
+        Result = (
+            Result /
+            f'Disc {Disc.getNum()}{self.getFileExtension(ArchiveTranscoder)}'
+        )
 
         return Result
 
-    def archive(self, Disc: VideoDisc) -> Path:
+    def archive(
+            self,
+            Disc: VideoDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[VideoDisc, Path]]:
         with TemporaryDirectory() as TempDir:
             with chdir(TempDir):
-                ArchivedPath = self.getArchivedPath(Disc)
+                ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
                 if (ArchivedPath.exists() and not
                     utils.yesno('Disc already archived, rip again')):
-                    return None
+                    return []
 
                 Num512ByteSectors = int(
                     utils.captureCommand(
@@ -208,7 +443,7 @@ class DDArchiver(VideoArchiver):
 
                 assert ArchivedPath.exists()
 
-                return ArchivedPath
+                return [(Disc, ArchivedPath)]
 
 
 class MakeMKVConArchiver(VideoArchiver):
@@ -223,7 +458,18 @@ class MakeMKVConArchiver(VideoArchiver):
         if self._ArchiveMode == 'iso':
             self._Xorrisofs = Config.getXorrisofsCommand()
 
-    def getArchivedPath(self, Disc) -> Path:
+    def getFileExtension(
+            self, ArchiveTranscoder
+    ):
+        if self._ArchiveMode == 'iso':
+            return '.iso'
+
+        assert self._ArchiveMode == 'directory'
+        return ''
+
+    def getArchivedPath(
+            self, Disc: VideoDisc, ArchiveTranscoder
+    ) -> Path:
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
@@ -232,20 +478,25 @@ class MakeMKVConArchiver(VideoArchiver):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        if self._ArchiveMode == 'iso':
-            Result = Result / f'Disc {Disc.getNum()}.iso'
-        else:
-            Result = Result / f'Disc {Disc.getNum()}'
+        Result = (
+            Result /
+            f'Disc {Disc.getNum()}{self.getFileExtension(ArchiveTranscoder)}'
+        )
 
         return Result
 
-    def archive(self, Disc: VideoDisc) -> Path:
+    def archive(
+            self,
+            Disc: VideoDisc,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[VideoDisc, Path]]:
         with TemporaryDirectory() as TempDir:
             with chdir(TempDir):
-                ArchivedPath = self.getArchivedPath(Disc)
+                ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
                 if ArchivedPath.exists():
                     if not utils.yesno('Disc already archived, archive again'):
-                        return None
+                        return []
 
                     if ArchivedPath.is_dir():
                         shutil.rmtree(ArchivedPath)
@@ -279,7 +530,7 @@ class MakeMKVConArchiver(VideoArchiver):
                     assert (ArchivedPath / 'MAKEMKV').exists()
                     assert (ArchivedPath / 'MAKEMKV').is_dir()
 
-                    return ArchivedPath
+                    return [(Disc, ArchivedPath)]
 
                 assert self._ArchiveMode == 'iso'
 
@@ -300,20 +551,28 @@ class MakeMKVConArchiver(VideoArchiver):
                 assert ArchivedPath.exists()
                 assert ArchivedPath.is_file()
 
-                return ArchivedPath
+                return [(Disc, ArchivedPath)]
 
 
-def createAudioArchiver(Config: config.Config):
-    if (Config.getAudioArchiverType() == 'cdparanoia'):
+def createAudioArchiverFromType(Config: config.Config, ArchiverType: str):
+    if (ArchiverType == 'cdparanoia'):
         return CDParanoiaArchiver(Config)
 
     raise RuntimeError(f'Unknown audio archiver {Config.getAudioArchiverType()}')
 
 
-def createVideoArchiver(Config: config.Config):
-    if (Config.getVideoArchiverType() == 'dd'):
+def createAudioArchiver(Config: config.Config):
+    return createAudioArchiverFromType(Config, Config.getAudioArchiverType())
+
+
+def createVideoArchiverFromType(Config: config.Config, ArchiverType: str):
+    if (ArchiverType == 'dd'):
         return DDArchiver(Config)
-    elif (Config.getVideoArchiverType() == 'makemkvcon'):
+    elif (ArchiverType == 'makemkvcon'):
         return MakeMKVConArchiver(Config)
 
     raise RuntimeError(f'Unknown video archiver {Config.getVideoArchiverType()}')
+
+
+def createVideoArchiver(Config: config.Config):
+    return createVideoArchiverFromType(Config, Config.getVideoArchiverType())
