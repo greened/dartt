@@ -109,7 +109,7 @@ def test_collection(
         for TrackMap in DiscInfoMap['tracks']:
             print(f'Updating track: {TrackMap}')
             del TrackMap['recording']['id']
-        Coll2._writeCacheMap(DiscInfoMap, DiscInfoPath)
+        Coll2._writeAudioCacheMap(DiscInfoMap, DiscInfoPath)
 
     QueriedMusicBrainz = [False]
     def mbGetRelease(*args, **kwargs):

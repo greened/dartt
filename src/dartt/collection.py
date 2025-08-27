@@ -34,7 +34,7 @@ class Collection:
     def __init__(self, Config: config.Config, MBrainz: mb.MusicBrainz):
         self._Config = Config
         self._MB = MBrainz
-        self._DiscCachePaths = [
+        self._AudioDiscCachePaths = [
             [DiscIDPath, DiscInfoPath]
             for DiscIDPath, DiscInfoPath in self._getAudioDiscCachePaths()
         ]
@@ -43,7 +43,6 @@ class Collection:
             for DiscID, DiscInfo in self._getAudioDiscCacheEntries()
         ]
         self._AudioDiscs = [Disc for Disc in self._getAudioDiscs()]
-
 
     def _getAudioDiscCachePaths(self):
         AudioArchiveDir = Path(self._Config.getAudioArchiveDir())
@@ -77,7 +76,7 @@ class Collection:
 
 
     def _getAudioDiscCacheMaps(self):
-        for DiscIDPath, DiscInfoPath in self._DiscCachePaths:
+        for DiscIDPath, DiscInfoPath in self._AudioDiscCachePaths:
             DiscIDMap = None
             DiscInfoMap = None
             if DiscIDPath:
@@ -89,7 +88,9 @@ class Collection:
 
 
     def _getAudioDiscCacheEntries(self):
-        for DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath in self._getAudioDiscCacheMaps():
+        for (
+                DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath
+        ) in self._getAudioDiscCacheMaps():
             DiscID = None
             DiscInfo = None
             if DiscIDMap:
@@ -103,7 +104,9 @@ class Collection:
                     NewDiscInfoMap = mb.discInfoToDict(DiscInfo)
                     for Item in DeepDiff(DiscInfoMap, NewDiscInfoMap):
                         print(f'  Updated item: {Item}')
-                    self._writeCacheEntry(DiscID, DiscIDPath, DiscInfo, DiscInfoPath)
+                    self._writeAudioCacheEntry(
+                        DiscID, DiscIDPath, DiscInfo, DiscInfoPath
+                    )
                 else:
                     DiscInfo = mb.getDiscInfoFromDict(self._Config, DiscInfoMap)
 
@@ -111,7 +114,7 @@ class Collection:
                 yield DiscID, DiscInfo
 
 
-    def _writeCacheMap(self, DiscMap: dict, DiscPath: Path):
+    def _writeAudioCacheMap(self, DiscMap: dict, DiscPath: Path):
         if DiscMap:
             WriteDisc = not DiscPath.exists()
             if DiscPath.exists():
@@ -129,19 +132,19 @@ class Collection:
                         DiscPath.unlink(missing_ok=True)
 
 
-    def _writeCacheMaps(self, DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath):
-        self._writeCacheMap(DiscIDMap, DiscIDPath)
-        self._writeCacheMap(DiscInfoMap, DiscInfoPath)
+    def _writeAudioCacheMaps(self, DiscIDMap, DiscIDPath, DiscInfoMap, DiscInfoPath):
+        self._writeAudioCacheMap(DiscIDMap, DiscIDPath)
+        self._writeAudioCacheMap(DiscInfoMap, DiscInfoPath)
 
 
-    def _writeCacheEntry(self, DiscID, DiscIDPath, DiscInfo, DiscInfoPath):
+    def _writeAudioCacheEntry(self, DiscID, DiscIDPath, DiscInfo, DiscInfoPath):
         if DiscID:
             DiscIDDict = mb.discIDToDict(DiscID)
-            self._writeCacheMap(DiscIDDict, DiscIDPath)
+            self._writeAudioCacheMap(DiscIDDict, DiscIDPath)
 
         if DiscInfo:
             DiscInfoDict = mb.discInfoToDict(DiscInfo)
-            self._writeCacheMap(DiscInfoDict, DiscInfoPath)
+            self._writeAudioCacheMap(DiscInfoDict, DiscInfoPath)
 
 
     def _getAudioDiscs(self):
@@ -150,7 +153,7 @@ class Collection:
 
             AudioCD = audiocd.AudioCD(DiscID, self._MB, DiscInfo)
 
-            self._writeCacheEntry(
+            self._writeAudioCacheEntry(
                 AudioCD.getDiscID(), AudioCD.getDiscIDPath(self._Config),
                 AudioCD.getDiscInfo(), AudioCD.getDiscInfoPath(self._Config)
             )
@@ -166,7 +169,7 @@ class Collection:
                 [Disc.getDiscID(), Disc.getDiscInfo()]
             )
             self._AudioDiscs.append(Disc)
-            self._DiscCachePaths.append(
+            self._AudioDiscCachePaths.append(
                 [
                     Disc.getDiscIDPath(self._Config),
                     Disc.getDiscInfoPath(self._Config)
@@ -176,13 +179,13 @@ class Collection:
             DiscIDPath = Disc.getDiscIDPath(self._Config)
             DiscInfoPath = Disc.getDiscInfoPath(self._Config)
 
-            self._writeCacheEntry(
+            self._writeAudioCacheEntry(
                 Disc.getDiscID(), DiscIDPath, Disc.getDiscInfo(), DiscInfoPath
             )
 
             assert DiscIDPath.exists()
             assert DiscInfoPath.exists()
 
-            self._DiscCachePaths.append(
+            self._AudioDiscCachePaths.append(
                 [DiscIDPath, DiscInfoPath]
             )
