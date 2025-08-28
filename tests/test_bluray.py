@@ -29,7 +29,9 @@ import sh
 from typing import Callable, Dict, Iterable, Sequence
 
 import dartt.optical as optical
-from dartt.bluray import BluRay
+from dartt.bluray import (
+    BluRay, getBluRayXMLFromDiscInfoDict
+)
 
 from . import common
 
@@ -143,3 +145,30 @@ def test_bluray_get_name_and_season_no_metadata(
 
         assert Name2 == ExpectedName
         assert Season2 == ExpectedSeason
+
+
+def test_get_disc_info(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultBD,
+):
+    ExpectedDict = common.getExpectedBDInfoDict(DefaultBD)
+
+    Info = DefaultBD.getDiscInfo()
+
+    assert Info == ExpectedDict
+
+
+def test_getBlueRayXMLFromDiscInfoDict(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultBD,
+):
+
+    ExpectedXML = common.getExpectedBDInfoXML(DefaultBD)
+    Info = DefaultBD.getDiscInfo()
+    XML = getBluRayXMLFromDiscInfoDict(Info)
+
+    assert XML == ExpectedXML

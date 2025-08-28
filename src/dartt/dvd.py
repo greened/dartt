@@ -59,3 +59,9 @@ class DVD(disc.VideoDisc):
     def getTagger(self, Config: config.Config):
         Tagger = tagger.createVideoTagger(Config)
         return Tagger
+
+    def getDiscInfo(self) -> dict:
+        return dict()
+
+    def getDiscInfoPath(self, Config: config.Config) -> Path:
+        return Path()

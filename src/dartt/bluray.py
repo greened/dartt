@@ -98,3 +98,64 @@ class BluRay(disc.VideoDisc):
     def getTagger(self, Config: config.Config):
         Tagger = tagger.createVideoTagger(Config)
         return Tagger
+
+    def getDiscInfo(self) -> dict:
+        Name, Season = self.getNameAndSeason()
+        Num = str(self.getNum())
+
+        DiscInfo = {
+            'type': 'bluray',
+            'name': Name,
+            'num': Num
+        }
+
+        if Season:
+            DiscInfo['season'] = Season
+
+        return DiscInfo
+
+    def getDiscInfoPath(self, Config: config.Config) -> Path:
+        # TODO: Make configurable.
+        Name, Season = self.getNameAndSeason()
+
+        Result = (
+            Path(Config.getVideoArchiveDir()) /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = Result / f'Disc {self.getNum()}'
+
+        return Result / 'discinfo.toml'
+
+
+def getBluRayXMLFromDiscInfoDict(DiscInfoMap: dict) -> dict:
+    """Return a BluRay-like XML info file from a disc info dictionary.  The XML
+    will not be exactly the same as the original, as whitespace is trimmed and
+    the name/season separator is chosen arbitrarily to be a semicolon.
+
+    :param DiscInfoMap: The disc info dictionary
+    :returns: An XML similar to that from the original BluRay
+
+    """
+    assert DiscInfoMap['type'] == 'bluray'
+
+    Name = DiscInfoMap['name']
+    Season = DiscInfoMap.get('season')
+
+    if Season:
+        Name += f' ; {Season}'
+
+    XML = {
+        'disclib': {
+            'di:discinfo': {
+                'di:title': {
+                    'di:name': Name,
+                    'di:setNumber': DiscInfoMap['num']
+                },
+            },
+        },
+    }
+    return XML

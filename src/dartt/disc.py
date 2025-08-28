@@ -83,6 +83,11 @@ class Disc(ABC):
     def getTranscoder(self, Config, TempDir: Path):
         pass
 
+    @abstractmethod
+    def getDiscInfoPath(self, Config: config.Config) -> Path:
+        pass
+
+
 class AudioDisc(Disc):
     def __init__(self):
         super().__init__()
@@ -120,3 +125,6 @@ class VideoDisc(Disc):
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         pass
 
+    @abstractmethod
+    def getDiscInfo(self) -> dict:
+        pass

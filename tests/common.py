@@ -34,6 +34,7 @@ import xmltodict
 from dartt.archiver import AudioArchiver, VideoArchiver
 from dartt.audiocd import AudioCD
 import dartt.browser as browser
+from dartt.bluray import BluRay
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
@@ -1350,3 +1351,42 @@ def getExpectedVideoTagPath(
     ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
     DiscName = f'Disc {Disc.getNum()}'
     return (ArchivedPath.parent / f'{utils.sanitizeFilename(DiscName)}.tags')
+
+
+def getExpectedBDInfoDict(
+        Disc: BluRay
+) -> dict:
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Info = {
+        'type': 'bluray',
+        'name': Name,
+        'num': str(Disc.getNum()),
+    }
+
+    if Season:
+        Info['season'] = Season
+
+    return Info
+
+
+def getExpectedBDInfoXML(
+        Disc: BluRay
+) -> dict:
+
+    Name, Season = Disc.getNameAndSeason()
+    if Season:
+        Name += f' ; {Season}'
+
+    XML = {
+        'disclib': {
+            'di:discinfo': {
+                'di:title': {
+                    'di:name': Name,
+                    'di:setNumber': str(Disc.getNum())
+                },
+            },
+        },
+    }
+    return XML
