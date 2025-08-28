@@ -116,6 +116,7 @@ def test_createVideoArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
 def test_archive(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedDefaultTranscodeSubprocess,
@@ -126,7 +127,9 @@ def test_archive(
     ArchiveTranscoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
@@ -183,6 +186,7 @@ def test_archive_lossy(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedDefaultTranscodeSubprocess,
@@ -201,7 +205,9 @@ def test_archive_lossy(
         'dartt.transcoder.FlacTranscoder.isLossless', lambda self: False
     )
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
@@ -268,6 +274,7 @@ def test_rearchive(
         monkeypatch,
         InputSequenceFactory,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedDefaultTranscodeSubprocess,
@@ -298,7 +305,9 @@ def test_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedTracks) == len(CDTracks) // 2
 
@@ -372,6 +381,7 @@ def test_rearchive_none(
         monkeypatch,
         InputSequenceFactory,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedDefaultTranscodeSubprocess,
@@ -401,7 +411,9 @@ def test_rearchive_none(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedTracks) == 0
 
@@ -452,6 +464,7 @@ def test_rearchive_disc_no(
 def test_bd_dd_archive(
         fs,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDDDArchiveSubprocess,
 ):
@@ -478,7 +491,9 @@ def test_bd_dd_archive(
 
     assert ExpectedArchivedFile.suffix == '.isx'
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     for ArchivedDisc, ArchivedFile in ArchivedDiscs:
@@ -490,6 +505,7 @@ def test_bd_dd_rearchive(
         fs,
         monkeypatch,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
@@ -523,7 +539,9 @@ def test_bd_dd_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     for ArchivedDisc, ArchivedFile in ArchivedDiscs:
@@ -535,6 +553,7 @@ def test_bd_dd_rearchive_no(
         fs,
         monkeypatch,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
@@ -566,7 +585,9 @@ def test_bd_dd_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
     assert not ArchivedDiscs
 
 
@@ -575,6 +596,7 @@ def test_bd_makemkvcon_archive(
         fs,
         ArchiveMode,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
 ):
@@ -604,7 +626,9 @@ def test_bd_makemkvcon_archive(
         ArchiveTranscoder,
     )
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
@@ -626,6 +650,7 @@ def test_bd_makemkvcon_rearchive(
         ArchiveMode,
         monkeypatch,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -672,7 +697,9 @@ def test_bd_makemkvcon_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     for ArchivedDisc, ArchivedFile in ArchivedDiscs:
@@ -694,6 +721,7 @@ def test_bd_makemkvcon_rearchive_no(
         ArchiveMode,
         monkeypatch,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -738,7 +766,9 @@ def test_bd_makemkvcon_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
     assert not ArchivedDiscs
 
     assert ExpectedArchivedFile.exists()

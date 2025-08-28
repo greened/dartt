@@ -128,6 +128,7 @@ def test_createVideoRipper(RipperType, ExpectedRipper, ToolConfig):
 def test_rip(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
 ):
@@ -138,7 +139,7 @@ def test_rip(
 
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder)
 
         assert len(RippedTracks) == len(CDTracks)
 
@@ -158,6 +159,7 @@ def test_rerip(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
         InputSequenceFactory,
@@ -188,7 +190,9 @@ def test_rerip(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         assert len(RippedTracks) == len(CDTracks) // 2
 
@@ -200,6 +204,7 @@ def test_rerip_none(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
         InputSequenceFactory,
@@ -229,7 +234,9 @@ def test_rerip_none(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
     assert len(RippedTracks) == 0
 
@@ -237,6 +244,7 @@ def test_rerip_none(
 def test_rip_multiple_media(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DiscIDFactory: Callable,
         DefaultMusicBrainz,
         PatchedMusicBrainzFactory: Callable,
@@ -257,7 +265,9 @@ def test_rip_multiple_media(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(CD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, CD, Archiver, ArchiveTranscoder
+        )
 
         assert len(RippedTracks) == len(CDTracks)
 
@@ -277,6 +287,7 @@ def test_rip_multiple_media(
 def test_rip_extra_args(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
 ):
@@ -291,7 +302,9 @@ def test_rip_extra_args(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         assert len(RippedTracks) == len(CDTracks)
 
@@ -314,6 +327,7 @@ def test_rerip_extra_args(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
         InputSequenceFactory,
@@ -347,7 +361,9 @@ def test_rerip_extra_args(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         assert len(RippedTracks) == len(CDTracks) // 2
 
@@ -362,6 +378,7 @@ def test_rerip_extra_args(
 def test_rip_disc(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultRipSubprocess,
 ):
@@ -370,7 +387,9 @@ def test_rip_disc(
 
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
-        RippedDisc = Ripper.ripDisc(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedDisc = Ripper.ripDisc(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         ExpectedPath = common.getExpectedAudioRippedDiscPath(
             DefaultConfig, Path(TempDir), DefaultCD
@@ -397,6 +416,7 @@ def test_bd_dd_rip(
         ExpectedSeason,
         fs,
         ToolConfig,
+        DefaultBDDrive,
         BDTreeFactory,
         BDFactory,
         PatchedBDDDRipSubprocessFactory,
@@ -427,7 +447,9 @@ def test_bd_dd_rip(
 
         Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(BD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
 
         assert RippedDiscs
         assert len(RippedDiscs) == 1
@@ -441,6 +463,7 @@ def test_bd_dd_rerip(
         fs,
         monkeypatch,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         DefaultBDTree,
         PatchedDefaultBDDDRipSubprocess,
@@ -482,7 +505,9 @@ def test_bd_dd_rerip(
     with TemporaryDirectory() as TempDir:
         Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, DefaultBD, Archiver, ArchiveTranscoder
+        )
 
         assert not RippedDiscs
 
@@ -505,6 +530,7 @@ def test_bd_makemkvcon_rip(
         RipMode,
         fs,
         ToolConfig,
+        DefaultBDDrive,
         BDTreeFactory,
         BDFactory,
         PatchedBDMakeMKVConRipSubprocessFactory,
@@ -534,7 +560,9 @@ def test_bd_makemkvcon_rip(
     with TemporaryDirectory() as TempDir:
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(BD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
 
         assert RippedDiscs
         assert len(RippedDiscs) == 1
@@ -566,6 +594,7 @@ def test_bd_makemkvcon_rerip(
         monkeypatch,
         RipMode,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         DefaultBDTree,
         PatchedDefaultBDMakeMKVConRipSubprocess,
@@ -611,7 +640,9 @@ def test_bd_makemkvcon_rerip(
     with TemporaryDirectory() as TempDir:
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, DefaultBD, Archiver, ArchiveTranscoder
+        )
 
         assert not RippedDiscs
 
@@ -619,6 +650,7 @@ def test_bd_makemkvcon_rerip(
 def test_audio_link_rip(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
 ):
@@ -628,11 +660,13 @@ def test_audio_link_rip(
 
     CDTracks =  DefaultCD.getTrackInfo()
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     with TemporaryDirectory() as TempDir:
         Ripper = LinkAudioRipper(DefaultConfig, Path(TempDir))
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder)
 
         assert len(RippedTracks) == len(CDTracks)
 
@@ -653,6 +687,7 @@ def test_audio_link_rip(
 def test_bd_link_rip(
         fs,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDDDArchiveSubprocess,
 ):
@@ -669,7 +704,9 @@ def test_bd_link_rip(
     ArchiveTranscoder = LinkVideoTranscoder(DefaultLinkConfig)
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
         assert ArchivedPath.exists()
@@ -678,7 +715,9 @@ def test_bd_link_rip(
     with TemporaryDirectory() as TempDir:
         Ripper = LinkVideoRipper(DefaultLinkConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, DefaultBD, Archiver, ArchiveTranscoder
+        )
 
         assert RippedDiscs
         assert len(RippedDiscs) == 1
@@ -698,6 +737,7 @@ def test_bd_makemkvcon_link_rip(
         monkeypatch,
         RipMode,
         ToolConfig,
+        DefaultBDDrive,
         DefaultBD,
         DefaultBDTree,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -723,7 +763,9 @@ def test_bd_makemkvcon_link_rip(
     ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
         assert ArchivedPath.exists()
@@ -737,7 +779,9 @@ def test_bd_makemkvcon_link_rip(
     with TemporaryDirectory() as TempDir:
         Ripper = LinkVideoRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(DefaultBD, Archiver, ArchiveTranscoder)
+        RippedDiscs = Ripper.rip(
+            DefaultBDDrive, DefaultBD, Archiver, ArchiveTranscoder
+        )
 
         assert RippedDiscs
         assert len(RippedDiscs) == 1

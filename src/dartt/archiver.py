@@ -33,6 +33,7 @@ from typing import List, Optional, Tuple
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+import dartt.optical as optical
 import dartt.utils as utils
 
 class Archiver(ABC):
@@ -105,6 +106,7 @@ class AudioArchiver(Archiver):
     @abstractmethod
     def archive(
             self,
+            Device: optical.OpticalDrive,
             Disc: AudioDisc,
             ArchiveTranscoder,
             Tagger,
@@ -122,6 +124,7 @@ class AudioArchiver(Archiver):
     @abstractmethod
     def archiveDisc(
             self,
+            Device: optical.OpticalDrive,
             Disc: AudioDisc,
             ArchiveTranscoder,
             Tagger,
@@ -173,6 +176,7 @@ class VideoArchiver(Archiver):
     @abstractmethod
     def archive(
             self,
+            Device: optical.OpticalDrive,
             Disc: VideoDisc,
             ArchiveTranscoder,
             Tagger,
@@ -271,6 +275,7 @@ class CDParanoiaArchiver(AudioArchiver):
 
     def archive(
             self,
+            Device: optical.OpticalDrive,
             Disc: AudioDisc,
             ArchiveTranscoder,
             Tagger,
@@ -400,6 +405,7 @@ class DDArchiver(VideoArchiver):
 
     def archive(
             self,
+            Device: optical.OpticalDrive,
             Disc: VideoDisc,
             ArchiveTranscoder,
             Tagger,
@@ -413,13 +419,13 @@ class DDArchiver(VideoArchiver):
 
                 Num512ByteSectors = int(
                     utils.captureCommand(
-                        f'/sbin/blockdev --getsz {Disc.getDevicePath()}'
+                        f'/sbin/blockdev --getsz {Device.path}'
                     )
                 )
 
                 BlockSize = int(
                     utils.captureCommand(
-                        f'/sbin/blockdev --getbsz {Disc.getDevicePath()}'
+                        f'/sbin/blockdev --getbsz {Device.path}'
                     )
                 )
 
@@ -433,7 +439,7 @@ class DDArchiver(VideoArchiver):
 
                 Cmd = [
                     self._DD,
-                    f'if={Disc.getDevicePath()}',
+                    f'if={Device.path}',
                     f'of={str(ArchivedPath)}',
                     f'bs={BlockSize}',
                     f'count={NumBlocks}',
@@ -487,6 +493,7 @@ class MakeMKVConArchiver(VideoArchiver):
 
     def archive(
             self,
+            Device: optical.OpticalDrive,
             Disc: VideoDisc,
             ArchiveTranscoder,
             Tagger,
@@ -511,7 +518,7 @@ class MakeMKVConArchiver(VideoArchiver):
                     self._MakeMKVCon,
                     f'backup',
                     f'--decrypt',
-                    f'disc:{Disc.getDevicePath()}',
+                    f'disc:{Device.path}',
                     f'{OutputDir}',
                 ]
                 subprocess.run(Cmd)

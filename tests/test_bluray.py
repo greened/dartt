@@ -92,7 +92,7 @@ def test_bluray_get_name_and_season(
         ExpectedSeason,
 ):
     Mock = common.MockBDTree(NoXML=False, SepChar=Separator, Suffix=Tag)
-    Disc = BluRay(Mock._Dict, DefaultBDDevice)
+    Disc = BluRay(Mock._Dict)
 
     Name, Season = Disc.getNameAndSeason()
 
@@ -130,7 +130,7 @@ def test_bluray_get_name_and_season_no_metadata(
 
         M.setattr('builtins.input', genInput)
 
-        Disc = BluRay(dict(), DefaultBDDevice)
+        Disc = BluRay(dict())
 
         Name, Season = Disc.getNameAndSeason()
 

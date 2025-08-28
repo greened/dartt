@@ -170,6 +170,7 @@ def test_createVideoArchiveTranscoder(
 def test_transcode(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
 ):
@@ -179,7 +180,9 @@ def test_transcode(
 
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
                 RippedTrack, RippedPath, Archiver, ArchiveTranscoder
@@ -200,6 +203,7 @@ def test_transcode(
 def test_transcode_multiple_media(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DiscIDFactory,
         DefaultMusicBrainz,
         PatchedDefaultTranscodeSubprocess,
@@ -220,7 +224,9 @@ def test_transcode_multiple_media(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(CD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, CD, Archiver, ArchiveTranscoder
+        )
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
                 RippedTrack, RippedPath, Archiver, ArchiveTranscoder
@@ -242,6 +248,7 @@ def test_transcode_multiple_media(
 def test_transcode_disc(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
 ):
@@ -251,7 +258,9 @@ def test_transcode_disc(
 
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
-        RippedDisc = Ripper.ripDisc(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedDisc = Ripper.ripDisc(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
         TranscodedPath = Transcoder.transcodeDisc(
             DefaultCD, RippedDisc, Archiver, ArchiveTranscoder
         )
@@ -272,6 +281,7 @@ def test_transcode_disc(
 def test_audio_link_transcode(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedArchiveSubprocessFactory,
         PatchedDefaultArchiveSubprocess,
@@ -281,7 +291,9 @@ def test_audio_link_transcode(
     Transcoder = LinkAudioTranscoder(DefaultConfig)
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedOutput = common.getExpectedAudioTranscodedPath(
@@ -303,6 +315,7 @@ def test_audio_link_transcode(
 def test_audio_copy_transcode(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedArchiveSubprocessFactory,
         PatchedDefaultArchiveSubprocess,
@@ -312,7 +325,9 @@ def test_audio_copy_transcode(
     Transcoder = CopyAudioTranscoder(DefaultConfig)
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedOutput = common.getExpectedAudioTranscodedPath(
@@ -336,6 +351,7 @@ def test_bd_link_transcode(
         fs,
         ToolConfig,
         ArchiveMode,
+        DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
 ):
@@ -356,7 +372,7 @@ def test_bd_link_transcode(
     Transcoder = LinkVideoTranscoder(DefaultLinkConfig)
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, Transcoder, Tagger)
+    ArchivedDiscs = Archiver.archive(DefaultBDDrive, DefaultBD, Transcoder, Tagger)
 
     assert len(ArchivedDiscs) == 1
     ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
@@ -384,6 +400,7 @@ def test_bd_copy_transcode(
         fs,
         ToolConfig,
         ArchiveMode,
+        DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
 ):
@@ -404,7 +421,9 @@ def test_bd_copy_transcode(
     Transcoder = LinkVideoTranscoder(DefaultCopyConfig)
     Tagger = NullVideoTagger(DefaultCopyConfig)
 
-    ArchivedDiscs = Archiver.archive(DefaultBD, ArchiveTranscoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     ArchivedDisc, ArchivedPath = ArchivedDiscs[0]

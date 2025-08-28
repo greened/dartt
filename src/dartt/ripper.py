@@ -34,6 +34,7 @@ from dartt.archiver import AudioArchiver, VideoArchiver
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.optical import OpticalDrive
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
 import dartt.utils as utils
 
@@ -69,6 +70,7 @@ class AudioRipper(Ripper):
     @abstractmethod
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: AudioDisc,
             Archiver: AudioArchiver,
             ArchiveTranscoder: AudioTranscoder,
@@ -109,6 +111,7 @@ class VideoRipper(Ripper):
     @abstractmethod
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
@@ -142,6 +145,7 @@ class CDParanoiaRipper(AudioRipper):
 
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: AudioDisc,
             Archiver: AudioArchiver,
             ArchiveTranscoder: AudioTranscoder,
@@ -159,6 +163,7 @@ class CDParanoiaRipper(AudioRipper):
 
     def ripDisc(
             self,
+            Device: OpticalDrive,
             Disc: AudioDisc,
             Archiver: AudioArchiver,
             ArchiveTranscoder: AudioTranscoder,
@@ -186,6 +191,7 @@ class LinkAudioRipper(VideoRipper):
 
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: AudioDisc,
             Archiver: AudioArchiver,
             ArchiveTranscoder: AudioTranscoder,
@@ -235,6 +241,7 @@ class MakeMKVConRipper(VideoRipper):
 
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder
@@ -257,7 +264,7 @@ class MakeMKVConRipper(VideoRipper):
                 self._MakeMKVCon,
                 f'backup',
                 f'--decrypt',
-                f'disc:{Disc.getDevicePath()}',
+                f'disc:{Device.path}',
                 f'{MakeMKVOutput}',
             ]
             subprocess.run(Cmd)
@@ -324,6 +331,7 @@ class DDRipper(VideoRipper):
 
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
@@ -336,13 +344,13 @@ class DDRipper(VideoRipper):
 
             Num512ByteSectors = int(
                 utils.captureCommand(
-                    f'/sbin/blockdev --getsz {Disc.getDevicePath()}'
+                    f'/sbin/blockdev --getsz {Device.path}'
                 )
             )
 
             BlockSize = int(
                 utils.captureCommand(
-                    f'/sbin/blockdev --getbsz {Disc.getDevicePath()}'
+                    f'/sbin/blockdev --getbsz {Device.path}'
                 )
             )
 
@@ -356,7 +364,7 @@ class DDRipper(VideoRipper):
 
             Cmd = [
                 self._DD,
-                f'if={Disc.getDevicePath()}',
+                f'if={Device.path}',
                 f'of={str(RippedPath)}',
                 f'bs={BlockSize}',
                 f'count={NumBlocks}',
@@ -389,6 +397,7 @@ class LinkVideoRipper(VideoRipper):
 
     def rip(
             self,
+            Device: OpticalDrive,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,

@@ -143,12 +143,14 @@ def processDevice(
         Tagger = Media.getTagger(Config)
 
         print('Media archive')
-        ArchivedTracks = Archiver.archive(Media, ArchiveTranscoder, Tagger)
+        ArchivedTracks = Archiver.archive(
+            Device, Media, ArchiveTranscoder, Tagger
+        )
 
         print('Media rip')
         with TemporaryDirectory() as TempDir:
             Ripper = Media.getRipper(Config, Path(TempDir))
-            RippedItems = Ripper.rip(Media, Archiver, ArchiveTranscoder)
+            RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
             print(f'Ripped items: {RippedItems}')
             if RippedItems:
                 logging.debug(f'Ripped items: {RippedItems}')

@@ -26,7 +26,6 @@ from typing import Optional, Tuple
 
 import dartt.config as config
 import dartt.musicbrainz as mb
-import dartt.device as device
 
 class Track:
     def __init__(self):
@@ -108,9 +107,8 @@ class AudioDisc(Disc):
         pass
 
 class VideoDisc(Disc):
-    def __init__(self, Device: device.Device):
+    def __init__(self):
         super().__init__()
-        self._Device = Device
 
     def isAudio(self):
         return False
@@ -122,5 +120,3 @@ class VideoDisc(Disc):
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         pass
 
-    def getDevicePath(self) -> Path:
-        return self._Device.path

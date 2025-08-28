@@ -31,8 +31,8 @@ import dartt.disc as disc
 import dartt.ripper as ripper
 
 class DVD(disc.VideoDisc):
-    def __init__(self, Device: device.Device):
-        super().__init__(Device)
+    def __init__(self):
+        super().__init__()
 
     def getID(self) -> str:
         return ''

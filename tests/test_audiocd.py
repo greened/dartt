@@ -56,6 +56,7 @@ def test_audiocd(
 
 def test_audiocd_rip(
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultCDParanoiaSubprocess,
 ):
@@ -65,7 +66,9 @@ def test_audiocd_rip(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         assert len(RippedTracks) == len(DefaultCD.getTrackInfo())
 
@@ -84,6 +87,7 @@ def test_audiocd_rip(
 
 def test_audiocd_transcode(
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultTranscodeSubprocess,
 ):
@@ -94,7 +98,9 @@ def test_audiocd_transcode(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
@@ -114,6 +120,7 @@ def test_audiocd_transcode(
 
 def test_audiocd_tag(
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultTagSubprocess,
 ):
@@ -125,7 +132,9 @@ def test_audiocd_tag(
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
 
-        RippedTracks = Ripper.rip(DefaultCD, Archiver, ArchiveTranscoder)
+        RippedTracks = Ripper.rip(
+            DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
+        )
 
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(

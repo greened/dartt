@@ -455,6 +455,21 @@ def DefaultBDDevice(DeviceFactory) -> common.MockDevice:
 
 
 @pytest.fixture
+def DefaultBDDrive(DefaultBDDevice, DefaultConfig) -> OpticalDrive:
+    return OpticalDrive(DefaultBDDevice, DefaultConfig)
+
+
+@pytest.fixture
+def DefaultCDDevice(DeviceFactory) -> common.MockDevice:
+    return DeviceFactory('/dev/sr0', '/dev/sr0', 'CD')
+
+
+@pytest.fixture
+def DefaultCDDrive(DefaultCDDevice, DefaultConfig) -> OpticalDrive:
+    return OpticalDrive(DefaultCDDevice, DefaultConfig)
+
+
+@pytest.fixture
 def DevicesFactory(fs) -> Callable[[Sequence[str]], common.MockDevices]:
     """Generate a MockDevices object
 
@@ -862,7 +877,7 @@ def BDFactory(
 
         """
         return BluRay(
-            MockTree._Dict, OpticalDrive(DefaultBDDevice, DefaultConfig)
+            MockTree._Dict
         )
 
     return makeBD

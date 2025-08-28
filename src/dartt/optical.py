@@ -112,7 +112,7 @@ class OpticalDrive(Device):
             return AudioCD(DiscID, self._Musicbrainz)
         if 'ID_CDROM_MEDIA_DVD' in self._Device.keys():
             from dartt.dvd import DVD
-            return DVD(self)
+            return DVD()
         if 'ID_CDROM_MEDIA_BD' in self._Device.keys():
             from dartt.bluray import BluRay
             MountPoint = self.mount()
@@ -124,7 +124,7 @@ class OpticalDrive(Device):
                     print(f'Dict: {XMLDict}')
             self.umount()
 
-            return BluRay(XMLDict, self)
+            return BluRay(XMLDict)
 
         raise DeviceNotReadyError(self.path)
 

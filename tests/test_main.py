@@ -302,6 +302,7 @@ def test_main_transcode_missing(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         DefaultDiscID,
         PatchedDefaultDiscID,
@@ -322,7 +323,9 @@ def test_main_transcode_missing(
     Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
     Tagger = tagger.MetaFlacTagger(DefaultConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     # Say that we want to skip archiving existing tracks.
     Input = InputSequenceFactory(
@@ -353,6 +356,7 @@ def test_main_transcode_missing_copy(
         fs,
         monkeypatch,
         ToolConfig,
+        DefaultCDDrive,
         DefaultCD,
         DefaultDiscID,
         PatchedDefaultDiscID,
@@ -377,7 +381,9 @@ def test_main_transcode_missing_copy(
     Transcoder = transcoder.CopyAudioTranscoder(DefaultCopyConfig)
     Tagger = tagger.MetaFlacTagger(DefaultCopyConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     # Say that we want to skip archiving existing tracks.
     Input = InputSequenceFactory(
@@ -408,6 +414,7 @@ def test_main_transcode_missing_link(
         fs,
         monkeypatch,
         ToolConfig,
+        DefaultCDDrive,
         DefaultCD,
         DefaultDiscID,
         PatchedDefaultDiscID,
@@ -432,7 +439,9 @@ def test_main_transcode_missing_link(
     Transcoder = transcoder.LinkAudioTranscoder(DefaultLinkConfig)
     Tagger = tagger.MetaFlacTagger(DefaultLinkConfig)
 
-    ArchivedTracks = Archiver.archive(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+    )
 
     # Say that we want to skip archiving existing tracks.
     Input = InputSequenceFactory(

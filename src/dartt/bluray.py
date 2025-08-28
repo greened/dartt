@@ -25,14 +25,13 @@ from pathlib import Path
 from typing import Optional, Tuple
 
 import dartt.config as config
-import dartt.device as device
 import dartt.disc as disc
 import dartt.ripper as ripper
 import dartt.utils as utils
 
 class BluRay(disc.VideoDisc):
-    def __init__(self, XMLDict: dict, Device: device.Device):
-        super().__init__(Device)
+    def __init__(self, XMLDict: dict):
+        super().__init__()
         self._XMLDict = XMLDict
 
     def _getLib(self) -> dict:
