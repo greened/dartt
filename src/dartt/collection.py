@@ -26,6 +26,7 @@ import tomli_w
 import tomllib
 
 import dartt.audiocd as audiocd
+import dartt.bluray as bluray
 import dartt.config as config
 import dartt.disc as disc
 import dartt.musicbrainz as mb
@@ -43,6 +44,14 @@ class Collection:
             for DiscID, DiscInfo in self._getAudioDiscCacheEntries()
         ]
         self._AudioDiscs = [Disc for Disc in self._getAudioDiscs()]
+        self._VideoDiscCachePaths = [
+            DiscInfoPath for DiscInfoPath in self._getVideoDiscCachePaths()
+        ]
+        self._VideoDiscCacheEntries = [
+            DiscInfo for DiscInfo in self._getVideoDiscCacheEntries()
+        ]
+        self._VideoDiscs = [Disc for Disc in self._getVideoDiscs()]
+
 
     def _getAudioDiscCachePaths(self):
         AudioArchiveDir = Path(self._Config.getAudioArchiveDir())
@@ -160,8 +169,91 @@ class Collection:
 
             yield AudioCD
 
+
     def getAudioDiscs(self):
         return self._AudioDiscs
+
+
+    def _getVideoDiscCachePaths(self):
+        VideoArchiveDir = Path(self._Config.getVideoArchiveDir())
+        for Root, Dirs, Files in VideoArchiveDir.walk():
+            DiscInfoFile = None
+            for File in Files:
+                if File == "discinfo.toml":
+                    assert not DiscInfoFile, "Multiple discinfo files"
+                    DiscInfoFile = File
+
+            DiscInfoFile = Root / DiscInfoFile if DiscInfoFile else None
+
+            if DiscInfoFile:
+                logging.debug(f'Found discinfo cache file: {DiscInfoFile}')
+
+            if DiscInfoFile:
+                yield DiscInfoFile
+
+
+    def _getVideoDiscCacheMap(self, File: Path) -> dict:
+        with open(File, 'rb') as DiscFile:
+            DiscMap = tomllib.load(DiscFile)
+            return DiscMap
+
+
+    def _getVideoDiscCacheMaps(self):
+        for DiscInfoPath in self._VideoDiscCachePaths:
+            DiscInfoMap = self._getVideoDiscCacheMap(DiscInfoPath)
+            yield DiscInfoMap, DiscInfoPath
+
+
+    def _getVideoDiscCacheEntries(self):
+        for DiscInfoMap, DiscInfoPath in self._getVideoDiscCacheMaps():
+            yield DiscInfoMap
+
+
+    def _writeVideoCacheMap(self, DiscMap: dict, DiscPath: Path):
+        if DiscMap:
+            WriteDisc = not DiscPath.exists()
+            if DiscPath.exists():
+                ExistingDiscMap = self._getVideoDiscCacheMap(DiscPath)
+                if ExistingDiscMap != DiscMap:
+                    WriteDisc = True
+            if WriteDisc:
+                DiscPath.parent.mkdir(parents=True, exist_ok=True)
+                with open(DiscPath, 'wb') as OutFile:
+                    try:
+                        tomli_w.dump(DiscMap, OutFile)
+                    except Exception as E:
+                        logging.error(f'{E}')
+                        logging.error(f'DiscMap: {DiscMap}')
+                        DiscPath.unlink(missing_ok=True)
+
+
+    def _writeVideoCacheMaps(self, DiscInfoMap, DiscInfoPath):
+        self._writeVideoCacheMap(DiscInfoMap, DiscInfoPath)
+
+
+    def _writeVideoCacheEntry(self, DiscInfoDict: dict, DiscInfoPath: Path):
+        self._writeVideoCacheMap(DiscInfoDict, DiscInfoPath)
+
+
+    def _getVideoDiscs(self):
+        for DiscInfo in self._getVideoDiscCacheEntries():
+            DiscType = DiscInfo['type']
+            if DiscType == 'bluray':
+                XML = bluray.getBluRayXMLFromDiscInfoDict(DiscInfo)
+                VideoDisc = bluray.BluRay(XML)
+            else:
+                raise RuntimeError(f'Unknown video disc type {DiscType}')
+
+            self._writeVideoCacheEntry(
+                DiscInfo, VideoDisc.getDiscInfoPath(self._Config)
+            )
+
+            yield VideoDisc
+
+
+    def getVideoDiscs(self):
+        return self._VideoDiscs
+
 
     def addDisc(self, Disc: disc.Disc):
         if Disc.isAudio():
@@ -189,3 +281,17 @@ class Collection:
             self._AudioDiscCachePaths.append(
                 [DiscIDPath, DiscInfoPath]
             )
+
+            return
+
+        self._VideoDiscCacheEntries.append(Disc.getDiscInfo())
+        self._VideoDiscs.append(Disc)
+        self._VideoDiscCachePaths.append(Disc.getDiscInfoPath(self._Config))
+
+        DiscInfoPath = Disc.getDiscInfoPath(self._Config)
+
+        self._writeVideoCacheEntry(Disc.getDiscInfo(), DiscInfoPath)
+
+        assert DiscInfoPath.exists()
+
+        self._VideoDiscCachePaths.append(DiscInfoPath)
