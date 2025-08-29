@@ -226,7 +226,6 @@ class LinkAudioTranscoder(AudioTranscoder):
         )
 
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-        assert ArchivedPath.exists()
 
         # TODO: Make this configurable.
         Result = (
@@ -331,7 +330,6 @@ class CopyAudioTranscoder(AudioTranscoder):
         )
 
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-        assert ArchivedPath.exists()
 
         # TODO: Make this configurable.
         Result = (
@@ -434,7 +432,6 @@ class LinkVideoTranscoder(VideoTranscoder):
         )
 
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
-        assert ArchivedPath.exists()
 
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -499,7 +496,6 @@ class CopyVideoTranscoder(VideoTranscoder):
         )
 
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
-        assert ArchivedPath.exists()
 
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()

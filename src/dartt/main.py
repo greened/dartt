@@ -25,6 +25,7 @@ from enum import Enum
 import logging
 from pathlib import Path
 import pyudev
+import shutil
 import sys
 from tempfile import  TemporaryDirectory
 from typing import List
@@ -91,7 +92,6 @@ def processCollection(
         for TrackInfo in MusicDisc.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
             ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-            assert ArchivedPath.exists()
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track, Archiver, ArchiveTranscoder
             )
@@ -120,6 +120,51 @@ def processCollection(
             Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
 
 
+def populateArchiveFromTranscode(
+        Config: config.Config,
+        Media: disc.Disc,
+        Archiver,
+        ArchiveTranscoder,
+        Transcoder
+) -> bool:
+    if Media.isAudio():
+        # See if we have transcoded tracks available and populate the
+        # archive tracks if we can.
+        CreatedArchivedTracks = list()
+        for TrackInfo in Media.getTrackInfo():
+            Track = disc.AudioTrack(TrackInfo)
+
+            ArchivedPath = Archiver.getArchivedPath(
+                Track, ArchiveTranscoder
+            )
+            TranscodedPath = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+
+            # Populate the archive if the transcode is compatible and the
+            # archive doesn't exist.
+            if (not ArchivedPath.exists() and TranscodedPath.exists() and
+                ArchivedPath.name == TranscodedPath.name):
+                if Config.getAudioTranscoderType() == 'cp':
+                    print(f'  Copying {TranscodedPath} -> {ArchivedPath}')
+                    ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(TranscodedPath, ArchivedPath)
+
+                    CreatedArchivedTracks.append(Track)
+                elif Config.getAudioTranscoderType() == 'ln':
+                    print(f'  Moving {TranscodedPath} -> {ArchivedPath}')
+                    print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
+                    ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.move(TranscodedPath, ArchivedPath)
+                    TranscodedPath.symlink_to(ArchivedPath)
+
+                    CreatedArchivedTracks.append(Track)
+
+        return len(CreatedArchivedTracks) == len(Media.getTrackInfo())
+
+    return False
+
+
 def processDevice(
     Config: config.Config,
     Device: optical.OpticalDrive,
@@ -143,6 +188,17 @@ def processDevice(
         Tagger = Media.getTagger(Config)
 
         print('Media archive')
+        if populateArchiveFromTranscode(
+                Config, Media, Archiver, ArchiveTranscoder, Transcoder
+        ):
+            # All archived and transcoded tracks exist.  Exit.
+            print('Updated complete archive')
+            Coll.addDisc(Media)
+
+            print('Device eject')
+            Device.eject()
+            return
+
         ArchivedTracks = Archiver.archive(
             Device, Media, ArchiveTranscoder, Tagger
         )
