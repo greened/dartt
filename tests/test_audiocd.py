@@ -22,8 +22,8 @@
 
 import discid
 from pathlib import Path
-import tomllib
 from tempfile import  TemporaryDirectory
+import tomllib
 from typing import Callable
 
 from dartt.archiver import CDParanoiaArchiver
@@ -272,3 +272,49 @@ FILE "{AudioPath}" WAVE
         CueText = CueFile.read()
 
     assert CueText == ExpectedCue
+
+
+def test_get_archiver(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+):
+    Archiver = DefaultCD.getArchiver(DefaultConfig)
+    assert Archiver
+
+
+def test_get_archive_transcoder(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+):
+    Transcoder = DefaultCD.getArchiveTranscoder(DefaultConfig)
+    assert Transcoder
+
+
+def test_get_ripper(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+):
+    with TemporaryDirectory() as TempDir:
+        Ripper = DefaultCD.getRipper(DefaultConfig, Path(TempDir))
+        assert Ripper
+
+
+def test_get_transcoder(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+):
+    Transcoder = DefaultCD.getTranscoder(DefaultConfig)
+    assert Transcoder
+
+
+def test_get_tagger(
+        fs,
+        DefaultConfig,
+        DefaultCD,
+):
+    Tagger = DefaultCD.getTagger(DefaultConfig)
+    assert Tagger

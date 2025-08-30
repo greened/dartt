@@ -24,9 +24,12 @@ import logging
 from pathlib import Path
 from typing import Optional, Tuple
 
+import dartt.archiver as archiver
 import dartt.config as config
 import dartt.disc as disc
 import dartt.ripper as ripper
+import dartt.tagger as tagger
+import dartt.transcoder as transcoder
 import dartt.utils as utils
 
 class BluRay(disc.VideoDisc):
@@ -80,7 +83,7 @@ class BluRay(disc.VideoDisc):
         return SetNum
 
     def getArchiver(self, Config: config.Config):
-        Archiver = ripper.createVideoArchiver(Config)
+        Archiver = archiver.createVideoArchiver(Config)
         return Archiver
 
     def getArchiveTranscoder(self, Config: config.Config):

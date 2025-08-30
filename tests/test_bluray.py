@@ -26,12 +26,13 @@ from pathlib import Path
 import pyfakefs
 import pytest
 import sh
+from tempfile import  TemporaryDirectory
 from typing import Callable, Dict, Iterable, Sequence
 
-import dartt.optical as optical
 from dartt.bluray import (
     BluRay, getBluRayXMLFromDiscInfoDict
 )
+import dartt.optical as optical
 
 from . import common
 
@@ -158,6 +159,55 @@ def test_get_disc_info(
     Info = DefaultBD.getDiscInfo()
 
     assert Info == ExpectedDict
+
+
+def test_get_archiver(
+        fs,
+        DefaultConfig,
+        DefaultBD,
+):
+    Archiver = DefaultBD.getArchiver(DefaultConfig)
+    assert Archiver
+
+
+def test_get_archive_transcoder(
+        fs,
+        DefaultConfig,
+        DefaultBD,
+):
+    Transcoder = DefaultBD.getArchiveTranscoder(DefaultConfig)
+    assert Transcoder
+
+
+def test_get_ripper(
+        fs,
+        DefaultConfig,
+        DefaultBD,
+):
+    with TemporaryDirectory() as TempDir:
+        Ripper = DefaultBD.getRipper(DefaultConfig, Path(TempDir))
+        assert Ripper
+
+
+def test_get_transcoder(
+        fs,
+        ToolConfig,
+        DefaultBD,
+):
+    LinkConfig = ToolConfig(
+        {'video': {'transcoder': '/usr/bin/ln'}}
+    )
+    Transcoder = DefaultBD.getTranscoder(LinkConfig)
+    assert Transcoder
+
+
+def test_get_tagger(
+        fs,
+        DefaultConfig,
+        DefaultBD,
+):
+    Tagger = DefaultBD.getTagger(DefaultConfig)
+    assert Tagger
 
 
 def test_getBlueRayXMLFromDiscInfoDict(

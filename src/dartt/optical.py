@@ -121,7 +121,6 @@ class OpticalDrive(Device):
             if MetaXML.exists():
                 with open(MetaXML, 'rb') as XML:
                     XMLDict = xmltodict.parse(XML)
-                    print(f'Dict: {XMLDict}')
             self.umount()
 
             return BluRay(XMLDict)
