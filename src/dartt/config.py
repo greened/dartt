@@ -648,7 +648,7 @@ class Config:
             )
             self._items['audio']['archive_output_dir'] = (
                 utils.query(
-                    'Archive directory',
+                    'Audio archive directory',
                     (self.getAudioArchiveDir() or
                      str(DefaultAudioArchiveOutputDirectory))
                 )
@@ -677,7 +677,7 @@ class Config:
 
             self._items['audio']['ripper_args'] = (
                 utils.query(
-                    'Extra ripper arguments',
+                    'Extra audio ripper arguments',
                     ' '.join(
                         self.getAudioRipperArgs() or
                         self.defaultAudioRipperArgs()
@@ -783,7 +783,7 @@ class Config:
             )
             self._items['video']['archive_output_dir'] = (
                 utils.query(
-                    'Archive directory',
+                    'Video archive directory',
                     (self.getVideoArchiveDir() or
                      str(DefaultVideoArchiveOutputDirectory))
                 )
@@ -804,7 +804,7 @@ class Config:
                     DefaultMode = 'iso'
 
                 ArchiveModeIndex, ArchiveModeValue = utils.menu(
-                    'Archive mode',
+                    'Video archive mode',
                     Choices=ArchiveModeChoices,
                     Default=DefaultMode
                 )
@@ -839,7 +839,7 @@ class Config:
                     DefaultMode = 'iso'
 
                 RipModeIndex, RipModeValue = utils.menu(
-                    'Rip mode', Choices=RipModeChoices, Default=DefaultMode
+                    'Video rip mode', Choices=RipModeChoices, Default=DefaultMode
                 )
                 self._items['video']['rip_mode'] = RipModeValue
 
