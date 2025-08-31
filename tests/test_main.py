@@ -602,6 +602,148 @@ def test_main_archive_missing_link(
             assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
+def test_main_archive_missing_copy_no_disc(
+        fs,
+        monkeypatch,
+        ToolConfig,
+        DefaultCDDrive,
+        DefaultCD,
+        DefaultMusicBrainz,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedEmptyPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    DefaultCopyConfig = ToolConfig(
+        {'audio': {'transcoder': '/usr/bin/cp'}}
+    )
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultCopyConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultCopyConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.CopyAudioTranscoder(DefaultCopyConfig)
+    Tagger = tagger.MetaFlacTagger(DefaultCopyConfig)
+
+    Coll = collection.Collection(DefaultCopyConfig, DefaultMusicBrainz)
+    Coll.addDisc(DefaultCD)
+
+    # Make transcoded paths only exist.
+    for TrackInfo in DefaultCD.getTrackInfo():
+        Track = disc.AudioTrack(TrackInfo)
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        TranscodedPath = Transcoder.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        assert not ArchivedPath.exists()
+        assert not TranscodedPath.exists()
+
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        TranscodedPath.touch()
+
+    def throw():
+        raise RuntimeError('Archived when should have linked')
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultCopyConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr(
+            'dartt.archiver.CDParanoiaArchiver.archive', lambda *Args: throw()
+        )
+
+        main()
+
+        for TrackInfo in DefaultCD.getTrackInfo():
+            Track = disc.AudioTrack(TrackInfo)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            TranscodedPath = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+            assert ArchivedPath.exists()
+            assert ArchivedPath.is_file()
+            assert TranscodedPath.exists()
+            assert TranscodedPath.is_file()
+            assert not TranscodedPath.is_symlink()
+
+
+def test_main_archive_missing_link_no_disc(
+        fs,
+        monkeypatch,
+        ToolConfig,
+        DefaultCDDrive,
+        DefaultCD,
+        DefaultMusicBrainz,
+        DefaultDiscID,
+        PatchedDefaultDiscID,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedEmptyPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    DefaultLinkConfig = ToolConfig(
+        {'audio': {'transcoder': '/usr/bin/ln'}}
+    )
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultLinkConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultLinkConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.LinkAudioTranscoder(DefaultLinkConfig)
+    Tagger = tagger.MetaFlacTagger(DefaultLinkConfig)
+
+    Coll = collection.Collection(DefaultLinkConfig, DefaultMusicBrainz)
+    Coll.addDisc(DefaultCD)
+
+    # Make transcoded paths only exist.
+    for TrackInfo in DefaultCD.getTrackInfo():
+        Track = disc.AudioTrack(TrackInfo)
+        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        TranscodedPath = Transcoder.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+        assert not ArchivedPath.exists()
+        assert not TranscodedPath.exists()
+
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        TranscodedPath.touch()
+
+    def throw():
+        raise RuntimeError('Archived when should have linked')
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultLinkConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr(
+            'dartt.archiver.CDParanoiaArchiver.archive', lambda *Args: throw()
+        )
+
+        main()
+
+        for TrackInfo in DefaultCD.getTrackInfo():
+            Track = disc.AudioTrack(TrackInfo)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            TranscodedPath = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+            assert ArchivedPath.exists()
+            assert ArchivedPath.is_file()
+            assert TranscodedPath.exists()
+            assert TranscodedPath.is_symlink()
+            assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+
+
 def test_main_large_media(
         monkeypatch,
         DefaultConfig,

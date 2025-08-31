@@ -79,47 +79,6 @@ def parseArgs(
     return Parser.parse_args(Args)
 
 
-def processCollection(
-    Config: config.Config,
-    Coll: collection.Collection,
-):
-    for MusicDisc in Coll.getAudioDiscs():
-        Archiver = MusicDisc.getArchiver(Config)
-        ArchiveTranscoder = MusicDisc.getArchiveTranscoder(Config)
-        Transcoder = MusicDisc.getTranscoder(Config)
-        Tagger = MusicDisc.getTagger(Config)
-
-        for TrackInfo in MusicDisc.getTrackInfo():
-            Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-            TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
-            )
-            if TranscodedPath.exists():
-                continue
-
-            TrackTranscoder = Transcoder
-
-            if ArchivedPath.name == TranscodedPath.name:
-                if (
-                        not isinstance(
-                            Transcoder, transcoder.LinkAudioTranscoder
-                        ) and not isinstance(
-                            Transcoder, transcoder.CopyAudioTranscoder
-                        )
-                ):
-                    # We cannot run a transcoder on a transcoded file, so use a
-                    # copy transcoder.
-                    TrackTranscoder = transcoder.createAudioTranscoderFromType(
-                        Config, 'cp', '/usr/bin/cp'
-                    )
-
-            TranscodedPath = TrackTranscoder.transcode(
-                Track, ArchivedPath, Archiver, ArchiveTranscoder
-            )
-            Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
-
-
 def populateArchiveFromTranscode(
         Config: config.Config,
         Media: disc.Disc,
@@ -163,6 +122,53 @@ def populateArchiveFromTranscode(
         return len(CreatedArchivedTracks) == len(Media.getTrackInfo())
 
     return False
+
+
+def processCollection(
+    Config: config.Config,
+    Coll: collection.Collection,
+):
+    for MusicDisc in Coll.getAudioDiscs():
+        Archiver = MusicDisc.getArchiver(Config)
+        ArchiveTranscoder = MusicDisc.getArchiveTranscoder(Config)
+        Transcoder = MusicDisc.getTranscoder(Config)
+        Tagger = MusicDisc.getTagger(Config)
+
+        if populateArchiveFromTranscode(
+                Config, MusicDisc, Archiver, ArchiveTranscoder, Transcoder
+        ):
+            # All archived and transcoded tracks exist.  Exit.
+            print('Updated complete archive')
+
+        for TrackInfo in MusicDisc.getTrackInfo():
+            Track = disc.AudioTrack(TrackInfo)
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            TranscodedPath = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+            if TranscodedPath.exists():
+                continue
+
+            TrackTranscoder = Transcoder
+
+            if ArchivedPath.name == TranscodedPath.name:
+                if (
+                        not isinstance(
+                            Transcoder, transcoder.LinkAudioTranscoder
+                        ) and not isinstance(
+                            Transcoder, transcoder.CopyAudioTranscoder
+                        )
+                ):
+                    # We cannot run a transcoder on a transcoded file, so use a
+                    # copy transcoder.
+                    TrackTranscoder = transcoder.createAudioTranscoderFromType(
+                        Config, 'cp', '/usr/bin/cp'
+                    )
+
+            TranscodedPath = TrackTranscoder.transcode(
+                Track, ArchivedPath, Archiver, ArchiveTranscoder
+            )
+            Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
 
 
 def processDevice(
