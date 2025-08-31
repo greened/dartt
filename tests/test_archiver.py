@@ -128,7 +128,7 @@ def test_archive(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
@@ -160,7 +160,9 @@ def test_archive_disc(
     ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
         DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
     )
-    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedFile = Archiver.archiveDisc(
+        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+    )
 
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
@@ -206,7 +208,7 @@ def test_archive_lossy(
     )
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
@@ -255,7 +257,9 @@ def test_archive_disc_lossy(
         DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
     )
 
-    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedFile = Archiver.archiveDisc(
+        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+    )
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
 
@@ -306,7 +310,7 @@ def test_rearchive(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedTracks) == len(CDTracks) // 2
@@ -362,7 +366,9 @@ def test_rearchive_disc(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedFile = Archiver.archiveDisc(
+        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+    )
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
 
@@ -412,7 +418,7 @@ def test_rearchive_none(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedTracks) == 0
@@ -455,7 +461,9 @@ def test_rearchive_disc_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedFile = Archiver.archiveDisc(DefaultCD, ArchiveTranscoder, Tagger)
+    ArchivedFile = Archiver.archiveDisc(
+        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+    )
     assert not ArchivedFile
     assert ExpectedArchivedFile.exists()
     assert CueFile.exists()
@@ -492,7 +500,7 @@ def test_bd_dd_archive(
     assert ExpectedArchivedFile.suffix == '.isx'
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedDiscs) == 1
@@ -540,7 +548,7 @@ def test_bd_dd_rearchive(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedDiscs) == 1
@@ -586,7 +594,7 @@ def test_bd_dd_rearchive_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert not ArchivedDiscs
 
@@ -627,7 +635,7 @@ def test_bd_makemkvcon_archive(
     )
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedDiscs) == 1
@@ -698,7 +706,7 @@ def test_bd_makemkvcon_rearchive(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedDiscs) == 1
@@ -767,7 +775,7 @@ def test_bd_makemkvcon_rearchive_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert not ArchivedDiscs
 

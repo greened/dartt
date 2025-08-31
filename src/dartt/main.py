@@ -187,7 +187,6 @@ def processDevice(
         Transcoder = Media.getTranscoder(Config)
         Tagger = Media.getTagger(Config)
 
-        print('Media archive')
         if populateArchiveFromTranscode(
                 Config, Media, Archiver, ArchiveTranscoder, Transcoder
         ):
@@ -199,12 +198,36 @@ def processDevice(
             Device.eject()
             return
 
+        TempDir = Path('/tmp')
+        Usage = shutil.disk_usage(TempDir)
+        FreeSpace = Usage.free
+        AlternateTempDirs = [Path.home() / 'tmp', Path('/var/tmp')]
+        while FreeSpace < Device.size:
+            if not AlternateTempDirs:
+                raise RuntimeError(
+                    f'Insufficient space to rip media of size {Device.size}'
+                )
+            NewTempDir = AlternateTempDirs.pop()
+            print(
+                f'{TempDir} size {FreeSpace} < media size {Device.size}, trying '
+                f'{NewTempDir}'
+            )
+            TempDir = NewTempDir
+            Usage = shutil.disk_usage(TempDir)
+            print(f'Disk usage: {Usage}')
+            FreeSpace = Usage.free
+            print(f'Media size {Device.size} Free space: {FreeSpace}')
+
+        if not TempDir.exists():
+            TempDir.mkdir(parents=True)
+
+        print('Media archive')
         ArchivedTracks = Archiver.archive(
-            Device, Media, ArchiveTranscoder, Tagger
+            Device, Media, TempDir, ArchiveTranscoder, Tagger
         )
 
         print('Media rip')
-        with TemporaryDirectory() as TempDir:
+        with TemporaryDirectory(dir=TempDir) as TempDir:
             Ripper = Media.getRipper(Config, Path(TempDir))
             RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
             print(f'Ripped items: {RippedItems}')

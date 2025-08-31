@@ -56,6 +56,11 @@ class OpticalDrive(Device):
         return self._Device.sys_name
 
     @property
+    def size(self) -> int:
+        BlockSize = 512
+        return self._Device.attributes.asint('size') * BlockSize
+
+    @property
     def path(self) -> Path:
         return Path(self._Device.device_node)
 

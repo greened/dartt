@@ -661,7 +661,7 @@ def test_audio_link_rip(
     CDTracks =  DefaultCD.getTrackInfo()
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     with TemporaryDirectory() as TempDir:
@@ -705,7 +705,7 @@ def test_bd_link_rip(
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
@@ -764,7 +764,7 @@ def test_bd_makemkvcon_link_rip(
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:

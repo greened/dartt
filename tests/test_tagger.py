@@ -120,7 +120,7 @@ def test_tag(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
@@ -166,7 +166,7 @@ def test_no_dup_tags(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     TagPaths = []
@@ -290,7 +290,7 @@ def test_bd_tag(
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultCDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:

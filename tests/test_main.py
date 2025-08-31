@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+from dataclasses import dataclass
 import itertools
 import logging
 from pathlib import Path
@@ -324,7 +325,7 @@ def test_main_transcode_missing(
     Tagger = tagger.MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     # Say that we want to skip archiving existing tracks.
@@ -382,7 +383,7 @@ def test_main_transcode_missing_copy(
     Tagger = tagger.MetaFlacTagger(DefaultCopyConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     # Say that we want to skip archiving existing tracks.
@@ -440,7 +441,7 @@ def test_main_transcode_missing_link(
     Tagger = tagger.MetaFlacTagger(DefaultLinkConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     # Say that we want to skip archiving existing tracks.
@@ -599,3 +600,122 @@ def test_main_archive_missing_link(
             assert TranscodedPath.exists()
             assert TranscodedPath.is_symlink()
             assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+
+
+def test_main_large_media(
+        monkeypatch,
+        DefaultConfig,
+        DefaultDiscID,
+        DefaultCD,
+        PatchedDefaultDiscID,
+        PatchedDefaultPyUdev,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedUDisksCtlFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    @dataclass
+    class DiskUsage:
+        free: int
+
+    with monkeypatch.context() as M:
+        DiscIDDict = mb.discIDToDict(DefaultDiscID)
+
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr(
+            'shutil.disk_usage',
+            lambda Dir: DiskUsage(128) if str(Dir) == '/tmp'
+            else DiskUsage(64*1024*1024*1024)
+        )
+
+        CDTracks =  DefaultCD.getTrackInfo()
+
+        main()
+
+        AudioTracks = map(lambda CDTrack: disc.AudioTrack(CDTrack), CDTracks)
+
+        ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
+
+        # Convert mock DiscID to real DscID.
+        print(f'DiscIDDict: {DiscIDDict}')
+        ExpectedDiscID = mb.getDiscIDFromDict(DiscIDDict)
+
+        DiscIDPath = DefaultCD.getDiscIDPath(DefaultConfig)
+        assert DiscIDPath.exists()
+        with open(DiscIDPath, 'rb') as InFile:
+            ReadDiscIDDict = tomllib.load(InFile)
+
+        ReadDiscID = mb.getDiscIDFromDict(ReadDiscIDDict)
+        assert mb.isDiscIDEqual(ReadDiscID, ExpectedDiscID)
+
+        Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
+        ArchiveTranscoder = transcoder.FlacTranscoder(
+            DefaultConfig, '/usr/bin/flac'
+        )
+        Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+        Tagger = tagger.MetaFlacTagger(DefaultConfig)
+
+        ExpectedDiscInfo = DefaultCD.getDiscInfo()
+
+        DiscInfoPath = DefaultCD.getDiscInfoPath(DefaultConfig)
+        assert DiscInfoPath.exists()
+        with open(DiscInfoPath, 'rb') as InFile:
+            ReadDiscInfoDict = tomllib.load(InFile)
+
+        ReadDiscInfo = mb.getDiscInfoFromDict(DefaultConfig, ReadDiscInfoDict)
+        assert ReadDiscInfo == ExpectedDiscInfo
+
+        for Track in AudioTracks:
+            TagPath = Tagger.getTagPath(Track, Archiver, ArchiveTranscoder)
+            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedOutput = Transcoder.getTranscodedPath(
+                Track, Archiver, ArchiveTranscoder
+            )
+            assert ExpectedInput.exists()
+            assert ExpectedOutput.exists()
+            ExpectedTags = {
+                'TITLE': f'{Track.Title}',
+                'ALBUM': f'{Track.Disc.Title}',
+                'TRACKNUMBER': f'{Track.Number}',
+                'ARTIST': f'{Track.Artist}',
+                'PERFORMER': f'{Track.Artist}',
+            }
+            Tags = tagger.readTagFile(TagPath)
+            assert Tags == ExpectedTags
+
+
+def test_main_large_media_fail(
+        monkeypatch,
+        DefaultConfig,
+        DefaultDiscID,
+        DefaultCD,
+        PatchedDefaultDiscID,
+        PatchedDefaultPyUdev,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedUDisksCtlFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    @dataclass
+    class DiskUsage:
+        free: int
+
+    with monkeypatch.context() as M:
+        DiscIDDict = mb.discIDToDict(DefaultDiscID)
+
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        M.setattr(
+            'shutil.disk_usage',
+            lambda Dir: DiskUsage(128)
+        )
+
+        CDTracks =  DefaultCD.getTrackInfo()
+
+        with pytest.raises(
+                RuntimeError, match='Insufficient space to rip media.*'
+        ):
+            main()

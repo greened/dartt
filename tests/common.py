@@ -829,6 +829,15 @@ class MockMusicBrainz:
 
 
 class MockDevice:
+    class Attributes:
+        def asint(self, Attr: str):
+            if Attr == 'size':
+                BlockSize = 512
+                # 2 GiB
+                return 2*1024*1024*1024 / BlockSize
+
+            raise RuntimeError(f'Unknown attribute {Attr}')
+
     def __init__(
             self,
             Name: str,
@@ -931,6 +940,12 @@ class MockDevice:
             self
     ) -> str:
         return 'block'
+
+    @property
+    def attributes(
+            self
+    ) -> Attributes:
+        return self.Attributes()
 
 
 class MockDevices:

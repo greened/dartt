@@ -292,7 +292,7 @@ def test_audio_link_transcode(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
@@ -326,7 +326,7 @@ def test_audio_copy_transcode(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ArchivedTracks = Archiver.archive(
-        DefaultCDDrive, DefaultCD, ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
@@ -372,7 +372,9 @@ def test_bd_link_transcode(
     Transcoder = LinkVideoTranscoder(DefaultLinkConfig)
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
-    ArchivedDiscs = Archiver.archive(DefaultBDDrive, DefaultBD, Transcoder, Tagger)
+    ArchivedDiscs = Archiver.archive(
+        DefaultBDDrive, DefaultBD, Path('/tmp'), Transcoder, Tagger
+    )
 
     assert len(ArchivedDiscs) == 1
     ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
@@ -422,7 +424,7 @@ def test_bd_copy_transcode(
     Tagger = NullVideoTagger(DefaultCopyConfig)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, ArchiveTranscoder, Tagger
+        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert len(ArchivedDiscs) == 1

@@ -108,6 +108,7 @@ class AudioArchiver(Archiver):
             self,
             Device: optical.OpticalDrive,
             Disc: AudioDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> List[Tuple[AudioTrack, Path]]:
@@ -126,6 +127,7 @@ class AudioArchiver(Archiver):
             self,
             Device: optical.OpticalDrive,
             Disc: AudioDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> Path:
@@ -178,6 +180,7 @@ class VideoArchiver(Archiver):
             self,
             Device: optical.OpticalDrive,
             Disc: VideoDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> List[Tuple[VideoDisc, Path]]:
@@ -277,13 +280,14 @@ class CDParanoiaArchiver(AudioArchiver):
             self,
             Device: optical.OpticalDrive,
             Disc: AudioDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> List[Tuple[AudioTrack, Path]]:
         logging.debug(
             f'Archiving disc tracks: {Disc}'
         )
-        with TemporaryDirectory() as TempDir:
+        with TemporaryDirectory(dir=TempPath) as TempDir:
             TracksToRip = []
             for TrackInfo in Disc.getTrackInfo():
                 ArchivedPath = self.getArchivedPath(
@@ -330,13 +334,14 @@ class CDParanoiaArchiver(AudioArchiver):
     def archiveDisc(
             self,
             Disc: AudioDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> Optional[Path]:
         logging.debug(
             f'Archiving disc: {Disc}'
         )
-        with TemporaryDirectory() as TempDir:
+        with TemporaryDirectory(dir=TempPath) as TempDir:
             MyCDParanoia = CDParanoia(
                 self._Config, self._Config.getAudioArchiverCommand(),
                 Path(TempDir)
@@ -407,10 +412,11 @@ class DDArchiver(VideoArchiver):
             self,
             Device: optical.OpticalDrive,
             Disc: VideoDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> List[Tuple[VideoDisc, Path]]:
-        with TemporaryDirectory() as TempDir:
+        with TemporaryDirectory(dir=TempPath) as TempDir:
             with chdir(TempDir):
                 ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
                 if (ArchivedPath.exists() and not
@@ -495,10 +501,11 @@ class MakeMKVConArchiver(VideoArchiver):
             self,
             Device: optical.OpticalDrive,
             Disc: VideoDisc,
+            TempPath: Path,
             ArchiveTranscoder,
             Tagger,
     ) -> List[Tuple[VideoDisc, Path]]:
-        with TemporaryDirectory() as TempDir:
+        with TemporaryDirectory(dir=TempPath) as TempDir:
             with chdir(TempDir):
                 ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
                 if ArchivedPath.exists():
