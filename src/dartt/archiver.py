@@ -551,6 +551,8 @@ class MakeMKVConArchiver(VideoArchiver):
                 ISOPath = Path(TempDir) / 'backup.iso'
                 Cmd = [
                     self._Xorrisofs,
+                    '-iso-level',
+                    '4',
                     '-o',
                     str(ISOPath),
                     str(OutputDir),

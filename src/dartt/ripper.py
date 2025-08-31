@@ -299,6 +299,8 @@ class MakeMKVConRipper(VideoRipper):
 
             Cmd = [
                 self._Xorrisofs,
+                '-iso-level',
+                '4',
                 '-o',
                 str(RippedPath),
                 str(MakeMKVOutput),

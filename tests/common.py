@@ -432,17 +432,22 @@ class MockXorrisofsSubprocess(MockSubprocess):
     def run(self, Args: Sequence[str]):
         Input = None
         Output = None
+        ISOLevel = None
 
         assert Args[0] == '/usr/bin/xorrisofs'
 
         for Arg in Args[1:]:
             if Arg == '-o':
                 Output = True
+            elif Arg == '-iso-level':
+                ISOLevel = True
             elif Arg.startswith('-'):
                 raise RuntimeError(f'xorrisofs option {Arg} not recognized')
             else:
                 if Output and not isinstance(Output, Path):
                     Output = Path(Arg)
+                elif ISOLevel == True:
+                    ISOLevel = int(Arg)
                 else:
                     if Input:
                         raise RuntimeError(
@@ -451,6 +456,9 @@ class MockXorrisofsSubprocess(MockSubprocess):
                         )
                     Input = Path(Arg)
 
+        assert ISOLevel
+        assert ISOLevel == 4
+
         assert Input
         assert Input.exists()
 
@@ -458,7 +466,7 @@ class MockXorrisofsSubprocess(MockSubprocess):
         assert isinstance(Output, Path)
         assert Output.suffix == '.iso'
 
-        print(f'Running xorrisofs {Input} -o {Output}')
+        print(f'Running xorrisofs -iso-level {ISOLevel} {Input} -o {Output}')
 
         Output.parent.mkdir(parents=True, exist_ok=True)
         Output.touch()
