@@ -22,12 +22,14 @@
 
 import ast
 import copy
-from dartt.config import Config
+import itertools
 from pathlib import Path
 import pytest
 import sh
 import tomllib
 from typing import Callable, Dict, List, Sequence
+
+from dartt.config import Config
 
 
 def getValueKey(
@@ -496,8 +498,9 @@ def test_config_gen(
 
 
 def test_config_dict(
+        fs,
         monkeypatch,
-        ConfigFactory
+        ConfigFactory,
 ):
 
     ConfigDict = {
@@ -549,6 +552,7 @@ def test_config_dict(
 
 
 def test_write(
+        fs,
         monkeypatch,
         DefaultConfig,
 ):
@@ -568,8 +572,9 @@ def test_write(
 
 
 def test_api(
+        fs,
         monkeypatch,
-        DefaultConfig
+        DefaultConfig,
 ):
     ExpectedAudioArchiverType = Path(
         DefaultConfig._items['audio']['archiver']
@@ -649,6 +654,7 @@ def test_api(
 
 
 def test_reconfig(
+        fs,
         monkeypatch,
         ConfigFactory,
         ConfigDict,
@@ -956,6 +962,94 @@ def test_reconfig_missing_item(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
+
+        Input = InputSequenceFactory(ConfigInputSequence)
+
+        def genInput(Prompt: str):
+            print(Prompt)
+            return Input.generateInput()
+
+        M.setattr('builtins.input', genInput)
+
+        NewConfig.reconfig()
+
+    assert NewConfig._items == NewConfigDict
+
+
+@pytest.mark.parametrize(
+    'Type,Key',
+    [
+        Tuple for Tuple in itertools.product(
+            ['audio', 'video'],
+            [
+                'quality',
+                'archiver',
+                'archive_transcoder',
+                'archive_output_dir',
+                'ripper',
+                'transcoder',
+                'transcode_output_dir',
+                'tagger'
+            ]
+        )
+    ] + [
+        ('audio', 'ripper_delay'),
+        ('audio', 'ripper_args'),
+        ('video', 'archive_mode'),
+        ('video', 'rip_mode'),
+        (None, 'base_output_dir'),
+    ]
+)
+def test_reconfig_deleted_item(
+        fs,
+        monkeypatch,
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        ConfigInputSequence,
+        PatchedWhichFactory,
+        Type,
+        Key,
+):
+    NewConfigDict = copy.deepcopy(ConfigDict)
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_args'] = ['-o', '20']
+    NewConfigDict['audio']['ripper_delay'] = '5'
+    NewConfigDict['audio']['transcoder'] = (
+        '/usr/bin/flac' if Type == 'audio' and Key == 'transcoder'
+        else '/usr/bin/oggenc'
+    )
+    NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
+    NewConfigDict['video']['transcoder'] = (
+        '/usr/bin/cp' if Type == 'video' and Key == 'transcoder'
+        else '/usr/bin/HandbrakeCLI'
+    )
+
+    PatchedWhichFactory(Path('/usr'))
+
+    if Type is None and Key == 'base_output_dir':
+        BaseOutputDir = Path.home() / 'base'
+        BaseOutputDir.mkdir(parents=True)
+        ConfigInputSequence[2] = str(BaseOutputDir)
+        NewConfigDict['base_output_dir'] = str(BaseOutputDir)
+
+    with monkeypatch.context() as M:
+        if Type:
+            del ConfigDict[Type][Key]
+        else:
+            del ConfigDict[Key]
+
+        NewConfig = ConfigFactory(ConfigDict)
+
+        assert NewConfig._items == ConfigDict
+
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
+
+        ConfigPath.parent.mkdir(parents=True)
+
+        NewConfig.write(ConfigPath)
 
         Input = InputSequenceFactory(ConfigInputSequence)
 

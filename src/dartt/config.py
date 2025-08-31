@@ -24,6 +24,7 @@ from pathlib import Path
 import sh
 import tomli_w
 import tomllib
+from typing import Optional
 
 import dartt.utils as utils
 
@@ -224,7 +225,7 @@ class Config:
     def getDefaultAudioTagger(cls, AudioTranscoder: str):
         """ Return the default audio tagger.
 
-        :param cls: The Config class
+        :Param cls: The Config class
         :param AudioTranscoder: The transcoder being used
         :returns: The default audio tagger for the given transcoder
 
@@ -413,95 +414,143 @@ class Config:
         # No config file found.
         self._update(Path.home() / self.defaultUserConfigSubpath())
 
-    def getAudioArchiverType(self) -> str:
-        return Path(self._items['audio']['archiver']).name
+    def getMusicBrainzUser(self) -> Optional[str]:
+        return self._items['musicbrainz'].get('user')
 
-    def getAudioArchiverCommand(self) -> str:
-        return self._items['audio']['archiver']
+    def getMusicBrainzPasswordCommand(self) -> Optional[str]:
+        return self._items['musicbrainz'].get('password_cmd')
 
-    def getAudioArchiveTranscoderType(self) -> str:
-        return Path(self._items['audio']['archive_transcoder']).name
+    def getBaseOutputDir(self) -> Optional[str]:
+        return self._items.get('base_output_dir')
 
-    def getAudioArchiveTranscoderCommand(self) -> str:
-        return self._items['audio']['archive_transcoder']
+    def getAudioQuality(self) -> Optional[str]:
+        return self._items['audio'].get('quality')
 
-    def getAudioRipperType(self) -> str:
-        return Path(self._items['audio']['ripper']).name
+    def getAudioArchiverType(self) -> Optional[str]:
+        Archiver = self._items['audio'].get('archiver')
+        if not Archiver:
+            return None
+        return Path(Archiver).name
 
-    def getAudioRipperCommand(self) -> str:
-        return self._items['audio']['ripper']
+    def getAudioArchiverCommand(self) -> Optional[str]:
+        return self._items['audio'].get('archiver')
 
-    def getAudioRipperDelay(self) -> int:
-        assert self._items['audio']['ripper_delay'].isdigit()
-        return int(self._items['audio']['ripper_delay'])
+    def getAudioArchiveTranscoderType(self) -> Optional[str]:
+        Transcoder = self._items['audio'].get('archive_transcoder')
+        if not Transcoder:
+            return None
+        return Path(Transcoder).name
 
-    def getAudioRipperArgs(self) -> int:
-        return self._items['audio']['ripper_args']
+    def getAudioArchiveTranscoderCommand(self) -> Optional[str]:
+        return self._items['audio'].get('archive_transcoder')
 
-    def getAudioTranscoderType(self) -> str:
-        return Path(self._items['audio']['transcoder']).name
+    def getAudioRipperType(self) -> Optional[str]:
+        Ripper = self._items['audio'].get('ripper')
+        if not Ripper:
+            return None
+        return Path(Ripper).name
 
-    def getAudioTranscoderCommand(self) -> str:
-        return self._items['audio']['transcoder']
+    def getAudioRipperCommand(self) -> Optional[str]:
+        return self._items['audio'].get('ripper')
 
-    def getAudioTaggerType(self) -> str:
-        return Path(self._items['audio']['tagger']).name
+    def getAudioRipperDelay(self) -> Optional[int]:
+        Delay = self._items['audio'].get('ripper_delay')
+        if not Delay:
+            return None
+        assert Delay.isdigit()
+        return int(Delay)
 
-    def getAudioTaggerCommand(self) -> str:
-        return self._items['audio']['tagger']
+    def getAudioRipperArgs(self) -> Optional[int]:
+        return self._items['audio'].get('ripper_args')
 
-    def getAudioArchiveDir(self) -> str:
-        return self._items['audio']['archive_output_dir']
+    def getAudioTranscoderType(self) -> Optional[str]:
+        Transcoder = self._items['audio'].get('transcoder')
+        if not Transcoder:
+            return None
+        return Path(Transcoder).name
 
-    def getAudioTranscodeDir(self) -> str:
-        return self._items['audio']['transcode_output_dir']
+    def getAudioTranscoderCommand(self) -> Optional[str]:
+        return self._items['audio'].get('transcoder')
 
-    def getVideoArchiverType(self) -> str:
-        return Path(self._items['video']['archiver']).name
+    def getAudioTaggerType(self) -> Optional[str]:
+        Tagger = self._items['audio'].get('tagger')
+        if not Tagger:
+            return None
+        return Path(Tagger).name
 
-    def getVideoArchiverCommand(self) -> str:
-        return self._items['video']['archiver']
+    def getAudioTaggerCommand(self) -> Optional[str]:
+        return self._items['audio'].get('tagger')
 
-    def getVideoArchiveMode(self) -> str:
-        return self._items['video']['archive_mode']
+    def getAudioArchiveDir(self) -> Optional[str]:
+        return self._items['audio'].get('archive_output_dir')
 
-    def getVideoArchiveTranscoderType(self) -> str:
-        return Path(self._items['video']['archive_transcoder']).name
+    def getAudioTranscodeDir(self) -> Optional[str]:
+        return self._items['audio'].get('transcode_output_dir')
 
-    def getVideoArchiveTranscoderCommand(self) -> str:
-        return self._items['video']['archive_transcoder']
+    def getVideoQuality(self) -> Optional[str]:
+        return self._items['video'].get('quality')
 
-    def getXorrisofsCommand(self) -> str:
-        return self._items['video']['xorrisofs']
+    def getVideoArchiverType(self) -> Optional[str]:
+        Archiver = self._items['video'].get('archiver')
+        if not Archiver:
+            return None
+        return Path(Archiver).name
 
-    def getVideoRipperType(self) -> str:
-        return Path(self._items['video']['ripper']).name
+    def getVideoArchiverCommand(self) -> Optional[str]:
+        return self._items['video'].get('archiver')
 
-    def getVideoRipperCommand(self) -> str:
-        return self._items['video']['ripper']
+    def getVideoArchiveMode(self) -> Optional[str]:
+        return self._items['video'].get('archive_mode')
 
-    def getVideoRipMode(self) -> str:
-        return self._items['video']['rip_mode']
+    def getVideoArchiveTranscoderType(self) -> Optional[str]:
+        Transcoder = self._items['video'].get('archive_transcoder')
+        if not Transcoder:
+            return None
+        return Path(Transcoder).name
 
-    def getVideoTranscoderType(self) -> str:
-        return Path(self._items['video']['transcoder']).name
+    def getVideoArchiveTranscoderCommand(self) -> Optional[str]:
+        return self._items['video'].get('archive_transcoder')
 
-    def getVideoTranscoderCommand(self) -> str:
-        return self._items['video']['transcoder']
+    def getXorrisofsCommand(self) -> Optional[str]:
+        return self._items['video'].get('xorrisofs')
 
-    def getVideoTaggerType(self) -> str:
-        if not self._items['video']['tagger']:
-            return ''
-        return Path(self._items['video']['tagger']).name
+    def getVideoRipperType(self) -> Optional[str]:
+        Ripper = self._items['video'].get('ripper')
+        if not Ripper:
+            return None
+        return Path(Ripper).name
 
-    def getVideoTaggerCommand(self) -> str:
-        return self._items['video']['tagger']
+    def getVideoRipperCommand(self) -> Optional[str]:
+        return self._items['video'].get('ripper')
 
-    def getVideoArchiveDir(self) -> str:
-        return self._items['video']['archive_output_dir']
+    def getVideoRipMode(self) -> Optional[str]:
+        return self._items['video'].get('rip_mode')
 
-    def getVideoTranscodeDir(self) -> str:
-        return self._items['video']['transcode_output_dir']
+    def getVideoTranscoderType(self) -> Optional[str]:
+        Transcoder = self._items['video'].get('transcoder')
+        if not Transcoder:
+            return None
+        return Path(Transcoder).name
+
+    def getVideoTranscoderCommand(self) -> Optional[str]:
+        return self._items['video'].get('transcoder')
+
+    def getVideoTaggerType(self) -> Optional[str]:
+        Tagger = self._items['video'].get('tagger')
+        if Tagger is None:
+            return None
+        elif Tagger == '':
+            return Tagger;
+        return Path(Tagger).name
+
+    def getVideoTaggerCommand(self) -> Optional[str]:
+        return self._items['video'].get('tagger')
+
+    def getVideoArchiveDir(self) -> Optional[str]:
+        return self._items['video'].get('archive_output_dir')
+
+    def getVideoTranscodeDir(self) -> Optional[str]:
+        return self._items['video'].get('transcode_output_dir')
 
     def _update(self, ConfigPath):
         """Update the config file in the user's home directory.
@@ -509,22 +558,25 @@ class Config:
         :returns: Dictionary containing the updated config contents
         """
 
+        User = self.getMusicBrainzUser()
+
         MusicbrainzUser = utils.query(
-            'Musicbrainz user name',
-            self._items['musicbrainz']['user'] or 'NONE'
+            'Musicbrainz user name', User or 'NONE'
         )
 
         self._items['musicbrainz']['user'] = (
             MusicbrainzUser if MusicbrainzUser != 'NONE' else ''
         )
 
-        if self._items['musicbrainz']['user']:
+        User = self.getMusicBrainzUser()
+
+        if User:
             PassCmd = ''
             PassCmdList = []
             while len(PassCmd) == 0:
                 PassCmd = utils.query(
                     'Musicbrainz password command',
-                    (str(self._items['musicbrainz']['password_cmd']) or
+                    (str(self.getMusicBrainzPasswordCommand()) or
                      '["pass", "musicbrainz.org/password"]')
 
                 )
@@ -552,7 +604,7 @@ class Config:
         while not BaseOutputDirectory:
             BaseOutputDirectory = utils.query(
                 'Base output directory',
-                self._items['base_output_dir'] or ''
+                self.getBaseOutputDir() or ''
             )
         self._items['base_output_dir'] = BaseOutputDirectory
 
@@ -591,13 +643,13 @@ class Config:
                 )).strip()
 
             DefaultAudioArchiveOutputDirectory = (
-                self._items['base_output_dir'] /
+                Path(self.getBaseOutputDir()) /
                 self.defaultAudioArchiveSubpath()
             )
             self._items['audio']['archive_output_dir'] = (
                 utils.query(
                     'Archive directory',
-                    (self._items['audio']['archive_output_dir'] or
+                    (self.getAudioArchiveDir() or
                      str(DefaultAudioArchiveOutputDirectory))
                 )
             )
@@ -618,19 +670,20 @@ class Config:
             self._items['audio']['ripper_delay'] = (
                 str(utils.queryPositiveInt(
                     'Audio ripper delay (seconds)',
-                    int(self._items['audio'].get(
-                        'ripper_delay', self.defaultAudioRipperDelay()
-                    ) or self.defaultAudioRipperDelay())
+                    (self.getAudioRipperDelay() or
+                     int(self.defaultAudioRipperDelay()))
                 ))
             )
 
             self._items['audio']['ripper_args'] = (
                 utils.query(
                     'Extra ripper arguments',
-                    ' '.join(self._items['audio'].get(
-                        'ripper_args', self.defaultAudioRipperArgs()
-                    )) + ' '  # Add space for non-empty default.  Otherwise
-                              # query will not accept empty input.
+                    ' '.join(
+                        self.getAudioRipperArgs() or
+                        self.defaultAudioRipperArgs()
+                    )
+                    + ' '  # Add space for non-empty default.  Otherwise query
+                           # will not accept empty input.
                 ).split()
             )
 
@@ -653,7 +706,7 @@ class Config:
                 utils.menu(
                     'Default audio quality',
                     self.qualities(),
-                    self._items['audio']['quality'] or self.defaultQuality()
+                    self.getAudioQuality() or self.defaultQuality()
                 )[1]
             )
 
@@ -662,15 +715,16 @@ class Config:
             self._items['audio']['transcode_output_dir'] = (
                 utils.query(
                     'Default audio transcode directory',
-                    (self._items['audio']['transcode_output_dir'] or
-                     str(DefaultTranscodeDir))
+                    self.getAudioTranscodeDir() or str(DefaultTranscodeDir)
                 )
             )
 
         AudioTaggers = [Tagger for Tagger in self.audioTaggers()
                             if found(Tagger)]
         if AudioTaggers:
-            DefaultTagger = self.getDefaultAudioTagger(self.getAudioTranscoderType())
+            DefaultTagger = self.getDefaultAudioTagger(
+                self.getAudioTranscoderType()
+            )
             DefaultTagger = (DefaultTagger if DefaultTagger in AudioTaggers
                              else AudioTaggers[0])
             self._items['audio']['tagger'] = str(sh.which(
@@ -730,13 +784,13 @@ class Config:
             self._items['video']['archive_output_dir'] = (
                 utils.query(
                     'Archive directory',
-                    (self._items['video']['archive_output_dir'] or
+                    (self.getVideoArchiveDir() or
                      str(DefaultVideoArchiveOutputDirectory))
                 )
             )
 
             ArchiverIsDD = (
-                'Yes' if Path(self._items['video']['archiver']).name == 'dd'
+                'Yes' if self.getVideoArchiverType() == 'dd'
                 else 'No'
             )
             if ArchiverIsDD == 'Yes':
@@ -750,7 +804,9 @@ class Config:
                     DefaultMode = 'iso'
 
                 ArchiveModeIndex, ArchiveModeValue = utils.menu(
-                    'Archive mode', Choices=ArchiveModeChoices, Default=DefaultMode
+                    'Archive mode',
+                    Choices=ArchiveModeChoices,
+                    Default=DefaultMode
                 )
                 self._items['video']['archive_mode'] = ArchiveModeValue
 
@@ -768,7 +824,7 @@ class Config:
             )).strip()
 
             RipperIsDD = (
-                'Yes' if Path(self._items['video']['ripper']).name == 'dd'
+                'Yes' if self.getVideoRipperType() == 'dd'
                 else 'No'
             )
 
@@ -805,7 +861,7 @@ class Config:
                 utils.menu(
                     'Default video quality',
                     self.qualities(),
-                    self._items['video']['quality'] or self.defaultQuality()
+                    self.getVideoQuality() or self.defaultQuality()
                 )[1]
             )
 
@@ -814,8 +870,7 @@ class Config:
             self._items['video']['transcode_output_dir'] = (
                 utils.query(
                     'Default transcode directory',
-                    (self._items['video']['transcode_output_dir'] or
-                     str(DefaultTranscodeDir))
+                    self.getVideoTranscodeDir() or str(DefaultTranscodeDir)
                 )
             )
 
@@ -832,6 +887,8 @@ class Config:
                     self.getVideoTaggerType() or DefaultTagger
                 )[1]
             )).strip()
+        else:
+            self._items['video']['tagger'] = ''
 
         self.write(ConfigPath)
 
