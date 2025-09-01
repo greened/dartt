@@ -146,8 +146,18 @@ def processCollection(
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track, Archiver, ArchiveTranscoder
             )
+
+            if not ArchivedPath.exists():
+                print(
+                    f'WARNING: Archive of {TrackInfo.Title} from '
+                    f'{MusicDisc.getTitle()} does not exist'
+                )
+                continue
+
             if TranscodedPath.exists():
                 continue
+
+            print(f'Transcoding {TrackInfo.Title} to {TranscodedPath}')
 
             TrackTranscoder = Transcoder
 

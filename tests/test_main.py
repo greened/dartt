@@ -353,6 +353,66 @@ def test_main_transcode_missing(
             assert TranscodedPath.is_file()
 
 
+def test_main_transcode_missing_no_archive(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultCDDrive,
+        DefaultCD,
+        DefaultMusicBrainz,
+        PatchedDefaultRipSubprocess,
+        PatchedDefaultTranscodeSubprocess,
+        PatchedDefaultTagSubprocess,
+        PatchedDefaultMainCommand,
+        PatchedEmptyPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    PatchedUDisksCtlFactory(common.MockBDTree())
+
+    Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
+    ArchiveTranscoder = transcoder.FlacTranscoder(
+        DefaultConfig, '/usr/bin/flac'
+    )
+    Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+    Tagger = tagger.MetaFlacTagger(DefaultConfig)
+
+    ArchivedTracks = Archiver.archive(
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+    )
+
+    AllArchivedTracks = ArchivedTracks
+    NotArchivedTrack, NotArchivedPath = AllArchivedTracks[-1]
+    assert NotArchivedPath.exists()
+    NotArchivedPath.unlink()
+
+    NotTranscodedPath = Transcoder.getTranscodedPath(
+        NotArchivedTrack, Archiver, ArchiveTranscoder
+    )
+    assert not NotTranscodedPath.exists()
+
+    ArchivedTracks.pop()
+
+    Coll = collection.Collection(DefaultConfig, DefaultMusicBrainz)
+    Coll.addDisc(DefaultCD)
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+
+        main()
+
+        for ArchivedTrack, ArchivedPath in ArchivedTracks:
+            TranscodedPath = Transcoder.getTranscodedPath(
+                ArchivedTrack, Archiver, ArchiveTranscoder
+            )
+            assert TranscodedPath.exists()
+            assert not TranscodedPath.is_symlink()
+            assert TranscodedPath.is_file()
+
+        assert not NotArchivedPath.exists()
+        assert not NotTranscodedPath.exists()
+
+
 def test_main_transcode_missing_copy(
         fs,
         monkeypatch,
