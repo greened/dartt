@@ -42,7 +42,14 @@ import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.tagger import MetaFlacTagger, NullVideoTagger
 from dartt.transcoder import (
-    AudioTranscoder, FlacTranscoder, LinkVideoTranscoder
+    AudioTranscoder,
+    FlacTranscoder,
+    CopyAudioTranscoder,
+    LinkAudioTranscoder,
+    CopyVideoTranscoder,
+    LinkVideoTranscoder,
+    createAudioTranscoderFromType,
+    createVideoTranscoderFromType,
 )
 import dartt.utils as utils
 
@@ -469,6 +476,37 @@ def test_rearchive_disc_no(
     assert CueFile.exists()
 
 
+@pytest.mark.parametrize("ArchiverType,ArchiveTranscoderType", [
+    Pair for Pair in itertools.product(['cdparanoia'], ['flac', 'cp', 'ln'])
+])
+def test_archive_get_file_extension(
+        fs,
+        DefaultConfig,
+        ArchiverType,
+        ArchiveTranscoderType,
+):
+    """Test that we can get a proper archive file extension."""
+    Archiver = createAudioArchiverFromType(DefaultConfig, ArchiverType)
+    ArchiveTranscoder = createAudioTranscoderFromType(
+        DefaultConfig, ArchiveTranscoderType, '/some/exe'
+    )
+
+    match [ArchiverType, ArchiveTranscoderType]:
+        case ['cdparanoia', 'flac']:
+            ExpectedExt = '.flac'
+        case ['cdparanoia', 'cp']:
+            ExpectedExt = '.wav'
+        case ['cdparanoia', 'ln']:
+            ExpectedExt = '.wav'
+        case _:
+            raise RuntimeError(
+                f'Unknown [Archiver, ArchiveTranscoder] = '
+                f'[{ArchiverType}, {ArchiveTranscoderType}]'
+            )
+
+    assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+
+
 def test_bd_dd_archive(
         fs,
         ToolConfig,
@@ -788,3 +826,49 @@ def test_bd_makemkvcon_rearchive_no(
         assert ArchiveMode == 'directory'
         assert ExpectedArchivedFile.suffix != '.iso'
         assert ExpectedArchivedFile.is_dir()
+
+
+@pytest.mark.parametrize("ArchiverType,ArchiveTranscoderType", [
+    Pair for Pair in itertools.product(['makemkvcon', 'dd'], ['cp', 'ln'])
+])
+def test_bd_archive_get_file_extension(
+        fs,
+        ToolConfig,
+        ArchiverType,
+        ArchiveTranscoderType,
+):
+    """Test that we can get a proper archive file extension."""
+    if ArchiverType == 'makemkvcon':
+        for ArchiveMode in ['iso', 'directory']:
+            ArchiverConfig = ToolConfig(
+                {
+                    'video': {
+                        'archive_mode': ArchiveMode,
+                    }
+                }
+            )
+            if ArchiveMode == 'iso':
+                ExpectedExt = '.iso'
+            else:
+                ExpectedExt = ''
+
+            Archiver = createVideoArchiverFromType(ArchiverConfig, ArchiverType)
+            ArchiveTranscoder = createVideoTranscoderFromType(
+                ArchiverConfig, ArchiveTranscoderType, '/some/exe'
+            )
+            assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+    else:
+        ArchiverConfig = ToolConfig(
+            {
+                'audio': {
+                    'archive_mode': 'iso',
+                }
+            }
+        )
+        Archiver = createVideoArchiverFromType(ArchiverConfig, ArchiverType)
+        ArchiveTranscoder = createVideoTranscoderFromType(
+            ArchiverConfig, ArchiveTranscoderType, '/some/exe'
+        )
+
+        ExpectedExt = '.isx'
+        assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt

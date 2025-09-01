@@ -1133,11 +1133,9 @@ def getExpectedAudioArchivedPath(
     if Track.Disc.DiscNum:
         Result = Result / Track.Disc.DiscNumTitle
 
-    TranscoderExt = ArchiveTranscoder.getFileExtension(
-        Archiver, ArchiveTranscoder
-    )
-
     RipperExt = '.wav'
+
+    TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
 
     Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 
@@ -1164,11 +1162,9 @@ def getExpectedAudioArchivedDiscPath(
     if Disc.hasNumTitle():
         Result = Result / Disc.getNumTitle()
 
-    TranscoderExt = ArchiveTranscoder.getFileExtension(
-        Archiver, ArchiveTranscoder
-    )
-
     RipperExt = '.wav'
+
+    TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
 
     Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 

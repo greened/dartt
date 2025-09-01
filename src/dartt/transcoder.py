@@ -53,7 +53,7 @@ class Transcoder(ABC):
         pass
 
     @abstractmethod
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+    def getFileExtension(self, ArchiverExtension) -> str:
         pass
 
 class AudioTranscoder(Transcoder):
@@ -202,7 +202,7 @@ class FlacTranscoder(AudioTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
+    def getFileExtension(self, ArchiverExtension) -> str:
         return '.flac'
 
 
@@ -309,8 +309,8 @@ class LinkAudioTranscoder(AudioTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
-        return Archiver.getFileExtension(ArchiveTranscoder)
+    def getFileExtension(self, ArchiverExtension) -> str:
+        return ArchiverExtension
 
 
 class CopyAudioTranscoder(AudioTranscoder):
@@ -411,8 +411,8 @@ class CopyAudioTranscoder(AudioTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
-        return Archiver.getFileExtension(ArchiveTranscoder)
+    def getFileExtension(self, ArchiverExtension) -> str:
+        return ArchiverExtension
 
 
 class LinkVideoTranscoder(VideoTranscoder):
@@ -477,8 +477,8 @@ class LinkVideoTranscoder(VideoTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
-        return Archiver.getFileExtension(ArchiveTranscoder)
+    def getFileExtension(self, ArchiverExtension) -> str:
+        return ArchiverExtension
 
 
 class CopyVideoTranscoder(VideoTranscoder):
@@ -543,8 +543,8 @@ class CopyVideoTranscoder(VideoTranscoder):
     def isLossless(self) -> bool:
         return True
 
-    def getFileExtension(self, Archiver, ArchiveTranscoder) -> str:
-        return Archiver.getFileExtension(ArchiveTranscoder)
+    def getFileExtension(self, ArchiverExtension) -> str:
+        return ArchiverExtension
 
 
 def createAudioTranscoderFromType(

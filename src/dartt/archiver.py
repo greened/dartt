@@ -215,9 +215,7 @@ class CDParanoiaArchiver(AudioArchiver):
         if RipperOnly:
             return RipperExt
 
-        TranscoderExt = ArchiveTranscoder.getFileExtension(
-            self, ArchiveTranscoder
-        )
+        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
 
         return TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 
@@ -234,14 +232,12 @@ class CDParanoiaArchiver(AudioArchiver):
         if Track.Disc.DiscNum:
             Result = Result / Track.Disc.DiscNumTitle
 
-        TranscoderExt = ArchiveTranscoder.getFileExtension(
-            self, ArchiveTranscoder
-        )
-
         RipperExt = '.wav'
 
         if '-f' in self._ExtraArgs:
             RipperExt = '.aiff'
+
+        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
 
         Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 
@@ -263,14 +259,12 @@ class CDParanoiaArchiver(AudioArchiver):
         if Disc.hasNumTitle():
             Result = Result / Disc.getNumTitle()
 
-        TranscoderExt = ArchiveTranscoder.getFileExtension(
-            self, ArchiveTranscoder
-        )
-
         RipperExt = '.wav'
 
         if '-f' in self._ExtraArgs:
             RipperExt = '.aiff'
+
+        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
 
         Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 

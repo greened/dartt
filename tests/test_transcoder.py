@@ -20,6 +20,7 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+import itertools
 from pathlib import Path
 import pyfakefs
 import pytest
@@ -346,6 +347,33 @@ def test_audio_copy_transcode(
         assert TranscodedPath.is_file()
 
 
+@pytest.mark.parametrize("ArchiverExtension,TranscoderType", [
+    Pair for Pair in itertools.product(['.wav'], ['flac', 'cp', 'ln'])
+])
+def test_archive_get_file_extension(
+        fs,
+        DefaultConfig,
+        ArchiverExtension,
+        TranscoderType,
+):
+    """Test that we can get a proper archive file extension."""
+    Transcoder = createAudioTranscoderFromType(
+        DefaultConfig, TranscoderType, '/some/exe'
+    )
+
+    match TranscoderType:
+        case 'flac':
+            ExpectedExt = '.flac'
+        case 'cp':
+            ExpectedExt = ArchiverExtension
+        case 'ln':
+            ExpectedExt = ArchiverExtension
+        case _:
+            raise RuntimeError(f'Unknown Transcoder = {TranscoderType}')
+
+    assert Transcoder.getFileExtension(ArchiverExtension) == ExpectedExt
+
+
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
 def test_bd_link_transcode(
         fs,
@@ -452,3 +480,28 @@ def test_bd_copy_transcode(
     else:
         assert ArchiveMode == 'directory'
         assert TranscodedPath.is_dir()
+
+
+@pytest.mark.parametrize("ArchiverExtension,TranscoderType", [
+    Pair for Pair in itertools.product(['', '.iso', '.isx'], ['cp', 'ln'])
+])
+def test_archive_get_file_extension(
+        fs,
+        DefaultConfig,
+        ArchiverExtension,
+        TranscoderType,
+):
+    """Test that we can get a proper archive file extension."""
+    Transcoder = createVideoTranscoderFromType(
+        DefaultConfig, TranscoderType, '/some/exe'
+    )
+
+    match TranscoderType:
+        case 'cp':
+            ExpectedExt = ArchiverExtension
+        case 'ln':
+            ExpectedExt = ArchiverExtension
+        case _:
+            raise RuntimeError(f'Unknown Transcoder = {TranscoderType}')
+
+    assert Transcoder.getFileExtension(ArchiverExtension) == ExpectedExt
