@@ -447,6 +447,8 @@ def test_config_gen(
             ExpectedVideoRipMode = (
                 'directory' if VideoRipMode == '' else VideoRipMode
             )
+        elif ExpectedVideoRipper == 'ln':
+            ExpectedVideoRipMode = ExpectedVideoArchiveMode
 
         Expected = {
             'musicbrainz': {

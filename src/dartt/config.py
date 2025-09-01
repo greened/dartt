@@ -138,7 +138,7 @@ class Config:
         :returns: Supported audio rippers
 
         """
-        return [ 'cdparanoia' ]
+        return [ 'cdparanoia', 'ln' ]
 
     @classmethod
     def defaultAudioRipper(cls):
@@ -293,7 +293,7 @@ class Config:
         :returns: Supported video rippers
 
         """
-        return [ 'makemkvcon', 'dd' ]
+        return [ 'makemkvcon', 'dd', 'ln' ]
 
     @classmethod
     def defaultVideoRipper(cls):
@@ -830,6 +830,10 @@ class Config:
 
             if RipperIsDD == 'Yes':
                 self._items['video']['rip_mode'] = 'isx'
+            elif self.getVideoRipperType() == 'ln':
+                self._items['video']['rip_mode'] = (
+                    self._items['video']['archive_mode']
+                )
             else:
                 RipModeChoices = ['directory']
                 DefaultMode = 'directory'
