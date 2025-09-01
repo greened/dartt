@@ -111,7 +111,6 @@ def readTagFile(TagPath: Path) -> Dict[str, str]:
             assert Value
             logging.debug(f'Found tag: {Key.strip()} = {Value.strip()}')
             Tags[Key.strip()] = Value.strip()
-    print(f'Read tags {Tags}')
     return Tags
 
 class MetaFlacTagger(AudioTagger):
