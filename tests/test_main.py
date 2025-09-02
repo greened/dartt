@@ -14,6 +14,8 @@ import pytest
 import pyudev
 import sys
 from typing import Callable, Dict, Iterable, Sequence
+import unittest
+from unittest.mock import MagicMock
 
 import dartt.archiver as archiver
 import dartt.audiocd as audiocd
@@ -47,7 +49,29 @@ def PatchedDefaultMainCommand(
     )
 
 
+@pytest.fixture
+def MockMultiprocessingPool(mocker) -> None:
+    """Patch multiprocessing.Pool to execute functions single-threaded.
+    pyfakefs does not work with multiprocessing.
+
+    :param mocker: A pytest-mock mocker.
+    :returns: Patches multiprocessing.Pool to simply run the provided function.
+
+    """
+    MockPoolClass = mocker.patch('dartt.main.Pool')
+    MockPool = MockPoolClass.return_value.__enter__.return_value
+
+    def mockApplyAsync(Func, Args, error_callback):
+        Result = MagicMock()
+        Result.get.return_value = Func(*Args)
+        return Result
+
+    MockPool.apply_async.side_effect = mockApplyAsync
+
+
 def test_main_no_args(
+        fs,
+        MockMultiprocessingPool,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -109,8 +133,14 @@ def test_main_no_args(
             ExpectedOutput = Transcoder.getTranscodedPath(
                 Track, Archiver, ArchiveTranscoder
             )
+
+            print(f'ExIn: {ExpectedInput} {ExpectedInput.exists()} '
+                  f'ExOut: {ExpectedOutput} {ExpectedOutput.exists()} '
+                  f'ExTag: {TagPath} {TagPath.exists()}')
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
+            assert TagPath.exists()
+
             ExpectedTags = {
                 'TITLE': f'{Track.Title}',
                 'ALBUM': f'{Track.Disc.Title}',
@@ -119,6 +149,7 @@ def test_main_no_args(
                 'PERFORMER': f'{Track.Artist}',
             }
             Tags = tagger.readTagFile(TagPath)
+
             assert Tags == ExpectedTags
 
 
@@ -178,6 +209,7 @@ def test_main_msg_level(
 
 
 def test_main_no_disc(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -195,6 +227,7 @@ def test_main_no_disc(
 
 @pytest.mark.skip
 def test_main_monitor(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultCD,
@@ -276,6 +309,7 @@ def test_main_monitor(
 
 
 def test_main_id(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -301,6 +335,7 @@ def test_main_id(
 
 def test_main_transcode_missing(
         fs,
+        MockMultiprocessingPool,
         monkeypatch,
         DefaultConfig,
         DefaultCDDrive,
@@ -355,6 +390,7 @@ def test_main_transcode_missing(
 
 def test_main_transcode_missing_no_archive(
         fs,
+        MockMultiprocessingPool,
         monkeypatch,
         DefaultConfig,
         DefaultCDDrive,
@@ -415,6 +451,7 @@ def test_main_transcode_missing_no_archive(
 
 def test_main_transcode_missing_copy(
         fs,
+        MockMultiprocessingPool,
         monkeypatch,
         ToolConfig,
         DefaultCDDrive,
@@ -473,6 +510,7 @@ def test_main_transcode_missing_copy(
 
 def test_main_transcode_missing_link(
         fs,
+        MockMultiprocessingPool,
         monkeypatch,
         ToolConfig,
         DefaultCDDrive,
@@ -805,6 +843,8 @@ def test_main_archive_missing_link_no_disc(
 
 
 def test_main_large_media(
+        fs,
+        MockMultiprocessingPool,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,
@@ -889,6 +929,7 @@ def test_main_large_media(
 
 
 def test_main_large_media_fail(
+        fs,
         monkeypatch,
         DefaultConfig,
         DefaultDiscID,

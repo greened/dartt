@@ -23,6 +23,7 @@ from collections.abc import Iterable
 import discid
 from enum import Enum
 import logging
+from multiprocessing import Pool
 from pathlib import Path
 import pyudev
 import shutil
@@ -30,12 +31,14 @@ import sys
 from tempfile import  TemporaryDirectory
 from typing import List
 
+import dartt.archiver as archiver
 import dartt.collection as collection
 import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
+import dartt.tagger as tagger
 import dartt.transcoder as transcoder
 
 
@@ -124,61 +127,114 @@ def populateArchiveFromTranscode(
     return False
 
 
+def processAudioTrack(
+        Config: config.Config,
+        Track: disc.AudioTrack,
+        Archiver: archiver.AudioArchiver,
+        ArchiveTranscoder: transcoder.AudioTranscoder,
+        Transcoder: transcoder.AudioTranscoder,
+        Tagger: tagger.AudioTagger,
+):
+    ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+    TranscodedPath = Transcoder.getTranscodedPath(
+        Track, Archiver, ArchiveTranscoder
+    )
+
+    assert ArchivedPath.exists()
+    assert not TranscodedPath.exists()
+
+    print(f'Transcoding {Track.Title} to {TranscodedPath}')
+
+    TrackTranscoder = Transcoder
+
+    if ArchivedPath.name == TranscodedPath.name:
+        if (
+                not isinstance(
+                    Transcoder, transcoder.LinkAudioTranscoder
+                ) and not isinstance(
+                    Transcoder, transcoder.CopyAudioTranscoder
+                )
+        ):
+            # We cannot run a transcoder on a transcoded file, so
+            # use a copy transcoder.
+            TrackTranscoder = transcoder.createAudioTranscoderFromType(
+                Config, 'cp', '/usr/bin/cp'
+            )
+
+    TranscodedPath = TrackTranscoder.transcode(
+        Track, ArchivedPath, Archiver, ArchiveTranscoder
+    )
+    assert TranscodedPath.exists()
+    Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
+
+
 def processCollection(
     Config: config.Config,
     Coll: collection.Collection,
 ):
-    for MusicDisc in Coll.getAudioDiscs():
-        Archiver = MusicDisc.getArchiver(Config)
-        ArchiveTranscoder = MusicDisc.getArchiveTranscoder(Config)
-        Transcoder = MusicDisc.getTranscoder(Config)
-        Tagger = MusicDisc.getTagger(Config)
+    with Pool() as CollectionPool:
+        TracksToProcess = list()
 
-        if populateArchiveFromTranscode(
-                Config, MusicDisc, Archiver, ArchiveTranscoder, Transcoder
-        ):
-            # All archived and transcoded tracks exist.  Exit.
-            print('Updated complete archive')
+        Archiver = archiver.createAudioArchiver(Config)
+        ArchiveTranscoder = transcoder.createAudioArchiveTranscoder(Config)
+        Transcoder = transcoder.createAudioTranscoder(Config)
+        Tagger = tagger.createAudioTagger(Config)
 
-        for TrackInfo in MusicDisc.getTrackInfo():
-            Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-            TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
-            )
+        for MusicDisc in Coll.getAudioDiscs():
+            if populateArchiveFromTranscode(
+                    Config, MusicDisc, Archiver, ArchiveTranscoder, Transcoder
+            ):
+                # All archived and transcoded tracks exist.  Exit.
+                print('Updated complete archive')
 
-            if not ArchivedPath.exists():
-                print(
-                    f'WARNING: Archive of {TrackInfo.Title} from '
-                    f'{MusicDisc.getTitle()} does not exist'
+            for TrackInfo in MusicDisc.getTrackInfo():
+                Track = disc.AudioTrack(TrackInfo)
+                ArchivedPath = Archiver.getArchivedPath(
+                    Track, ArchiveTranscoder
                 )
-                continue
+                TranscodedPath = Transcoder.getTranscodedPath(
+                    Track, Archiver, ArchiveTranscoder
+                )
 
-            if TranscodedPath.exists():
-                continue
-
-            print(f'Transcoding {TrackInfo.Title} to {TranscodedPath}')
-
-            TrackTranscoder = Transcoder
-
-            if ArchivedPath.name == TranscodedPath.name:
-                if (
-                        not isinstance(
-                            Transcoder, transcoder.LinkAudioTranscoder
-                        ) and not isinstance(
-                            Transcoder, transcoder.CopyAudioTranscoder
-                        )
-                ):
-                    # We cannot run a transcoder on a transcoded file, so use a
-                    # copy transcoder.
-                    TrackTranscoder = transcoder.createAudioTranscoderFromType(
-                        Config, 'cp', '/usr/bin/cp'
+                if not ArchivedPath.exists():
+                    print(
+                        f'WARNING: Archive of {TrackInfo.Title} from '
+                        f'{MusicDisc.getTitle()} does not exist'
                     )
+                    continue
 
-            TranscodedPath = TrackTranscoder.transcode(
-                Track, ArchivedPath, Archiver, ArchiveTranscoder
+                if TranscodedPath.exists():
+                    continue
+
+                TracksToProcess.append(disc.AudioTrack(TrackInfo))
+
+        def handleError(Error):
+            print('ERROR')
+            print(Error, flush=True)
+
+        print(f'Processing {len(TracksToProcess)} tracks')
+        Results = list()
+        for Track in TracksToProcess:
+            Results.append(
+                CollectionPool.apply_async(
+                    processAudioTrack,
+                    (
+                        Config,
+                        Track,
+                        Archiver,
+                        ArchiveTranscoder,
+                        Transcoder,
+                        Tagger,
+                    ),
+                    error_callback=handleError,
+                )
             )
-            Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
+
+        for Result in Results:
+            Result.wait()
+            assert Result.successful()
+
+    CollectionPool.join()
 
 
 def processDevice(

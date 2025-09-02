@@ -285,6 +285,7 @@ class LinkAudioTranscoder(AudioTranscoder):
             Track, Archiver, ArchiveTranscoder
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
         TranscodedPath.symlink_to(ArchivedPath)
 
         return TranscodedPath
@@ -302,6 +303,7 @@ class LinkAudioTranscoder(AudioTranscoder):
         TranscodedPath = self.getTranscodedPath(
             Track, Archiver, ArchiveTranscoder
         )
+        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
         TranscodedPath.symlink_to(ArchivedPath)
 
         return TranscodedPath
@@ -386,6 +388,7 @@ class CopyAudioTranscoder(AudioTranscoder):
             Track, Archiver, ArchiveTranscoder
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
         shutil.copy2(ArchivedPath, TranscodedPath)
 
         return TranscodedPath
@@ -404,6 +407,7 @@ class CopyAudioTranscoder(AudioTranscoder):
         TranscodedPath = self.getTranscodedPath(
             Track, Archiver, ArchiveTranscoder
         )
+        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
         shutil.copy2(ArchivedPath, TranscodedPath)
 
         return TranscodedPath
@@ -470,6 +474,7 @@ class LinkVideoTranscoder(VideoTranscoder):
             Disc, Archiver, ArchiveTranscoder
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
         TranscodedPath.symlink_to(ArchivedPath)
 
         return TranscodedPath
@@ -532,6 +537,7 @@ class CopyVideoTranscoder(VideoTranscoder):
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
 
+        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
         if ArchivedPath.is_file():
             shutil.copy2(ArchivedPath, TranscodedPath)
         else:
