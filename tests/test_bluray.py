@@ -161,6 +161,19 @@ def test_get_disc_info(
     assert Info == ExpectedDict
 
 
+def test_get_disc_info_path(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        DefaultBD,
+):
+    ExpectedPath = common.getExpectedBDInfoPath(DefaultConfig, DefaultBD)
+
+    Dir = DefaultBD.getDiscInfoPath(DefaultConfig)
+
+    assert Dir == ExpectedPath
+
+
 def test_get_archiver(
         fs,
         DefaultConfig,

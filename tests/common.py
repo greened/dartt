@@ -1390,6 +1390,26 @@ def getExpectedBDInfoDict(
     return Info
 
 
+def getExpectedBDInfoPath(
+        Config: config.Config,
+        Disc: BluRay,
+) -> dict:
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Result = (
+        Path(Config.getVideoArchiveDir()) /
+        f'{utils.sanitizeFilename(Name)}'
+    )
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = Result / f'Disc {Disc.getNum()}.info'
+
+    return Result / 'discinfo.toml'
+
+
 def getExpectedBDInfoXML(
         Disc: BluRay
 ) -> dict:

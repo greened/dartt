@@ -129,7 +129,7 @@ class BluRay(disc.VideoDisc):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        Result = Result / f'Disc {self.getNum()}'
+        Result = Result / f'Disc {self.getNum()}.info'
 
         return Result / 'discinfo.toml'
 
