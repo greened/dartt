@@ -126,5 +126,9 @@ class VideoDisc(Disc):
         pass
 
     @abstractmethod
+    def getNum(self) -> int:
+        pass
+
+    @abstractmethod
     def getDiscInfo(self) -> dict:
         pass

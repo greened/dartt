@@ -104,7 +104,7 @@ def ConfigDict(
             'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
-            'transcoder': '/usr/bin/HandbrakeCLI',
+            'transcoder': '/usr/bin/ln',
             'transcode_output_dir': '/home/me/video',
             'tagger': '',
         }
@@ -530,7 +530,7 @@ def test_config_dict(
             'archive_output_dir': '/home/me/archive/video',
             'archive_mode': 'isx',
             'ripper': '/usr/bin/makemkvcon',
-            'transcoder': '/usr/bin/HandbrakeCLI',
+            'transcoder': '/usr/bin/ln',
             'transcode_output_dir': '/home/me/movies',
             'tagger': '',
         }
@@ -1026,7 +1026,7 @@ def test_reconfig_deleted_item(
     NewConfigDict['video']['rip_mode'] = 'iso'
     NewConfigDict['video']['transcoder'] = (
         '/usr/bin/cp' if Type == 'video' and Key == 'transcoder'
-        else '/usr/bin/HandbrakeCLI'
+        else '/usr/bin/ln'
     )
 
     PatchedWhichFactory(Path('/usr'))

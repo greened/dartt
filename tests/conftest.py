@@ -258,7 +258,7 @@ def DefaultConfig(
             'ripper': '/usr/bing/makemkvcon',
             'rip_mode': 'directory',
             'archive_output_dir': str(Path.home() / 'archive/video'),
-            'transcoder': 'HandbrakeCLI',
+            'transcoder': '/usr/bin/ln',
             'transcode_output_dir': str(Path.home() / 'video'),
             'tagger': '',
         }
@@ -310,8 +310,9 @@ def ToolConfig(
                 'ripper': '/usr/bin/dd',
                 'rip_mode': 'isx',
                 'archive_output_dir': str(Path.home() / 'archive/video'),
-                'transcoder': 'HandbrakeCLI',
+                'transcoder': '/usr/bin/ln',
                 'transcode_output_dir': str(Path.home() / 'videos'),
+                'tagger': '',
             }
         }
 
@@ -503,6 +504,19 @@ def DefaultDevices(
 
     """
     return DevicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+
+
+@pytest.fixture
+def DefaultBDDevices(
+        DevicesFactory
+):
+    """Return a default MockDevices object suitable for testing.
+
+    :param: DevicesFactory: The fixture to generate devices.
+    :returns: A MockDevices object with default test data.
+
+    """
+    return DevicesFactory(['sr0'], ['/dev/sr0'], 'BD')
 
 
 @pytest.fixture
@@ -1852,6 +1866,23 @@ def PatchedDefaultPyUdev(
     """
     PatchedPyUdevFactory(
         DefaultDevices.Names, DefaultDevices.Nodes, DefaultDevices.Type
+    )
+
+
+@pytest.fixture
+def PatchedDefaultBDPyUdev(
+        PatchedPyUdevFactory,
+        DefaultBDDevices,
+) -> None:
+    """Generate a default patched pyudev
+
+    :param PatchedPyUdevFactory: A factory to generate PyUdev patchers.
+    :param DefaultDevices: Default test data.
+    :returns: Patches pyudev with default device information.
+
+    """
+    PatchedPyUdevFactory(
+        DefaultBDDevices.Names, DefaultBDDevices.Nodes, DefaultBDDevices.Type
     )
 
 

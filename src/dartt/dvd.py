@@ -40,6 +40,9 @@ class DVD(disc.VideoDisc):
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         return ('', None)
 
+    def getNum(self) -> int:
+        return 0
+
     def getArchiver(self, Config: config.Config):
         Archiver = ripper.createVideoArchiver(Config)
         return Archiver

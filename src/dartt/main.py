@@ -123,6 +123,36 @@ def populateArchiveFromTranscode(
                     CreatedArchivedTracks.append(Track)
 
         return len(CreatedArchivedTracks) == len(Media.getTrackInfo())
+    else:
+        # See if we have transcoded discs available and populate the
+        # archive discs if we can.
+        ArchivedPath = Archiver.getArchivedPath(
+            Media, ArchiveTranscoder
+        )
+        TranscodedPath = Transcoder.getTranscodedPath(
+            Media, Archiver, ArchiveTranscoder
+        )
+
+        # Populate the archive if the transcode is compatible and the
+        # archive doesn't exist.
+        if (not ArchivedPath.exists() and TranscodedPath.exists() and
+            ArchivedPath.name == TranscodedPath.name):
+            if Config.getVideoTranscoderType() == 'cp':
+                print(f'  Copying {TranscodedPath} -> {ArchivedPath}')
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                if TranscodedPath.is_file():
+                    shutil.copy2(TranscodedPath, ArchivedPath)
+                else:
+                    assert TranscodedPath.is_dir()
+                    shutil.copytree(TranscodedPath, ArchivedPath)
+                return True
+            elif Config.getVideoTranscoderType() == 'ln':
+                print(f'  Moving {TranscodedPath} -> {ArchivedPath}')
+                print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
+                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(TranscodedPath, ArchivedPath)
+                TranscodedPath.symlink_to(ArchivedPath)
+                return True
 
     return False
 
@@ -168,6 +198,55 @@ def processAudioTrack(
     Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
 
 
+def processVideoDisc(
+        Config: config.Config,
+        Disc: disc.VideoDisc,
+        Archiver: archiver.VideoArchiver,
+        ArchiveTranscoder: transcoder.VideoTranscoder,
+        Transcoder: transcoder.VideoTranscoder,
+        Tagger: tagger.VideoTagger,
+):
+    ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+    TranscodedPath = Transcoder.getTranscodedPath(
+        Disc, Archiver, ArchiveTranscoder
+    )
+
+    assert ArchivedPath.exists()
+    assert not TranscodedPath.exists()
+
+    Name, Season = Disc.getNameAndSeason()
+    DiscNum = Disc.getNum()
+
+    Title = (
+        f'{Name} ; {Season} - disc {DiscNum}' if Season
+        else f'{Name} - {DiscNum}'
+    )
+
+    print(f'Transcoding {Title} to {TranscodedPath}')
+
+    DiscTranscoder = Transcoder
+
+    if ArchivedPath.name == TranscodedPath.name:
+        if (
+                not isinstance(
+                    Transcoder, transcoder.LinkVideoTranscoder
+                ) and not isinstance(
+                    Transcoder, transcoder.CopyVideoTranscoder
+                )
+        ):
+            # We cannot run a transcoder on a transcoded file, so
+            # use a copy transcoder.
+            DiscTranscoder = transcoder.createVideoTranscoderFromType(
+                Config, 'cp', '/usr/bin/cp'
+            )
+
+    TranscodedPath = DiscTranscoder.transcode(
+        Disc, ArchivedPath, Archiver, ArchiveTranscoder
+    )
+    assert TranscodedPath.exists()
+    Tagger.tag(Disc, Archiver, ArchiveTranscoder, DiscTranscoder)
+
+
 def processCollection(
     Config: config.Config,
     Coll: collection.Collection,
@@ -206,7 +285,58 @@ def processCollection(
                 if TranscodedPath.exists():
                     continue
 
-                TracksToProcess.append(disc.AudioTrack(TrackInfo))
+                TracksToProcess.append(
+                    (
+                        disc.AudioTrack(TrackInfo),
+                        Archiver,
+                        ArchiveTranscoder,
+                        Transcoder,
+                        Tagger
+                    )
+                )
+
+        VideosToProcess = list()
+
+        Archiver = archiver.createVideoArchiver(Config)
+        ArchiveTranscoder = transcoder.createVideoArchiveTranscoder(Config)
+        Transcoder = transcoder.createVideoTranscoder(Config)
+        Tagger = tagger.createVideoTagger(Config)
+
+        for VideoDisc in Coll.getVideoDiscs():
+            if populateArchiveFromTranscode(
+                    Config, VideoDisc, Archiver, ArchiveTranscoder, Transcoder
+            ):
+                # All archived and transcoded tracks exist.  Exit.
+                print('Updated complete archive')
+
+            ArchivedPath = Archiver.getArchivedPath(
+                VideoDisc, ArchiveTranscoder
+            )
+            TranscodedPath = Transcoder.getTranscodedPath(
+                VideoDisc, Archiver, ArchiveTranscoder
+            )
+
+            Name, Season = VideoDisc.getNameAndSeason()
+            DiscNum = VideoDisc.getNum()
+
+            Title = (
+                f'{Name} ; {Season} - disc {DiscNum}' if Season
+                else f'{Name} - {DiscNum}'
+            )
+
+            if not ArchivedPath.exists():
+                print(
+                    f'WARNING: Archive of {ArchivedPath} from {Title} does not '
+                    'exist'
+                )
+                continue
+
+            if TranscodedPath.exists():
+                continue
+
+            VideosToProcess.append(
+                (VideoDisc, Archiver, ArchiveTranscoder, Transcoder, Tagger)
+            )
 
         def handleError(Error):
             print('ERROR')
@@ -214,13 +344,32 @@ def processCollection(
 
         print(f'Processing {len(TracksToProcess)} tracks')
         Results = list()
-        for Track in TracksToProcess:
+        for Info in TracksToProcess:
+            Track, Archiver, ArchiveTranscoder, Transcoder, Tagger = Info
             Results.append(
                 CollectionPool.apply_async(
                     processAudioTrack,
                     (
                         Config,
                         Track,
+                        Archiver,
+                        ArchiveTranscoder,
+                        Transcoder,
+                        Tagger,
+                    ),
+                    error_callback=handleError,
+                )
+            )
+
+        print(f'Processing {len(VideosToProcess)} discs')
+        for Info in VideosToProcess:
+            Disc, Archiver, ArchiveTranscoder, Transcoder, Tagger = Info
+            Results.append(
+                CollectionPool.apply_async(
+                    processVideoDisc,
+                    (
+                        Config,
+                        Disc,
                         Archiver,
                         ArchiveTranscoder,
                         Transcoder,
@@ -308,11 +457,11 @@ def processDevice(
                 TracksToProcess = RippedItems
 
                 for Track, TrackPath in RippedItems:
-                    TranscodedItem, TranscodedPath = Transcoder.transcode(
+                    TranscodedPath = Transcoder.transcode(
                         Track, TrackPath, Archiver, ArchiveTranscoder
                     )
                     Tagger.tag(
-                        TranscodedItem, Archiver, ArchiveTranscoder, Transcoder
+                        Track, Archiver, ArchiveTranscoder, Transcoder
                     )
 
         Coll.addDisc(Media)
