@@ -478,17 +478,17 @@ def DevicesFactory(fs) -> Callable[[Sequence[str]], common.MockDevices]:
     def makeDevices(
             Names: Sequence[str],
             Nodes: Sequence[str],
-            DiscType: str
+            DiscTypes: Sequence[str],
     ) -> common.MockDevices:
         """A factory to generate MockDevice objects.
 
         :param Names: A list of names for created devices.
         :param Nodes: A list of paths for created devices.
-        :param DiscType: A list fo disc types for devices (CD, DVD, etc.).
+        :param DiscTypes: A list fo disc types for devices (CD, DVD, etc.).
         :returns: A MockDevices object.
 
         """
-        return common.MockDevices(Names, Nodes, DiscType)
+        return common.MockDevices(Names, Nodes, DiscTypes)
 
     return makeDevices
 
@@ -503,7 +503,7 @@ def DefaultDevices(
     :returns: A MockDevices object with default test data.
 
     """
-    return DevicesFactory(['sr0'], ['/dev/sr0'], 'CD')
+    return DevicesFactory(['sr0'], ['/dev/sr0'], ['CD'])
 
 
 @pytest.fixture
@@ -516,7 +516,7 @@ def DefaultBDDevices(
     :returns: A MockDevices object with default test data.
 
     """
-    return DevicesFactory(['sr0'], ['/dev/sr0'], 'BD')
+    return DevicesFactory(['sr0'], ['/dev/sr0'], ['BD'])
 
 
 @pytest.fixture
@@ -1822,7 +1822,7 @@ def PatchedPyUdevFactory(
         DevicesFactory,
         monkeypatch,
         mocker,
-) -> Callable[[Sequence[str], Sequence[str], str], None]:
+) -> Callable[[Sequence[str], Sequence[str], Sequence[str]], None]:
     """Return a factory to patch PyUdev functionality
 
     :param DevicesFactory: A factory to generate MockDevice objects.
@@ -1834,11 +1834,11 @@ def PatchedPyUdevFactory(
     def makePatchedPyUdev(
             Names: Sequence[str],
             Nodes: Sequence[str],
-            DiscType: str
+            DiscTypes: Sequence[str],
     ) -> None:
         mocker.patch(
             'pyudev.Context', return_value = common.MockPyUdevContext(
-                DevicesFactory(Names, Nodes, DiscType)
+                DevicesFactory(Names, Nodes, DiscTypes)
             )
         )
         monkeypatch.setattr(
@@ -1865,7 +1865,7 @@ def PatchedDefaultPyUdev(
 
     """
     PatchedPyUdevFactory(
-        DefaultDevices.Names, DefaultDevices.Nodes, DefaultDevices.Type
+        DefaultDevices.Names, DefaultDevices.Nodes, DefaultDevices.Types
     )
 
 
@@ -1882,7 +1882,7 @@ def PatchedDefaultBDPyUdev(
 
     """
     PatchedPyUdevFactory(
-        DefaultBDDevices.Names, DefaultBDDevices.Nodes, DefaultBDDevices.Type
+        DefaultBDDevices.Names, DefaultBDDevices.Nodes, DefaultBDDevices.Types
     )
 
 
@@ -1896,7 +1896,7 @@ def PatchedEmptyPyUdev(
     :returns: Patches pyudev with empty device information.
 
     """
-    PatchedPyUdevFactory([], [], None)
+    PatchedPyUdevFactory([], [], [])
 
 
 @pytest.fixture

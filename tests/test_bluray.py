@@ -45,7 +45,7 @@ def test_bluray_open(
     Mock = common.MockBDTree()
     PatchedUDisksCtlFactory(Mock)
 
-    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], 'BD')
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], ['BD'])
 
     assert optical.detectOpticalDrives(DefaultConfig)
 
@@ -64,7 +64,7 @@ def test_bluray_open_no_xml(
     Mock = common.MockBDTree(NoXML=True)
     PatchedUDisksCtlFactory(Mock)
 
-    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], 'BD')
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], ['BD'])
 
     assert optical.detectOpticalDrives(DefaultConfig)
 

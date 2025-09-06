@@ -961,15 +961,17 @@ class MockDevices:
             self,
             Names: Sequence[str],
             Nodes: Sequence[str],
-            Type: str
+            Types: Sequence[str],
     ):
         self.Names = Names
         self.Nodes = Nodes
-        self.Type = Type
+        self.Types = Types
 
     def match(self, **kwargs):
-        return [ MockDevice(Name, Node, self.Type)
-                 for Name, Node in zip(self.Names, self.Nodes) ]
+        return [
+            MockDevice(Name, Node, Type)
+            for Name, Node, Type in zip(self.Names, self.Nodes, self.Types)
+        ]
 
 
 class MockSplinterElement:

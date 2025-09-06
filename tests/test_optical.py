@@ -47,7 +47,7 @@ def test_detectOpticalDrives(
         DeviceNodes,
         PatchedPyUdevFactory,
 ):
-    PatchedPyUdevFactory(DeviceNames, DeviceNodes, 'CD')
+    PatchedPyUdevFactory(DeviceNames, DeviceNodes, ['CD'])
 
     assert optical.detectOpticalDrives(DefaultConfig)
 
@@ -75,7 +75,7 @@ def test_device_open(
 ):
     PatchedUDisksCtlFactory(common.MockBDTree())
 
-    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
+    PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], [DiscType])
 
     assert optical.detectOpticalDrives(DefaultConfig)
 
@@ -93,7 +93,7 @@ def test_device_open_failure(
 ):
     PatchedUDisksCtlFactory(common.MockBDTree())
 
-    PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], '')
+    PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], ['', ''])
     assert optical.detectOpticalDrives(DefaultConfig)
 
     for Device in optical.detectOpticalDrives(DefaultConfig):
