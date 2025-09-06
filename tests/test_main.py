@@ -83,7 +83,7 @@ def test_main_no_args(
         PatchedDefaultMainCommand,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     with monkeypatch.context() as M:
         DiscIDDict = mb.discIDToDict(DefaultDiscID)
@@ -175,7 +175,7 @@ def test_main_msg_level(
         Expected,
         Unexpected
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     with monkeypatch.context() as M:
         # Make main set the caplog level.
@@ -217,7 +217,7 @@ def test_main_no_disc(
         PatchedUDisksCtlFactory,
         PatchedEmptyPyUdev,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     with monkeypatch.context() as M:
         M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
@@ -237,7 +237,7 @@ def test_main_monitor(
         PatchedDefaultMainCommand,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.FlacTranscoder(
@@ -321,7 +321,7 @@ def test_main_id(
         PatchedUDisksCtlFactory,
         capsys,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     with monkeypatch.context() as M:
         M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
@@ -351,7 +351,7 @@ def test_main_transcode_missing(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.FlacTranscoder(
@@ -418,7 +418,7 @@ def test_main_bd_dd_transcode_missing(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.DDArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -495,7 +495,7 @@ def test_main_bd_makemkvcon_transcode_missing(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -557,7 +557,7 @@ def test_main_transcode_missing_no_archive(
         PatchedEmptyPyUdev,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.CDParanoiaArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.FlacTranscoder(
@@ -632,7 +632,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.DDArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -715,7 +715,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -788,7 +788,7 @@ def test_main_transcode_missing_copy(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultCopyConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/cp'}}
@@ -847,7 +847,7 @@ def test_main_transcode_missing_link(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultLinkConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/ln'}}
@@ -905,7 +905,7 @@ def test_main_archive_missing_copy(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultCopyConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/cp'}}
@@ -971,7 +971,7 @@ def test_main_archive_missing_link(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultLinkConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/ln'}}
@@ -1048,7 +1048,7 @@ def test_main_bd_dd_archive_missing(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.DDArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1112,7 +1112,7 @@ def test_main_bd_makemkvcon_archive_missing(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1165,7 +1165,7 @@ def test_main_archive_missing_copy_no_disc(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultCopyConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/cp'}}
@@ -1236,7 +1236,7 @@ def test_main_archive_missing_link_no_disc(
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     DefaultLinkConfig = ToolConfig(
         {'audio': {'transcoder': '/usr/bin/ln'}}
@@ -1317,7 +1317,7 @@ def test_main_bd_dd_archive_missing_no_disc(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.DDArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1385,7 +1385,7 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
             }
         }
     )
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1437,7 +1437,7 @@ def test_main_large_media(
         PatchedDefaultMainCommand,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     @dataclass
     class DiskUsage:
@@ -1522,7 +1522,7 @@ def test_main_large_media_fail(
         PatchedDefaultMainCommand,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     @dataclass
     class DiskUsage:

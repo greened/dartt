@@ -400,7 +400,7 @@ def BDTreeFactory() -> Callable[[], common.MockBDTree]:
     """
     def makeBDTree(
             NoXML=False, SepChar='-', Suffix='Season 1'
-    ) -> common.MockDiscID:
+    ) -> common.MockBDTree:
         """Generate a MockBDTree object.
 
         :param NoXML: Whether to use missing metadata.
@@ -424,6 +424,41 @@ def DefaultBDTree(
 
     """
     return BDTreeFactory()
+
+
+@pytest.fixture
+def MakeMKVTreeFactory() -> Callable[[], common.MockMakeMKVTree]:
+    """Return a factory to create MockMakeMKVTree objects.
+
+    :returns: A factory that generates MockMakeMKVTree objects.
+
+    """
+    def makeMakeMKVTree(
+            NoXML=False, SepChar='-', Suffix='Season 1'
+    ) -> common.MockMakeMKVTree:
+        """Generate a MockMakeMKVTree object.
+
+        :param NoXML: Whether to use missing metadata.
+        :param SepChar: A character to separate name and season.
+        :param Suffix: A string to use for the season.
+        :returns: A MockMakeMKVTree object with some test daata.
+
+        """
+        return common.MockMakeMKVTree(NoXML, SepChar, Suffix)
+
+    return makeMakeMKVTree
+
+
+@pytest.fixture
+def DefaultMakeMKVTree(
+        MakeMKVTreeFactory
+) -> common.MockMakeMKVTree:
+    """Return a default MockMakeMKVTree object.
+
+    :returns: A MockMakeMKVTree object with test data.
+
+    """
+    return MakeMKVTreeFactory()
 
 
 @pytest.fixture
@@ -516,7 +551,9 @@ def DefaultBDDevices(
     :returns: A MockDevices object with default test data.
 
     """
-    return DevicesFactory(['sr0'], ['/dev/sr0'], ['BD'])
+    return DevicesFactory(
+        ['sr0', 'loop1'], ['/dev/sr0', '/dev/loop1'], ['BD', 'LOOP']
+    )
 
 
 @pytest.fixture
@@ -722,6 +759,40 @@ def DefaultXorrisofsSubprocess(
     :returns: A MockXorrisofsSubprocess that generates default data.
     """
     return XorrisofsSubprocessFactory()
+
+
+@pytest.fixture
+def MkudffsSubprocessFactory(fs) -> Callable[
+    [],
+    common.MockMkudffsSubprocess
+]:
+    """Return a factory to generate MockMkudffsSubprocesss.
+
+    :returns: A Factory to generate MockMkudffsSubprocesss.
+
+    """
+    def makeSubprocess() -> common.MockMkudffsSubprocess:
+        """Generate MockMkudffsSubprocesss.
+
+        :param BD: A MockBDTree
+        :returns: A MockMkudffsSubprocess to generate files based on BD.
+
+        """
+        return common.MockMkudffsSubprocess()
+
+    return makeSubprocess
+
+
+@pytest.fixture
+def DefaultMkudffsSubprocess(
+        MkudffsSubprocessFactory,
+) -> common.MockMkudffsSubprocess:
+    """Return a default MockMkudffsSubprocess.
+
+    :param MkudffsSubprocessFactory: Factory for MockMkudffsSubprocesss.
+    :returns: A MockMkudffsSubprocess that generates default data.
+    """
+    return MkudffsSubprocessFactory()
 
 
 @pytest.fixture
@@ -1900,6 +1971,19 @@ def PatchedEmptyPyUdev(
 
 
 @pytest.fixture
+def PatchedLoopOnlyPyUdev(
+        PatchedPyUdevFactory,
+) -> None:
+    """Generate a patched pyudev that only returns a loopback device
+
+    :param PatchedPyUdevFactory: A factory to generate PyUdev patchers.
+    :returns: Patches pyudev with only loopback device information.
+
+    """
+    PatchedPyUdevFactory(['loop2'], ['/dev/loop2'], ['LOOP'])
+
+
+@pytest.fixture
 def PatchedDiscIDFactory(
         DiscIDFactory,
         monkeypatch,
@@ -2034,29 +2118,45 @@ def PatchedUDisksCtlFactory(
 
     """
 
-    def udisksctl(Tree: common.MockFSTree, *Args):
+    def udisksctl(Tree: common.MockFSTree, LoopTree: common.MockFSTree, *Args):
         if Args[0] == 'mount':
             assert Args[1] == '-b'
             assert Args[3] == '-o'
-            assert Args[4] == 'ro'
             MountPoint = Args[5]
-            Tree.make(Path(MountPoint))
+            if Args[2].startswith('/dev/loop'):
+                assert Args[4] == 'rw'
+                LoopTree.make(Path(MountPoint))
+            else:
+                Args[2].startswith('/dev/sr')
+                assert Args[4] == 'ro'
+                Tree.make(Path(MountPoint))
         elif Args[0] == 'unmount':
-            Tree.rm()
+            assert Args[1] == '-b'
+            if Args[2].startswith('/dev/loop'):
+                LoopTree.rm()
+            else:
+                Tree.rm()
+        elif Args[0] == 'loop-setup':
+            assert Args[1] == '-f'
+            File = Args[2]
+            LoopTree.mountLoop(Path(File))
+        elif Args[0] == 'loop-delete':
+            assert Args[1] == '-b'
         else:
             raise RuntimeError(f'Unknown udisksctl operation {Args[0]}')
 
     def makePatchedUDisksCtl(
-            Tree: common.MockFSTree
+            Tree: common.MockFSTree, LoopTree: common.MockFSTree
     ) -> None:
         """Factory to patch sh.udisksctl to mount and unmount discs.
 
-        :param Tree: Tree to create on mount
+        :param Tree: Tree to create on normal mount
+        :param Tree: Tree to create on loop mount (assumes UDF)
         :returns: Patches sh.Command to recognize udisksctl operations.
         """
         monkeypatch.setattr(
             'sh.udisksctl',
-            lambda *Args: udisksctl(Tree, *Args)
+            lambda *Args: udisksctl(Tree, LoopTree, *Args)
         )
 
     return makePatchedUDisksCtl
@@ -2273,6 +2373,45 @@ def PatchedDefaultCDParanoiaSubprocess(
 
 
 @pytest.fixture
+def PatchedMkudffsSubprocessFactory(
+        PatchedSubprocessFactory,
+        MkudffsSubprocessMapFactory,
+) -> Callable[[], None]:
+    """Return a factory to patch subprocess.run for cdparanoia.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param MkudffsSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for cdparanoia.
+
+    """
+    def makePatchedMkudffsSubprocess() -> None:
+        """Factory to patch subprocess.sh for cdparanoia.
+
+        :param CDTracks: MockTracks to use as cdparanoia input.
+        :returns: Patches subprocess.sh for cdparanoia.
+
+        """
+        PatchedSubprocessFactory(MkudffsSubprocessMapFactory(CDTracks))
+    return makePatchedMkudffsSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultMkudffsSubprocess(
+        PatchedMkudffsSubprocessFactory,
+        DefaultDiscID,
+) -> None:
+    """Patch subprocess.run for cdparanoia with test defaults.
+
+    :param PatchedMkudffsSubprocessFactory: Patcher.
+    :param DefaultDiscID: Default MockTracks to use as input to cdparanoia.
+
+    :returns: Patches subprocess.run for cdparanoia.
+    """
+    PatchedMkudffsSubprocessFactory(DefaultDiscID.tracks)
+
+
+@pytest.fixture
 def DDSubprocessMapFactory(
         DDSubprocessFactory
 ) -> Callable[
@@ -2481,6 +2620,73 @@ def PatchedDefaultXorrisofsSubprocess(
     :returns: Patches subprocess.run for dd.
     """
     PatchedXorrisofsSubprocessFactory()
+
+
+@pytest.fixture
+def MkudffsSubprocessMapFactory(
+        MkudffsSubprocessFactory
+) -> Callable[
+    [],
+    Dict[str, common.MockMkudffsSubprocess]
+]:
+    """Return a factory to create a command map for dd.
+
+    :param FFSubprocessFactory: Factory for dd MockSubprocess.
+    :returns: A factory to generate the MockSubprocess dictionary.
+
+    """
+    def makeMkudffsSubprocessMap(
+    ) -> Dict[str, common.MockMkudffsSubprocess]:
+        """Create a command map for dd.
+
+        :param BD: MockBDTree to use with dd
+        :returns: Dictionary mapping dd command to a MockSubprocess.
+
+        """
+        Subprocess = MkudffsSubprocessFactory()
+        return {
+            '/usr/bin/mkudffs': Subprocess,
+        }
+
+    return makeMkudffsSubprocessMap
+
+
+@pytest.fixture
+def PatchedMkudffsSubprocessFactory(
+        PatchedSubprocessFactory,
+        MkudffsSubprocessMapFactory,
+) -> Callable[[], None]:
+    """Return a factory to patch subprocess.run for dd.
+
+    :param PatchedSubprocessFactory: Factory to patch subprocess.run
+    :param MkudffsSubprocessMapFactory: Factory to generate a command map.
+
+    :returns: Factory to patch subprocess.run for dd.
+
+    """
+    def makePatchedMkudffsSubprocess() -> None:
+        """Factory to patch subprocess.sh for dd.
+
+        :param BD: MockBDTree to use as dd input.
+        :returns: Patches subprocess.sh for dd.
+
+        """
+        PatchedSubprocessFactory(MkudffsSubprocessMapFactory())
+    return makePatchedMkudffsSubprocess
+
+
+@pytest.fixture
+def PatchedDefaultMkudffsSubprocess(
+        PatchedMkudffsSubprocessFactory,
+) -> None:
+    """Patch subprocess.run for dd with test defaults.
+
+    :param PatchedMkudffsSubprocessFactory: Patcher.
+    :param DefaultBD: Default MockBDTree to use as input to dd.
+
+    :returns: Patches subprocess.run for dd.
+    """
+    PatchedMkudffsSubprocessFactory()
 
 
 @pytest.fixture

@@ -27,7 +27,9 @@ import functools
 import itertools
 import os
 from pathlib import Path
+import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, List, Sequence, Type
 import xmltodict
 
@@ -39,6 +41,11 @@ import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
 import dartt.utils as utils
+
+
+BDSIZE = 2*1024*1024*1024
+BDBLKSIZE = 512
+
 
 class MockTrack:
     def __init__(self, Title: str, Number: int, Length: int, ISrc: str):
@@ -201,6 +208,14 @@ class MockFSTree(ABC):
     def rm(self):
         pass
 
+    @abstractmethod
+    def mountLoop(self, File: Path):
+        pass
+
+    @abstractmethod
+    def getRoot(self) -> Path:
+        pass
+
 
 class MockBDTree(MockFSTree):
     def __init__(self, NoXML=False, SepChar='-', Suffix='Season 1'):
@@ -234,10 +249,22 @@ class MockBDTree(MockFSTree):
             }
         }
 
-    def make(self, Root: Path):
-        self._Dir = Root / 'FAKE_BD'
-        MetaDir = self._Dir / 'BDMV' / 'META' / 'DL'
+    def hasXML(self) -> bool:
+        return not self._NoXML
+
+    def makeTree(self, BDRoot: Path):
+        MetaDir = BDRoot / 'BDMV' / 'META' / 'DL'
         MetaDir.mkdir(parents=True)
+
+        AACSDir = BDRoot / 'AACS'
+        AACSDir.mkdir(parents=True, exist_ok=True)
+        with open(AACSDir / 'Content000.cer', 'w') as Cert:
+            Cert.write('certificate\n')
+
+        CertDir = BDRoot / 'CERTIFICATE'
+        CertDir.mkdir(parents=True, exist_ok=True)
+        with open(CertDir / 'id.bdmv', 'w') as ID:
+            ID.write('id\n')
 
         if self._NoXML:
             return
@@ -245,9 +272,66 @@ class MockBDTree(MockFSTree):
         with open(MetaDir / 'bdmt_eng.xml', 'w') as XML:
             XML.write(xmltodict.unparse(self._Dict, pretty=True))
 
+    def make(self, Root: Path):
+        self._Root = Root
+        self._Dir = self.getRoot() / 'FAKE_BD'
+        self.makeTree(self._Dir)
+
+    def rm(self):
+        shutil.rmtree(self._Dir)
+
+    def mountLoop(self, File: Path):
+        raise RuntimeError('Should not loop mount over BD tree')
+
+    def getRoot(self):
+        return self._Root
+
+
+class MockMakeMKVTree(MockBDTree):
+    def __init__(self, NoXML=False, SepChar='-', Suffix='Season 1'):
+        super().__init__(NoXML, SepChar, Suffix)
+
+    def make(self, Root: Path):
+        self._Root = Root
+        self.makeTree(self.getRoot())
+
+        MakeMKVDir = self.getRoot() / 'MAKEMKV'
+        MakeMKVDir.mkdir(parents=True, exist_ok=True)
+        with open(MakeMKVDir / 'mkv', 'w') as MKV:
+            MKV.write('mkv\n')
+
+        # MakeMKV strips encryption.
+        AACSDir = self.getRoot() / 'AACS'
+        shutil.rmtree(AACSDir)
+
+
+class MockUDFTree(MockFSTree):
+    def __init__(self):
+        super().__init__()
+        self._LoopFile = None
+
+    def make(self, Root: Path):
+        self._Dir = Root
+        Root.mkdir(parents=True, exist_ok=True)
+
     def rm(self):
         import shutil
+        assert self._LoopFile
+        # Note each file created in the loop mount by writing its path the the
+        # looped file.
+        with open(self._LoopFile, 'w') as Output:
+            for Root, Dirs, Files in self._Dir.walk():
+                for File in Files:
+                    Output.write(
+                        str((Root / File).relative_to(self.getRoot())) + '\n'
+                    )
         shutil.rmtree(self._Dir)
+
+    def mountLoop(self, File: Path):
+        self._LoopFile = File
+
+    def getRoot(self):
+        return self._Dir
 
 
 type MockCDParanoiaSubprocessConstructorArg = Sequence[MockDiscIDTrack]
@@ -419,10 +503,14 @@ class MockMakeMKVConSubprocess(MockSubprocess):
 
         if Backup:
             assert Decrypt, 'Encrypted backup not tested'
-            Output.mkdir(parents=True, exist_ok=True)
-            (Output / 'BDMV').mkdir()
-            (Output / 'CERTIFICATE').mkdir()
-            (Output / 'MAKEMKV').mkdir()
+            Tree = MockMakeMKVTree()
+            Tree.make(Output)
+            Usage = 0
+            BlockSize = BDBLKSIZE
+            for Root, Dirs, Files in Output.walk():
+                for File in Files:
+                    Usage += (Root / File).stat().st_blocks * BlockSize
+            print(f'Created fake MakeMKV tree {Output} Usage: {Usage}')
 
 
 class MockXorrisofsSubprocess(MockSubprocess):
@@ -472,6 +560,40 @@ class MockXorrisofsSubprocess(MockSubprocess):
         Output.touch()
         assert Output.exists()
         assert Output.is_file()
+
+
+class MockMkudffsSubprocess(MockSubprocess):
+    def __init__(self):
+        super().__init__()
+
+    def run(self, Args: Sequence[str]):
+        assert Args[0] == '/usr/bin/mkudffs'
+
+        Output = None
+        MakeBD = False
+        for Arg in Args[1:]:
+            if Arg == '--media-type=bdr':
+                MakeBD = True
+            elif Arg.startswith('-'):
+                raise RuntimeError(f'mkudffs option {Arg} not recognized')
+            else:
+                if not Output:
+                    Output = Path(Arg)
+                else:
+                    raise RuntimeError(
+                        f'mkudffs option {Arg} not recognized, Output: {Output}'
+                    )
+
+        # TODO: Support DVD.
+        assert MakeBD
+
+        assert Output
+        assert isinstance(Output, Path)
+        assert Output.suffix == '.udf'
+        assert Output.exists()
+        assert Output.is_file()
+
+        print(f'Running mkudffs --media-type=bdr {Output}')
 
 
 class MockFlacSubprocess(MockSubprocess):
@@ -838,11 +960,27 @@ class MockMusicBrainz:
 
 class MockDevice:
     class Attributes:
+        def __init__(self, Device):
+            self._Device = Device
+
         def asint(self, Attr: str):
             if Attr == 'size':
-                BlockSize = 512
+                BlockSize = BDBLKSIZE
+                if self._Device._SysName.startswith('loop'):
+                    with TemporaryDirectory() as TempDir:
+                        Dir = Path(TempDir) / 'mockbdtree'
+                        Tree = MockBDTree()
+                        Tree.make(Dir)
+
+                        Usage = 0
+                        # We're accessing the BDTree
+                        for Root, Dirs, Files in Dir.walk():
+                            for File in Files:
+                                Usage += (Root / File).stat().st_blocks * BlockSize
+                        return Usage
+
                 # 2 GiB
-                return 2*1024*1024*1024 / BlockSize
+                return BDSIZE / BlockSize
 
             raise RuntimeError(f'Unknown attribute {Attr}')
 
@@ -953,7 +1091,7 @@ class MockDevice:
     def attributes(
             self
     ) -> Attributes:
-        return self.Attributes()
+        return self.Attributes(self)
 
 
 class MockDevices:
@@ -967,11 +1105,18 @@ class MockDevices:
         self.Nodes = Nodes
         self.Types = Types
 
-    def match(self, **kwargs):
+    def devices(self):
         return [
             MockDevice(Name, Node, Type)
             for Name, Node, Type in zip(self.Names, self.Nodes, self.Types)
         ]
+
+    def match(self, **kwargs):
+        return self.devices()
+
+    def __iter__(self):
+        for Dev in self.devices():
+            yield Dev
 
 
 class MockSplinterElement:
@@ -1431,3 +1576,29 @@ def getExpectedBDInfoXML(
         },
     }
     return XML
+
+
+def getExpectedUDFOutput(Tree: MockFSTree):
+    with TemporaryDirectory() as TempDir:
+        ExpectedFile = Path(TempDir) / 'expected'
+        with open(ExpectedFile, 'w') as ExpectedOut:
+            for Root, Dirs, Files in Tree.getRoot().walk():
+                for File in Files:
+                    ExpectedOut.write(
+                        str((Root / File).relative_to(Tree.getRoot())) + '\n'
+                    )
+
+        with open(ExpectedFile, 'r') as ExpectedIn:
+            Expected = ExpectedIn.read()
+
+    return Expected
+
+
+def getFileContents(File: Path):
+    assert File.exists()
+    assert File.is_file()
+
+    with open(File, 'r') as FileIn:
+        Contents = FileIn.read()
+
+    return Contents

@@ -43,7 +43,7 @@ def test_bluray_open(
         PatchedUDisksCtlFactory,
 ):
     Mock = common.MockBDTree()
-    PatchedUDisksCtlFactory(Mock)
+    PatchedUDisksCtlFactory(Mock, common.MockUDFTree())
 
     PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], ['BD'])
 
@@ -62,7 +62,7 @@ def test_bluray_open_no_xml(
         PatchedUDisksCtlFactory,
 ):
     Mock = common.MockBDTree(NoXML=True)
-    PatchedUDisksCtlFactory(Mock)
+    PatchedUDisksCtlFactory(Mock, common.MockUDFTree())
 
     PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], ['BD'])
 

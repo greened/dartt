@@ -73,7 +73,7 @@ def test_device_open(
         PatchedDefaultMusicBrainz,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], [DiscType])
 
@@ -91,7 +91,7 @@ def test_device_open_failure(
         PatchedPyUdevFactory,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(common.MockBDTree())
+    PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 
     PatchedPyUdevFactory(['sr0', 'sr6'], ['/dev/sr0', '/dev/sr6'], ['', ''])
     assert optical.detectOpticalDrives(DefaultConfig)
@@ -120,7 +120,7 @@ def test_device_mount(
         PatchedPyUdevFactory,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(MockFS)
+    PatchedUDisksCtlFactory(MockFS, common.MockUDFTree())
     #PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
     Device = DeviceFactory('sr0', '/dev/sr0', DiscType)
     Drive = optical.OpticalDrive(Device, DefaultConfig)
@@ -149,7 +149,7 @@ def test_device_umount(
         PatchedPyUdevFactory,
         PatchedUDisksCtlFactory,
 ):
-    PatchedUDisksCtlFactory(MockFS)
+    PatchedUDisksCtlFactory(MockFS, common.MockUDFTree())
     #PatchedPyUdevFactory(['sr0'], ['/dev/sr0'], DiscType)
     Device = DeviceFactory('sr0', '/dev/sr0', DiscType)
     Drive = optical.OpticalDrive(Device, DefaultConfig)
