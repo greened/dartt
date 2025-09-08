@@ -27,7 +27,6 @@ import pytest
 import sh
 from tempfile import TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, Sequence
-
 from dartt.archiver import (
     CDParanoiaArchiver,
     DDArchiver,
@@ -42,6 +41,7 @@ import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.tagger import MetaFlacTagger, NullVideoTagger
+
 from dartt.transcoder import (
     AudioTranscoder,
     FlacTranscoder,
@@ -92,7 +92,10 @@ def test_createAudioArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
     'ArchiverType, ExpectedArchiver, ArchiveMode',
     [
         ('dd', DDArchiver, 'udf'),
+        ('dd', DDArchiver, 'iso'),
         ('makemkvcon', MakeMKVConArchiver, 'iso'),
+        ('makemkvcon', MakeMKVConArchiver, 'udf'),
+        ('makemkvcon', MakeMKVConArchiver, 'directory'),
     ]
 )
 def test_createVideoArchiverFromType(
@@ -116,7 +119,10 @@ def test_createVideoArchiverFromType(
     'ArchiverType, ExpectedArchiver, ArchiveMode',
     [
         ('dd', DDArchiver, 'udf'),
+        ('dd', DDArchiver, 'iso'),
         ('makemkvcon', MakeMKVConArchiver, 'iso'),
+        ('makemkvcon', MakeMKVConArchiver, 'udf'),
+        ('makemkvcon', MakeMKVConArchiver, 'directory'),
     ]
 )
 def test_createVideoArchiver(
@@ -547,6 +553,7 @@ def test_bd_dd_archive(
                 'archive_transcoder': '/usr/bin/ln',
                 'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -609,6 +616,7 @@ def test_bd_dd_rearchive(
                 'archiver': '/usr/bin/dd',
                 'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -679,6 +687,7 @@ def test_bd_dd_rearchive_no(
                 'archiver': '/usr/bin/dd',
                 'archive_mode': ArchiveMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -718,7 +727,7 @@ def test_bd_dd_rearchive_no(
     assert not ArchivedDiscs
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_bd_makemkvcon_archive(
         fs,
         ArchiveMode,
@@ -743,6 +752,7 @@ def test_bd_makemkvcon_archive(
                 'archive_mode': ArchiveMode,
                 'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -780,6 +790,12 @@ def test_bd_makemkvcon_archive(
                 Expected = common.getExpectedISOOutput(DefaultMakeMKVTree)
                 Output = common.getFileContents(ArchivedPath)
                 assert Output == Expected
+            case 'udf':
+                assert ArchivedPath.suffix == '.udf'
+                assert ArchivedPath.is_file()
+                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Output = common.getFileContents(ArchivedPath)
+                assert Output == Expected
             case 'directory':
                 assert ArchivedPath.suffix != '.iso'
                 assert ArchivedPath.is_dir()
@@ -787,7 +803,7 @@ def test_bd_makemkvcon_archive(
                 raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_bd_makemkvcon_rearchive(
         fs,
         ArchiveMode,
@@ -816,6 +832,7 @@ def test_bd_makemkvcon_rearchive(
                 'archive_mode': ArchiveMode,
                 'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -834,7 +851,7 @@ def test_bd_makemkvcon_rearchive(
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
     match ArchiveMode:
-        case 'iso':
+        case 'iso' | 'udf':
             ExpectedArchivedFile.touch()
         case 'directory':
             ExpectedArchivedFile.mkdir()
@@ -870,6 +887,12 @@ def test_bd_makemkvcon_rearchive(
                 Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
                 Output = common.getFileContents(ExpectedArchivedFile)
                 assert Output == Expected
+            case 'udf':
+                assert ExpectedArchivedFile.suffix == '.udf'
+                assert ExpectedArchivedFile.is_file()
+                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Output = common.getFileContents(ExpectedArchivedFile)
+                assert Output == Expected
             case 'directory':
                 assert ArchiveMode == 'directory'
                 assert ExpectedArchivedFile.suffix != '.iso'
@@ -878,7 +901,7 @@ def test_bd_makemkvcon_rearchive(
                 raise RuntimeError(f'Unknown archive mode {ArchiveMode}')
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_bd_makemkvcon_rearchive_no(
         fs,
         ArchiveMode,
@@ -898,6 +921,7 @@ def test_bd_makemkvcon_rearchive_no(
                 'archive_mode': ArchiveMode,
                 'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -916,7 +940,7 @@ def test_bd_makemkvcon_rearchive_no(
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
     match ArchiveMode:
-        case 'iso':
+        case 'iso' | 'udf':
             ExpectedArchivedFile.touch()
         case 'directory':
             ExpectedArchivedFile.mkdir()
@@ -945,6 +969,10 @@ def test_bd_makemkvcon_rearchive_no(
                 assert ExpectedArchivedFile.suffix == '.iso'
                 assert ExpectedArchivedFile.is_file()
                 assert ExpectedArchivedFile.stat().st_size == 0
+            case 'udf':
+                assert ExpectedArchivedFile.suffix == '.udf'
+                assert ExpectedArchivedFile.is_file()
+                assert ExpectedArchivedFile.stat().st_size == 0
             case 'directory':
                 assert ArchiveMode == 'directory'
                 assert ExpectedArchivedFile.suffix != '.iso'
@@ -964,7 +992,7 @@ def test_bd_archive_get_file_extension(
 ):
     """Test that we can get a proper archive file extension."""
     if ArchiverType == 'makemkvcon':
-        for ArchiveMode in ['iso', 'directory']:
+        for ArchiveMode in ['iso', 'udf', 'directory']:
             ArchiverConfig = ToolConfig(
                 {
                     'video': {
@@ -975,6 +1003,8 @@ def test_bd_archive_get_file_extension(
             match ArchiveMode:
                 case 'iso':
                     ExpectedExt = '.iso'
+                case 'udf':
+                    ExpectedExt = '.udf'
                 case 'directory':
                     ExpectedExt = ''
                 case _:

@@ -474,7 +474,7 @@ def test_main_bd_dd_transcode_missing(
 
 @pytest.mark.parametrize(
     "TranscoderType,ArchiveMode",
-    itertools.product(['cp', 'ln'], ['iso', 'directory']),
+    itertools.product(['cp', 'ln'], ['iso', 'udf', 'directory']),
 )
 def test_main_bd_makemkvcon_transcode_missing(
         fs,
@@ -503,6 +503,7 @@ def test_main_bd_makemkvcon_transcode_missing(
                 'transcoder': f'/usr/bin/{TranscoderType}',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -548,7 +549,7 @@ def test_main_bd_makemkvcon_transcode_missing(
             if TranscoderType == 'cp':
                 assert not TranscodedPath.is_symlink()
                 match ArchiveMode:
-                    case 'iso':
+                    case 'iso' | 'udf':
                         assert TranscodedPath.is_file()
                     case 'directory':
                         assert TranscodedPath.is_dir()
@@ -711,7 +712,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
 
 @pytest.mark.parametrize(
     "TranscoderType,ArchiveMode",
-    itertools.product(['cp', 'ln'], ['iso', 'directory']),
+    itertools.product(['cp', 'ln'], ['iso', 'udf', 'directory']),
 )
 def test_main_bd_makemkvcon_transcode_missing_no_archive(
         fs,
@@ -724,7 +725,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         DefaultMusicBrainz,
         PatchedDefaultMainCommand,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
-        PatchedEmptyPyUdev,
+        PatchedLoopOnlyPyUdev,
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
         TranscoderType,
@@ -741,6 +742,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
                 'transcoder': f'/usr/bin/{TranscoderType}',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -795,7 +797,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
             if TranscoderType == 'cp':
                 assert not TranscodedPath.is_symlink()
                 match ArchiveMode:
-                    case 'iso':
+                    case 'iso' | 'udf':
                         assert TranscodedPath.is_file()
                     case 'directory':
                         assert TranscodedPath.is_dir()
@@ -1124,7 +1126,7 @@ def test_main_bd_dd_archive_missing(
         assert TranscodedPath.is_file()
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_main_bd_makemkvcon_archive_missing(
         fs,
         monkeypatch,
@@ -1149,6 +1151,7 @@ def test_main_bd_makemkvcon_archive_missing(
                 'transcoder': f'/usr/bin/cp',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -1399,7 +1402,7 @@ def test_main_bd_dd_archive_missing_no_disc(
         assert TranscodedPath.is_file()
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_main_bd_makemkvcon_archive_missing_no_disc(
         fs,
         monkeypatch,
@@ -1425,6 +1428,7 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
                 'transcoder': f'/usr/bin/cp',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )

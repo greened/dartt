@@ -1247,6 +1247,7 @@ def BDDDArchiveSubprocessMapFactory(
         DDSubprocessMapFactory,
         BlockdevSubprocessMapFactory,
         XorrisofsSubprocessMapFactory,
+        MkudffsSubprocessMapFactory,
 ) -> Callable[
     [
         common.MockDDSubprocessConstructorArg,
@@ -1259,6 +1260,7 @@ def BDDDArchiveSubprocessMapFactory(
     :param DDSubprocessMapFactory: Factory for dd subprocess map
     :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
     :param XorrisofsSubprocessMapfactory: Factory for xorrisofs MockCommand.
+    :param MkudffsSubprocessMapfactory: Factory for mkudffs MockCommand.
     :returns: A command dictionary.
 
     """
@@ -1279,11 +1281,13 @@ def BDDDArchiveSubprocessMapFactory(
                     DDSubprocessMapFactory,
                     BlockdevSubprocessMapFactory,
                     XorrisofsSubprocessMapFactory,
+                    MkudffsSubprocessMapFactory,
                 ],
                 [
                     DDFactoryArg,
                     None,
                     XorrisofsFactoryArg,
+                    None,
                 ],
         ):
             Map = Factory(FactoryArg) if FactoryArg else Factory()
@@ -1354,6 +1358,7 @@ def PatchedDefaultBDDDArchiveSubprocess(
 def BDMakeMKVConArchiveSubprocessMapFactory(
         MakeMKVConSubprocessMapFactory,
         XorrisofsSubprocessMapFactory,
+        MkudffsSubprocessMapFactory,
 ) -> Callable[
     [
         common.MockMakeMKVConSubprocessConstructorArg,
@@ -1365,6 +1370,7 @@ def BDMakeMKVConArchiveSubprocessMapFactory(
 
     :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon subprocess map
     :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
+    :param MkudffsSubprocessMapFactory: Factory for mkudffs subprocess map
     :returns: A command dictionary.
 
     """
@@ -1385,6 +1391,7 @@ def BDMakeMKVConArchiveSubprocessMapFactory(
                 [
                     MakeMKVConSubprocessMapFactory,
                     XorrisofsSubprocessMapFactory,
+                    MkudffsSubprocessMapFactory,
                 ],
                 [
                     MakeMKVConFactoryArg,
@@ -1506,6 +1513,7 @@ def BDDDRipSubprocessMapFactory(
         DDSubprocessMapFactory,
         BlockdevSubprocessMapFactory,
         XorrisofsSubprocessMapFactory,
+        MkudffsSubprocessMapFactory,
 ) -> Callable[[common.MockDDSubprocessConstructorArg], Dict[str, Any]]:
     """Return a factory to create a command map for BD ripper tests.
 
@@ -1531,11 +1539,13 @@ def BDDDRipSubprocessMapFactory(
                     DDSubprocessMapFactory,
                     BlockdevSubprocessMapFactory,
                     XorrisofsSubprocessMapFactory,
+                    MkudffsSubprocessMapFactory,
                 ],
                 [
                     DDFactoryArg,
                     None,
                     XorrisofsFactoryArg,
+                    None,
                 ],
         ):
             Map = Factory(FactoryArg) if FactoryArg else Factory()
@@ -1594,6 +1604,7 @@ def PatchedDefaultBDDDRipSubprocess(
 def BDMakeMKVConRipSubprocessMapFactory(
         MakeMKVConSubprocessMapFactory,
         XorrisofsSubprocessMapFactory,
+        MkudffsSubprocessMapFactory,
 ) -> Callable[
     [
         common.MockMakeMKVConSubprocessConstructorArg,
@@ -1605,6 +1616,7 @@ def BDMakeMKVConRipSubprocessMapFactory(
 
     :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon MockCommand.
     :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
+    :param MkudffsSubprocessMapFactory: Factory for mkudffs subprocess map
     :returns: A factory to generate the MockCommand dictionary.
 
     """
@@ -1624,6 +1636,7 @@ def BDMakeMKVConRipSubprocessMapFactory(
                 [
                     MakeMKVConSubprocessMapFactory,
                     XorrisofsSubprocessMapFactory,
+                    MkudffsSubprocessMapFactory,
                 ],
                 [
                     MakeMKVConFactoryArg,

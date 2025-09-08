@@ -34,6 +34,7 @@ from dartt.archiver import AudioArchiver, VideoArchiver
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.mkudffs import Mkudffs
 from dartt.optical import OpticalDrive
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
 import dartt.utils as utils
@@ -226,6 +227,8 @@ class MakeMKVConRipper(VideoRipper):
         match self._RipMode:
             case 'iso':
                 self._Xorrisofs = Config.getXorrisofsCommand()
+            case 'udf':
+                self._Mkudffs = Config.getMkudffsCommand()
             case 'directory':
                 pass
             case _:
@@ -242,6 +245,8 @@ class MakeMKVConRipper(VideoRipper):
         match self._RipMode:
             case 'iso':
                 return RippedPath.with_suffix('.iso')
+            case 'udf':
+                return RippedPath.with_suffix('.udf')
             case 'directory':
                 return RippedPath
             case _:
@@ -317,6 +322,25 @@ class MakeMKVConRipper(VideoRipper):
 
                     # Copy the created image to the rip location.
                     shutil.copy(ISOPath, RippedPath)
+
+                    assert RippedPath.exists()
+                    assert RippedPath.is_file()
+
+                    return [(Disc, RippedPath)]
+
+                case 'udf':
+                    assert str(RippedPath) != str(MakeMKVOutput)
+
+                    MkUDFFS = Mkudffs(
+                        self._Config, self._Config.getMkudffsCommand(), self._TempDir
+                    )
+
+                    UDFPath = MkUDFFS.createFrom(MakeMKVOutput)
+                    assert UDFPath.exists()
+                    assert UDFPath.is_file()
+
+                    # Copy the created image to the rip location.
+                    shutil.copy(UDFPath, RippedPath)
 
                     assert RippedPath.exists()
                     assert RippedPath.is_file()

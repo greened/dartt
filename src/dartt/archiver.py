@@ -33,6 +33,7 @@ from typing import List, Optional, Tuple
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.mkudffs import Mkudffs
 import dartt.optical as optical
 from dartt.xorrisofs import Xorrisofs
 import dartt.utils as utils
@@ -547,6 +548,8 @@ class MakeMKVConArchiver(VideoArchiver):
         match self._ArchiveMode:
             case 'iso':
                 self._Xorrisofs = Config.getXorrisofsCommand()
+            case 'udf':
+                self._Mkudffs = Config.getMkudffsCommand()
             case 'directory':
                 pass
             case _:
@@ -560,6 +563,8 @@ class MakeMKVConArchiver(VideoArchiver):
         match self._ArchiveMode:
             case 'iso':
                 return '.iso'
+            case 'udf':
+                return '.udf'
             case 'directory':
                 return ''
             case _:
@@ -650,7 +655,22 @@ class MakeMKVConArchiver(VideoArchiver):
                         assert ArchivedPath.exists()
                         assert ArchivedPath.is_file()
 
+                    case 'udf':
+                        MkUDFFS = Mkudffs(
+                            self._Config,
+                            self._Config.getMkudffsCommand(),
+                            Path(TempDir),
+                        )
 
+                        UDFPath = MkUDFFS.createFrom(OutputDir)
+                        assert UDFPath.exists()
+                        assert UDFPath.is_file()
+
+                        # Copy the created image to the archive location.
+                        shutil.copy(UDFPath, ArchivedPath)
+
+                        assert ArchivedPath.exists()
+                        assert ArchivedPath.is_file()
 
                     case _:
                         raise RuntimeError(

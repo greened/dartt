@@ -514,6 +514,9 @@ class Config:
     def getXorrisofsCommand(self) -> Optional[str]:
         return self._items['video'].get('xorrisofs')
 
+    def getMkudffsCommand(self) -> Optional[str]:
+        return self._items['video'].get('mkudffs')
+
     def getVideoRipperType(self) -> Optional[str]:
         Ripper = self._items['video'].get('ripper')
         if not Ripper:
@@ -745,6 +748,10 @@ class Config:
         if Xorrisofs:
             self._items['video']['xorrisofs'] = str(Xorrisofs).strip()
 
+        Mkudffs = find('mkudffs')
+        if Mkudffs:
+            self._items['video']['mkudffs'] = str(Mkudffs).strip()
+
         VideoArchivers = [Archiver for Archiver in self.videoArchivers()
                           if find(Archiver)]
 
@@ -813,6 +820,11 @@ class Config:
                 if self._items['video'].get('xorrisofs'):
                     ArchiveModeChoices.append('iso')
                     DefaultMode = 'iso'
+                if self._items['video'].get('mkudffs'):
+                    ArchiveModeChoices.append('udf')
+                    # Prefer UDF over ISO because some players don't recognize
+                    # ISO.
+                    DefaultMode = 'udf'
 
                 if ExistingArchiveMode:
                     DefaultMode = ExistingArchiveMode
@@ -864,6 +876,11 @@ class Config:
                 if self._items['video'].get('xorrisofs'):
                     RipModeChoices.append('iso')
                     DefaultMode = 'iso'
+                if self._items['video'].get('mkudffs'):
+                    RipModeChoices.append('udf')
+                    # Prefer UDF over ISO because some players don't recognize
+                    # ISO.
+                    DefaultMode = 'udf'
 
                 if ExistingRipMode:
                     DefaultMode = ExistingRipMode

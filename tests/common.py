@@ -614,9 +614,18 @@ class MockMkudffsSubprocess(MockSubprocess):
 
         Output = None
         MakeBD = False
+        Rev = None
+        BlockSize = None
+        Mode = None
         for Arg in Args[1:]:
             if Arg == '--media-type=bdr':
                 MakeBD = True
+            elif Arg == '--udfrev=2.01':
+                Rev = '2.01'
+            elif Arg == '--blocksize=512':
+                BlockSize = '512'
+            elif Arg == '--mode=0777':
+                Mode = '0777'
             elif Arg.startswith('-'):
                 raise RuntimeError(f'mkudffs option {Arg} not recognized')
             else:
@@ -627,16 +636,16 @@ class MockMkudffsSubprocess(MockSubprocess):
                         f'mkudffs option {Arg} not recognized, Output: {Output}'
                     )
 
-        # TODO: Support DVD.
-        assert MakeBD
-
+        assert Rev
+        assert BlockSize
+        assert Mode
         assert Output
         assert isinstance(Output, Path)
         assert Output.suffix == '.udf'
         assert Output.exists()
         assert Output.is_file()
 
-        print(f'Running mkudffs --media-type=bdr {Output}')
+        print(f'Running {Args}')
 
 
 class MockFlacSubprocess(MockSubprocess):
@@ -1020,10 +1029,12 @@ class MockDevice:
                         for Root, Dirs, Files in Dir.walk():
                             for File in Files:
                                 Usage += (Root / File).stat().st_blocks * BlockSize
-                        return Usage
+                        # Add 1% for metadata (this is how mkudffs.py creates
+                        # the image).
+                        return int(Usage * 1.01)
 
                 # 2 GiB
-                return BDSIZE / BlockSize
+                return BDSIZE // BlockSize
 
             raise RuntimeError(f'Unknown attribute {Attr}')
 
@@ -1409,6 +1420,8 @@ def getExpectedVideoMakeMKVConArchivedPath(
     match ArchiveMode:
         case 'iso':
             Suffix = '.iso'
+        case 'udf':
+            Suffix = '.udf'
         case 'directory':
             Suffix = ''
         case _:
@@ -1457,6 +1470,8 @@ def getExpectedVideoMakeMKVConRippedPath(
     match RipMode:
         case 'iso':
             Suffix = '.iso'
+        case 'udf':
+            Suffix = '.udf'
         case 'directory':
             Suffix = ''
         case _:

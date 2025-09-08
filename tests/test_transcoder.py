@@ -374,7 +374,7 @@ def test_archive_get_file_extension(
     assert Transcoder.getFileExtension(ArchiverExtension) == ExpectedExt
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_bd_link_transcode(
         fs,
         ToolConfig,
@@ -435,7 +435,7 @@ def test_bd_link_transcode(
     assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
 def test_bd_copy_transcode(
         fs,
         ToolConfig,
@@ -497,7 +497,7 @@ def test_bd_copy_transcode(
     assert not TranscodedPath.is_symlink()
 
     match ArchiveMode:
-        case 'iso':
+        case 'iso' | 'udf':
             assert TranscodedPath.is_file()
         case 'directory':
             assert TranscodedPath.is_dir()
@@ -507,7 +507,7 @@ def test_bd_copy_transcode(
 
 @pytest.mark.parametrize("ArchiverExtension,TranscoderType", [
     Pair for Pair in itertools.product(
-        ['', '.iso', '.isx', '.udx'], ['cp', 'ln']
+        ['', '.iso', '.isx', '.udf', '.udx'], ['cp', 'ln']
     )
 ])
 def test_archive_get_file_extension(

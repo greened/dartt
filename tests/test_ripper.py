@@ -92,8 +92,13 @@ def test_createAudioRipper(RipperType, ExpectedRipper, ToolConfig):
     'RipperType, ExpectedRipper, RipMode',
     [
         ('dd', DDRipper, 'udf'),
+        ('dd', DDRipper, 'iso'),
         ('makemkvcon', MakeMKVConRipper, 'iso'),
+        ('makemkvcon', MakeMKVConRipper, 'udf'),
+        ('makemkvcon', MakeMKVConRipper, 'directory'),
         ('ln', LinkVideoRipper, 'udf'),
+        ('ln', LinkVideoRipper, 'iso'),
+        ('ln', LinkVideoRipper, 'directory'),
     ]
 )
 def test_createVideoRipperFromType(
@@ -119,8 +124,13 @@ def test_createVideoRipperFromType(
     'RipperType, ExpectedRipper, RipMode',
     [
         ('dd', DDRipper, 'udf'),
+        ('dd', DDRipper, 'iso'),
         ('makemkvcon', MakeMKVConRipper, 'iso'),
+        ('makemkvcon', MakeMKVConRipper, 'udf'),
+        ('makemkvcon', MakeMKVConRipper, 'directory'),
         ('ln', LinkVideoRipper, 'udf'),
+        ('ln', LinkVideoRipper, 'iso'),
+        ('ln', LinkVideoRipper, 'directory'),
     ]
 )
 def test_createVideoRipper(RipperType, ExpectedRipper, RipMode, ToolConfig):
@@ -565,10 +575,13 @@ def test_bd_dd_rerip(
     'Separator, Tag, ExpectedName, ExpectedSeason, RipMode',
     [
         ('-', 'Season 1', 'Fake BD', 'Season 1', 'iso'),
+        ('-', 'Season 1', 'Fake BD', 'Season 1', 'udf'),
         (';', 'season 1', 'Fake BD', 'season 1', 'directory'),
         (':', 'Season 1', 'Fake BD', 'Season 1', 'iso'),
+        (':', 'Season 1', 'Fake BD', 'Season 1', 'udf'),
         (':', 'The Beginning', 'Fake BD : The Beginning', None, 'directory'),
         ('%', 'Season 1', 'Fake BD % Season 1', None, 'iso'),
+        ('%', 'Season 1', 'Fake BD % Season 1', None, 'udf'),
         ('%', 'Season 1', 'Fake BD % Season 1', None, 'directory'),
     ]
 )
@@ -601,6 +614,7 @@ def test_bd_makemkvcon_rip(
                 'ripper': '/usr/bin/makemkvcon',
                 'rip_mode': RipMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -617,6 +631,7 @@ def test_bd_makemkvcon_rip(
 
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
         RippedDiscs = Ripper.rip(
@@ -646,6 +661,11 @@ def test_bd_makemkvcon_rip(
                 case 'iso':
                     assert RippedPath.is_file()
                     Expected = common.getExpectedISOOutput(MakeMKVTree)
+                    Output = common.getFileContents(RippedPath)
+                    assert Output == Expected
+                case 'udf':
+                    assert RippedPath.is_file()
+                    Expected = common.getExpectedUDFOutput(MakeMKVTree)
                     Output = common.getFileContents(RippedPath)
                     assert Output == Expected
                 case _:
@@ -681,6 +701,7 @@ def test_bd_makemkvcon_rerip(
                 'ripper': '/usr/bin/makemkvcon',
                 'rip_mode': RipMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -696,6 +717,8 @@ def test_bd_makemkvcon_rerip(
     match RipMode:
         case 'iso':
             Ext = '.iso'
+        case 'udf':
+            Ext = '.udf'
         case 'directory':
             Ext = ''
         case _:
@@ -809,7 +832,7 @@ def test_bd_link_rip(
             assert str(RippedPath.readlink()) == str(ArchivedPath)
 
 
-@pytest.mark.parametrize('RipMode', ['iso', 'directory'])
+@pytest.mark.parametrize('RipMode', ['iso', 'udf', 'directory'])
 def test_bd_makemkvcon_link_rip(
         fs,
         monkeypatch,
@@ -838,6 +861,7 @@ def test_bd_makemkvcon_link_rip(
                 'ripper': '/usr/bin/ln',
                 'rip_mode': RipMode,
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -858,7 +882,7 @@ def test_bd_makemkvcon_link_rip(
             assert ArchivedPath.exists()
 
             match RipMode:
-                case 'iso':
+                case 'iso' | 'udf':
                     assert ArchivedPath.is_file()
                 case 'directory':
                     assert RipMode == 'directory'

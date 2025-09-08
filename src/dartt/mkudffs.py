@@ -31,16 +31,20 @@ class Mkudffs:
         print(f'Making UDF image with size {Usage}')
 
         UDFPath = self._TempDir / 'backup.udf'
+        # Add 1% for metadata.
+        UDFSize = Usage + int(0.01 * Usage)
         with open(UDFPath, 'w') as UDF:
-            # Add 1% for metadata.
-            UDF.truncate(Usage + int(0.01 * Usage))
+            UDF.truncate(UDFSize)
 
         assert UDFPath.exists()
         assert UDFPath.is_file()
 
         Cmd = [
             self._Mkudffs,
-            '--media-type=bdr',
+            # '--media-type=bdr',
+            '--udfrev=2.01',
+            f'--blocksize={BlockSize}',
+            '--mode=0777',
             str(UDFPath),
         ]
         subprocess.run(Cmd)
@@ -52,19 +56,21 @@ class Mkudffs:
             'loop-setup', '-f', UDFPath
         )
 
-        # FIXME: Somehow determine this device.
         LoopDevice = None
 
-        # Find the create loop device.
+        # Find the created loop device.
         Context = pyudev.Context()
 
-        print(f'Usage: {Usage}')
+        UDFBlocks = UDFSize // BlockSize
+        print(f'UDFBlocks: {UDFBlocks}')
         for Device in Context.list_devices(subsystem='block', DEVTYPE='disk'):
-            print(f'Device: {Device.sys_name} Size: {Device.attributes.asint("size")}')
-            if Device.sys_name.startswith('loop'):
-                if Device.attributes.asint('size') == Usage:
-                    LoopDevice = Device.device_node
-                    break
+            print(f'Device: {Device.sys_name} Size: {Device.attributes.asint("size")} {type(Device.attributes.asint("size"))}')
+            if (
+                    Device.sys_name.startswith('loop')
+                    and Device.attributes.asint('size') == UDFSize
+            ):
+                LoopDevice = Device.device_node
+                break
 
         assert LoopDevice
 

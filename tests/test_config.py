@@ -49,7 +49,6 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
     # iterated were size one.
 
     NameList = [Name for Name in TestValues.keys()]
-    NameIdx = {Name: Num for Num, Name in enumerate(TestValues.keys())}
     ValuesList = [
         Values for Values in map(lambda Name: TestValues[Name], NameList)
     ]
@@ -62,19 +61,7 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
     def singleElementLists(ValuesList: list):
         return [list((Values[0],)) for Values in ValuesList]
 
-    VideoArchiverIdx = NameIdx['video_archiver']
-    VideoRipperIdx = NameIdx['video_archiver']
-    VideoArchiveModeIdx = NameIdx['video_archive_mode']
     def filterTuple(OuterTuple: tuple):
-        VideoArchiveModeValue = OuterTuple[VideoArchiveModeIdx]
-        if (VideoArchiveModeValue[1] == 'udf' or
-            VideoArchiveModeValue[2] == 'udf'):
-            VideoArchiverValue = OuterTuple[VideoArchiverIdx]
-            VideoRipperValue = OuterTuple[VideoRipperIdx]
-            if (VideoArchiverValue[1] == 'makemkvcon' or
-                VideoRipperValue[1] == 'makemkvcon'):
-                # Does not support UDF.
-                return True
         return False
 
     for Num, Name in enumerate(NameList):
@@ -199,7 +186,7 @@ def ConfigInputSequence(
     'VideoQuality, ExpectedVideoQuality,'
     'VideoArchiver, ExpectedVideoArchiver,'
     'VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,'
-    'Xorrisofs, VideoArchiveMode, VideoRipMode,'
+    'Xorrisofs, Mkudffs, VideoArchiveMode, VideoRipMode,'
     'VideoRipper, ExpectedVideoRipper,'
     'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
@@ -298,15 +285,17 @@ def ConfigInputSequence(
                 [ (Transcoder, Transcoder)
                   for Transcoder in Config.videoArchiveTranscoders() ]
             ),
-            # xorrisofs found, video archive mode, video rip mode
+            # xorrisofs found, mkudffs found, video archive mode, video rip mode
             'video_archive_mode': [
-                ('', '', ''),
-                ('xorrisofs', 'directory', 'directory'),
-                ('', 'directory', 'directory'),
-                ('xorrisofs', 'iso', 'iso'),
-                ('xorrisofs', 'udf', 'udf'),
-                ('', 'udf', 'udf'),
-                ('xorrisofs', 'iso', 'iso'),
+                ('', '', '', ''),
+                ('', '', 'directory', 'directory'),
+                ('xorrisofs', '', 'directory', 'directory'),
+                ('', 'mkudffs', 'directory', 'directory'),
+                ('xorrisofs', 'mkudffs', 'directory', 'directory'),
+                ('xorrisofs', '', 'iso', 'iso'),
+                ('xorrisofs', 'mkudffs', 'iso', 'iso'),
+                ('xorrisofs', 'mkudffs', 'udf', 'udf'),
+                ('', 'mkudffs', 'udf', 'udf'),
             ],
             # Video ripper
             'video_ripper': (
@@ -363,7 +352,7 @@ def test_config_gen(
         VideoQuality, ExpectedVideoQuality,
         VideoArchiver, ExpectedVideoArchiver,
         VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,
-        Xorrisofs, VideoArchiveMode, VideoRipMode,
+        Xorrisofs, Mkudffs, VideoArchiveMode, VideoRipMode,
         VideoRipper, ExpectedVideoRipper,
         VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
@@ -377,10 +366,15 @@ def test_config_gen(
         Excludes.append('xorrisofs')
         Excludes.append('/sbin/xorrisofs')
 
+    if not Mkudffs:
+        print('Disabling find of mkudffs')
+        Excludes.append('mkudffs')
+        Excludes.append('/sbin/mkudffs')
+
     PatchedWhichFactory(Path.home(), *Excludes)
 
     print(
-        f'Xorrisofs: {Xorrisofs} VideoArchiveMode: '
+        f'Xorrisofs: {Xorrisofs} Mkudffs: {Mkudffs} VideoArchiveMode: '
         f'{VideoArchiveMode} VideoRipper: {VideoRipper} VideoRipMode: '
         f'{VideoRipMode}'
     )
@@ -435,10 +429,15 @@ def test_config_gen(
                     case 'iso':
                         assert Xorrisofs
                         ModeInput = '1'
+                    case 'udf':
+                        assert Mkudffs
+                        ModeInput = '2' if Xorrisofs else '1'
                     case '':
                         ModeInput = ''
                         if Xorrisofs:
                             ExpectedVideoArchiveMode = 'iso'
+                        elif Mkudffs:
+                            ExpectedVideoArchiveMode = 'udf'
                         else:
                             ExpectedVideoArchiveMode = 'directory'
                     case _:
@@ -485,10 +484,15 @@ def test_config_gen(
                     case 'iso':
                         assert Xorrisofs
                         VideoRipModeInput.append('1')
+                    case 'udf':
+                        assert Mkudffs
+                        VideoRipModeInput.append('2' if Xorrisofs else '1')
                     case '':
                         VideoRipModeInput.append('')
                         if Xorrisofs:
                             ExpectedVideoRipMode = 'iso'
+                        elif Mkudffs:
+                            ExpectedVideoRipMode = 'udf'
                         else:
                             ExpectedVideoRipMode = 'directory'
                     case _:
@@ -606,6 +610,9 @@ def test_config_gen(
 
         if Xorrisofs:
             Expected['video']['xorrisofs'] = str(sh.which('xorrisofs')).strip()
+
+        if Mkudffs:
+            Expected['video']['mkudffs'] = str(sh.which('mkudffs')).strip()
 
         ConfigPath = Path.home() / ExpectedConfigSubpath
 
@@ -788,6 +795,7 @@ def test_reconfig(
     NewConfigDict['audio']['ripper_args'] = ['-o', '20']
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
     NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
@@ -910,6 +918,7 @@ def test_partial_config_gen(
                 'transcode_output_dir': '',
                 'tagger': '',
                 'xorrisofs': str(sh.which('xorrisofs')).strip(),
+                'mkudffs': str(sh.which('mkudffs')).strip(),
             }
         }
 
@@ -943,6 +952,7 @@ def test_reconfig_bad_default(
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
     NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
@@ -991,6 +1001,7 @@ def test_reconfig_bad_input(
     NewConfigDict['audio']['ripper_args'] = ['-o', '15']
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
     NewConfigDict['video']['rip_mode'] = 'iso'
 
     ConfigDict['audio']['ripper_delay'] = '2'
@@ -1068,6 +1079,7 @@ def test_reconfig_missing_item(
     NewConfigDict['audio']['ripper_delay'] = '6'
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
     NewConfigDict['video']['rip_mode'] = 'iso'
 
     PatchedWhichFactory(Path('/usr'))
@@ -1147,6 +1159,7 @@ def test_reconfig_deleted_item(
     )
     NewConfigDict['video']['quality'] = 'High'
     NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
     NewConfigDict['video']['rip_mode'] = 'iso'
     NewConfigDict['video']['transcoder'] = (
         '/usr/bin/cp' if Type == 'video' and Key == 'transcoder'
