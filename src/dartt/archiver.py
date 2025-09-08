@@ -34,6 +34,7 @@ from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 import dartt.optical as optical
+from dartt.xorrisofs import Xorrisofs
 import dartt.utils as utils
 
 class Archiver(ABC):
@@ -382,7 +383,16 @@ class DDArchiver(VideoArchiver):
     def getFileExtension(
             self, ArchiveTranscoder
     ):
-        return '.isx'
+        match self._Config.getVideoArchiveMode():
+            case 'iso':
+                return '.isx'
+            case 'udf':
+                return '.udx'
+            case _:
+                raise RuntimeError(
+                    f'Unsupported archive mode '
+                    f'{self._Config.getVideoArchiveMode()}'
+                )
 
     def getArchivedPath(
             self, Disc: AudioDisc, ArchiveTranscoder
@@ -402,6 +412,87 @@ class DDArchiver(VideoArchiver):
 
         return Result
 
+    def _archiveISO(
+            self,
+            Device: optical.OpticalDrive,
+            Disc: VideoDisc,
+            TempDir: Path,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> List[Tuple[VideoDisc, Path]]:
+        # Doesn't really use dd, but the effect is the same.  Otherwise we could
+        # dd into a UDF image, mount that and do the copy from the image.  But
+        # that's more I/O and therefore much longer time.
+
+        MountPoint = Device.mount()
+
+        XorrISOFS = Xorrisofs(
+            self._Config,
+            self._Config.getXorrisofsCommand(),
+            TempDir,
+        )
+
+        ISOPath = XorrISOFS.createFrom(MountPoint, '.isx')
+
+        Device.umount()
+
+        # Copy the created image to the archive location.
+        ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(ISOPath, ArchivedPath)
+
+        assert ArchivedPath.exists()
+        assert ArchivedPath.is_file()
+
+        return ArchivedPath
+
+    def _archiveUDF(
+            self,
+            Device: optical.OpticalDrive,
+            Disc: VideoDisc,
+            TempDir: Path,
+            ArchiveTranscoder,
+            Tagger,
+    ) -> Path:
+        Num512ByteSectors = int(
+            utils.captureCommand(
+                f'/sbin/blockdev --getsz {Device.path}'
+            )
+        )
+
+        BlockSize = int(
+            utils.captureCommand(
+                f'/sbin/blockdev --getbsz {Device.path}'
+            )
+        )
+
+        NumBytes = Num512ByteSectors * 512
+
+        assert NumBytes % BlockSize == 0
+
+        NumBlocks = NumBytes // BlockSize
+
+        UDFPath = TempDir / 'backup.udf'
+
+        Cmd = [
+            self._DD,
+            f'if={Device.path}',
+            f'of={str(UDFPath)}',
+            f'bs={BlockSize}',
+            f'count={NumBlocks}',
+            'status=progress'
+        ]
+        subprocess.run(Cmd)
+
+        ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(UDFPath, ArchivedPath)
+
+        assert ArchivedPath.exists()
+        return ArchivedPath
+
     def archive(
             self,
             Device: optical.OpticalDrive,
@@ -417,37 +508,28 @@ class DDArchiver(VideoArchiver):
                     utils.yesno('Disc already archived, rip again')):
                     return []
 
-                Num512ByteSectors = int(
-                    utils.captureCommand(
-                        f'/sbin/blockdev --getsz {Device.path}'
-                    )
-                )
-
-                BlockSize = int(
-                    utils.captureCommand(
-                        f'/sbin/blockdev --getbsz {Device.path}'
-                    )
-                )
-
-                NumBytes = Num512ByteSectors * 512
-
-                assert NumBytes % BlockSize == 0
-
-                NumBlocks = NumBytes // BlockSize
-
-                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
-
-                Cmd = [
-                    self._DD,
-                    f'if={Device.path}',
-                    f'of={str(ArchivedPath)}',
-                    f'bs={BlockSize}',
-                    f'count={NumBlocks}',
-                    'status=progress'
-                ]
-                subprocess.run(Cmd)
-
-                assert ArchivedPath.exists()
+                match self._Config.getVideoArchiveMode():
+                    case 'iso':
+                        ArchivedPath = self._archiveISO(
+                            Device,
+                            Disc,
+                            Path(TempDir),
+                            ArchiveTranscoder,
+                            Tagger
+                        )
+                    case 'udf':
+                        ArchivedPath = self._archiveUDF(
+                            Device,
+                            Disc,
+                            Path(TempDir),
+                            ArchiveTranscoder,
+                            Tagger
+                        )
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported archive mode '
+                            f'{self._Config.getVideoArchiveMode()}'
+                        )
 
                 return [(Disc, ArchivedPath)]
 
@@ -458,20 +540,32 @@ class MakeMKVConArchiver(VideoArchiver):
             Config: config.Config
     ):
         super().__init__(Config)
+        self._Config = Config
         self._MakeMKVCon = Config.getVideoArchiverCommand()
         self._ArchivePath = Path(Config.getVideoArchiveDir())
         self._ArchiveMode = Config.getVideoArchiveMode()
-        if self._ArchiveMode == 'iso':
-            self._Xorrisofs = Config.getXorrisofsCommand()
+        match self._ArchiveMode:
+            case 'iso':
+                self._Xorrisofs = Config.getXorrisofsCommand()
+            case 'directory':
+                pass
+            case _:
+                raise RuntimeError(
+                    f'Unsupported archive mode {self._ArchiveMode}'
+                )
 
     def getFileExtension(
             self, ArchiveTranscoder
     ):
-        if self._ArchiveMode == 'iso':
-            return '.iso'
-
-        assert self._ArchiveMode == 'directory'
-        return ''
+        match self._ArchiveMode:
+            case 'iso':
+                return '.iso'
+            case 'directory':
+                return ''
+            case _:
+                raise RuntimeError(
+                    f'Unsupported archive mode {self._ArchiveMode}'
+                )
 
     def getArchivedPath(
             self, Disc: VideoDisc, ArchiveTranscoder
@@ -527,39 +621,41 @@ class MakeMKVConArchiver(VideoArchiver):
                 assert OutputDir.exists()
                 assert OutputDir.is_dir()
 
-                if self._ArchiveMode == 'directory':
-                    shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
-                    assert ArchivedPath.exists()
-                    assert ArchivedPath.is_dir()
-                    assert (ArchivedPath / 'BDMV').exists()
-                    assert (ArchivedPath / 'BDMV').is_dir()
-                    assert (ArchivedPath / 'CERTIFICATE').exists()
-                    assert (ArchivedPath / 'CERTIFICATE').is_dir()
-                    assert (ArchivedPath / 'MAKEMKV').exists()
-                    assert (ArchivedPath / 'MAKEMKV').is_dir()
+                match self._ArchiveMode:
+                    case 'directory':
+                        shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
+                        assert ArchivedPath.exists()
+                        assert ArchivedPath.is_dir()
+                        assert (ArchivedPath / 'BDMV').exists()
+                        assert (ArchivedPath / 'BDMV').is_dir()
+                        assert (ArchivedPath / 'CERTIFICATE').exists()
+                        assert (ArchivedPath / 'CERTIFICATE').is_dir()
+                        assert (ArchivedPath / 'MAKEMKV').exists()
+                        assert (ArchivedPath / 'MAKEMKV').is_dir()
 
-                    return [(Disc, ArchivedPath)]
+                    case 'iso':
+                        XorrISOFS = Xorrisofs(
+                            self._Config,
+                            self._Config.getXorrisofsCommand(),
+                            Path(TempDir),
+                        )
 
-                assert self._ArchiveMode == 'iso'
+                        ISOPath = XorrISOFS.createFrom(OutputDir)
+                        assert ISOPath.exists()
+                        assert ISOPath.is_file()
 
-                ISOPath = Path(TempDir) / 'backup.iso'
-                Cmd = [
-                    self._Xorrisofs,
-                    '-iso-level',
-                    '4',
-                    '-o',
-                    str(ISOPath),
-                    str(OutputDir),
-                ]
-                subprocess.run(Cmd)
+                        # Copy the created image to the archive location.
+                        shutil.copy(ISOPath, ArchivedPath)
 
-                assert ISOPath.exists()
-                assert ISOPath.is_file()
+                        assert ArchivedPath.exists()
+                        assert ArchivedPath.is_file()
 
-                shutil.copy(ISOPath, ArchivedPath)
 
-                assert ArchivedPath.exists()
-                assert ArchivedPath.is_file()
+
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported archive mode {self._ArchiveMode}'
+                        )
 
                 return [(Disc, ArchivedPath)]
 

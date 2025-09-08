@@ -381,8 +381,15 @@ def test_bd_link_transcode(
         ArchiveMode,
         DefaultBDDrive,
         DefaultBD,
+        DefaultMakeMKVTree,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
 ):
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
+
     DefaultLinkConfig = ToolConfig(
         {
             'video': {
@@ -391,6 +398,7 @@ def test_bd_link_transcode(
                 'archive_mode': ArchiveMode,
                 'transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -400,9 +408,11 @@ def test_bd_link_transcode(
     Transcoder = LinkVideoTranscoder(DefaultLinkConfig)
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), Transcoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), Transcoder, Tagger
+        )
 
     assert len(ArchivedDiscs) == 1
     ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
@@ -432,8 +442,15 @@ def test_bd_copy_transcode(
         ArchiveMode,
         DefaultBDDrive,
         DefaultBD,
+        DefaultMakeMKVTree,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
 ):
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
+
     DefaultCopyConfig = ToolConfig(
         {
             'video': {
@@ -442,6 +459,7 @@ def test_bd_copy_transcode(
                 'archive_mode': ArchiveMode,
                 'transcoder': '/usr/bin/cp',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -451,9 +469,11 @@ def test_bd_copy_transcode(
     Transcoder = LinkVideoTranscoder(DefaultCopyConfig)
     Tagger = NullVideoTagger(DefaultCopyConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     assert len(ArchivedDiscs) == 1
     ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
@@ -475,15 +495,20 @@ def test_bd_copy_transcode(
     assert TranscodedPath.exists()
     assert str(TranscodedPath) == str(ExpectedOutput)
     assert not TranscodedPath.is_symlink()
-    if ArchiveMode == 'iso':
-        assert TranscodedPath.is_file()
-    else:
-        assert ArchiveMode == 'directory'
-        assert TranscodedPath.is_dir()
+
+    match ArchiveMode:
+        case 'iso':
+            assert TranscodedPath.is_file()
+        case 'directory':
+            assert TranscodedPath.is_dir()
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
 
 @pytest.mark.parametrize("ArchiverExtension,TranscoderType", [
-    Pair for Pair in itertools.product(['', '.iso', '.isx'], ['cp', 'ln'])
+    Pair for Pair in itertools.product(
+        ['', '.iso', '.isx', '.udx'], ['cp', 'ln']
+    )
 ])
 def test_archive_get_file_extension(
         fs,
@@ -497,9 +522,7 @@ def test_archive_get_file_extension(
     )
 
     match TranscoderType:
-        case 'cp':
-            ExpectedExt = ArchiverExtension
-        case 'ln':
+        case 'cp' | 'ln':
             ExpectedExt = ArchiverExtension
         case _:
             raise RuntimeError(f'Unknown Transcoder = {TranscoderType}')

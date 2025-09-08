@@ -322,9 +322,26 @@ class MockUDFTree(MockFSTree):
         with open(self._LoopFile, 'w') as Output:
             for Root, Dirs, Files in self._Dir.walk():
                 for File in Files:
-                    Output.write(
-                        str((Root / File).relative_to(self.getRoot())) + '\n'
-                    )
+                    FilePath = Root / File
+                    if FilePath.is_relative_to(
+                            self.getRoot() / 'FAKE_BD'
+                    ):
+                        # Encrypted BD image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                self.getRoot() / 'FAKE_BD'
+                            )
+                        )
+                    else:
+                        # MakeMKV image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                self.getRoot()
+                            )
+                        )
+
+                    Output.write(FileName + '\n')
+
         shutil.rmtree(self._Dir)
 
     def mountLoop(self, File: Path):
@@ -339,6 +356,7 @@ type MockDDSubprocessConstructorArg = MockBDTree
 type MockMakeMKVConSubprocessConstructorArg = MockBDTree
 type MockFlacSubprocessConstructorArg = Any
 type MockMetaFlacSubprocessConstructorArg = Sequence[Dict[str, str]]
+type MockXorrisofsSubprocessConstructorArg = MockBDTree
 
 class MockCommand:
     def __init__(self, Cmd: str, Output: str):
@@ -450,7 +468,7 @@ class MockDDSubprocess(MockSubprocess):
         self._BD = BD
 
     def run(self, Args: Sequence[str]):
-        ext = 'iso'
+        ext = 'udf'
 
         Input = None
         Output = None
@@ -514,8 +532,9 @@ class MockMakeMKVConSubprocess(MockSubprocess):
 
 
 class MockXorrisofsSubprocess(MockSubprocess):
-    def __init__(self):
+    def __init__(self, BD: MockBDTree):
         super().__init__()
+        self._BD = BD
 
     def run(self, Args: Sequence[str]):
         Input = None
@@ -552,12 +571,36 @@ class MockXorrisofsSubprocess(MockSubprocess):
 
         assert Output
         assert isinstance(Output, Path)
-        assert Output.suffix == '.iso'
+        assert Output.suffix == '.iso' or Output.suffix == '.isx'
 
         print(f'Running xorrisofs -iso-level {ISOLevel} {Input} -o {Output}')
 
         Output.parent.mkdir(parents=True, exist_ok=True)
-        Output.touch()
+
+        # Record files in the image.
+        with TemporaryDirectory() as TempDir:
+            with open(Output, 'w') as OutputFile:
+                for Root, Dirs, Files in self._BD.getRoot().walk():
+                    for File in Files:
+                        FilePath = Root / File
+                        if FilePath.is_relative_to(
+                                self._BD.getRoot() / 'FAKE_BD'
+                        ):
+                            # Encrypted BD image
+                            FileName = str(
+                                (Root / File).relative_to(
+                                    self._BD.getRoot() / 'FAKE_BD'
+                                )
+                            )
+                        else:
+                            # MakeMKV image
+                            FileName = str(
+                                (Root / File).relative_to(
+                                    self._BD.getRoot()
+                                )
+                            )
+
+                        OutputFile.write(FileName + '\n')
         assert Output.exists()
         assert Output.is_file()
 
@@ -1333,7 +1376,17 @@ def getExpectedVideoDDArchivedPath(
     if Season:
         Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-    Result = Result / f'Disc {Disc.getNum()}.isx'
+    match Config.getVideoArchiveMode():
+        case 'udf':
+            Suffix = '.udx'
+        case 'iso':
+            Suffix = '.isx'
+        case _:
+            raise RuntimeError(
+                f'Unsupported archive mode {Config.getVideoArchiveMode()}'
+            )
+
+    Result = Result / f'Disc {Disc.getNum()}{Suffix}'
 
     return Result
 
@@ -1353,12 +1406,15 @@ def getExpectedVideoMakeMKVConArchivedPath(
     if Season:
         Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-    if ArchiveMode == 'iso':
-        Result = Result / f'Disc {Disc.getNum()}.iso'
-    else:
-        assert ArchiveMode == 'directory'
-        Result = Result / f'Disc {Disc.getNum()}'
+    match ArchiveMode:
+        case 'iso':
+            Suffix = '.iso'
+        case 'directory':
+            Suffix = ''
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
+    Result = Result / f'Disc {Disc.getNum()}{Suffix}'
     return Result
 
 
@@ -1378,7 +1434,17 @@ def getExpectedAudioRippedDiscPath(
 
 
 def getExpectedVideoDDRippedPath(Config: config.Config, TempDir: Path) -> Path:
-    RippedPath = TempDir / f'disc.isx'
+    match Config.getVideoArchiveMode():
+        case 'udf':
+            Suffix = '.udx'
+        case 'iso':
+            Suffix = '.isx'
+        case _:
+            raise RuntimeError(
+                f'Unsupported archive mode {Config.getVideoArchiveMode()}'
+            )
+
+    RippedPath = TempDir / f'disc{Suffix}'
     return RippedPath
 
 
@@ -1388,8 +1454,16 @@ def getExpectedVideoMakeMKVConRippedPath(
     RippedPath = TempDir / f'rip'
     RipMode = Config.getVideoRipMode()
 
-    if RipMode == 'iso':
-        return RippedPath.with_suffix('.iso')
+    match RipMode:
+        case 'iso':
+            Suffix = '.iso'
+        case 'directory':
+            Suffix = ''
+        case _:
+            raise RuntimeError(f'Unsupported rip mode {RipMode}')
+
+    if Suffix:
+        return RippedPath.with_suffix(Suffix)
 
     assert RipMode == 'directory'
     return RippedPath
@@ -1578,15 +1652,68 @@ def getExpectedBDInfoXML(
     return XML
 
 
+def getExpectedISOOutput(Tree: MockFSTree):
+    print(f'getExpectedISOOutput')
+    with TemporaryDirectory() as TempDir:
+        ExpectedFile = Path(TempDir) / 'expected'
+        print(f'ExpectedFile: {ExpectedFile}')
+        with open(ExpectedFile, 'w') as ExpectedOut:
+            print(f'Tree.Root: {Tree.getRoot()}')
+            for Root, Dirs, Files in Tree.getRoot().walk():
+                print(f'Root: {Root} Dirs: {Dirs} Files: {Files}')
+                for File in Files:
+                    FilePath = Root / File
+                    print(f'FilePath: {FilePath}')
+                    if FilePath.is_relative_to(
+                            Tree.getRoot() / 'FAKE_BD'
+                    ):
+                        # Encrypted BD image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                Tree.getRoot() / 'FAKE_BD'
+                            )
+                        )
+                    else:
+                        # MakeMKV image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                Tree.getRoot()
+                            )
+                        )
+
+                    ExpectedOut.write(FileName + '\n')
+
+        with open(ExpectedFile, 'r') as ExpectedIn:
+            Expected = ExpectedIn.read()
+
+    return Expected
+
+
 def getExpectedUDFOutput(Tree: MockFSTree):
     with TemporaryDirectory() as TempDir:
         ExpectedFile = Path(TempDir) / 'expected'
         with open(ExpectedFile, 'w') as ExpectedOut:
             for Root, Dirs, Files in Tree.getRoot().walk():
                 for File in Files:
-                    ExpectedOut.write(
-                        str((Root / File).relative_to(Tree.getRoot())) + '\n'
-                    )
+                    FilePath = Root / File
+                    if FilePath.is_relative_to(
+                            Tree.getRoot() / 'FAKE_BD'
+                    ):
+                        # Encrypted BD image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                Tree.getRoot() / 'FAKE_BD'
+                            )
+                        )
+                    else:
+                        # MakeMKV image
+                        FileName = str(
+                            (Root / File).relative_to(
+                                Tree.getRoot()
+                            )
+                        )
+
+                    ExpectedOut.write(FileName + '\n')
 
         with open(ExpectedFile, 'r') as ExpectedIn:
             Expected = ExpectedIn.read()

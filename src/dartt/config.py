@@ -593,12 +593,18 @@ class Config:
 
             self._items['musicbrainz']['password_cmd'] = PassCmdList
 
-        def found(Command: str):
+        def find(Command: str):
+            if not Command:
+                return None
+            result = None
             try:
-                sh.which(Command)
+                Result = sh.which(Command)
             except sh.ErrorReturnCode_1:
-                return False
-            return True
+                try:
+                    Result = sh.which(f'/sbin/{Command}')
+                except sh.ErrorReturnCode_1:
+                    return None
+            return Result
 
         BaseOutputDirectory = ''
         while not BaseOutputDirectory:
@@ -609,13 +615,13 @@ class Config:
         self._items['base_output_dir'] = BaseOutputDirectory
 
         AudioArchivers = [Archiver for Archiver in self.audioArchivers()
-                          if found(Archiver)]
+                          if find(Archiver)]
         if AudioArchivers:
             DefaultAudioArchiver = (self.defaultAudioArchiver()
                                     if self.defaultAudioArchiver()
                                     in AudioArchivers
                                     else AudioArchivers[0])
-            self._items['audio']['archiver'] = str(sh.which(
+            self._items['audio']['archiver'] = str(find(
                 utils.menu(
                     'Default audio archiver',
                     AudioArchivers,
@@ -625,7 +631,7 @@ class Config:
 
             AudioArchiveTranscoders = [
                 Transcoder for Transcoder in self.audioArchiveTranscoders()
-                if found(Transcoder)
+                if find(Transcoder)
             ]
             if AudioArchiveTranscoders:
                 DefaultAudioArchiveTranscoder = (
@@ -633,7 +639,7 @@ class Config:
                     if self.defaultAudioArchiveTranscoder()
                     in AudioArchiveTranscoders
                     else AudioArchiveTranscoders[0])
-                self._items['audio']['archive_transcoder'] = str(sh.which(
+                self._items['audio']['archive_transcoder'] = str(find(
                     utils.menu(
                         'Default audio archive transcoder',
                         AudioArchiveTranscoders,
@@ -654,12 +660,12 @@ class Config:
                 )
             )
 
-        AudioRippers = [Audio for Audio in self.audioRippers() if found(Audio)]
+        AudioRippers = [Audio for Audio in self.audioRippers() if find(Audio)]
         if AudioRippers:
             DefaultAudioRipper = (self.defaultAudioRipper()
                                   if self.defaultAudioRipper() in AudioRippers
                                   else AudioRippers[0])
-            self._items['audio']['ripper'] = str(sh.which(
+            self._items['audio']['ripper'] = str(find(
                 utils.menu(
                     'Default audio ripper',
                     AudioRippers,
@@ -688,13 +694,13 @@ class Config:
             )
 
         AudioTranscoders = [Coder for Coder in self.audioTranscoders()
-                            if found(Coder)]
+                            if find(Coder)]
         if AudioTranscoders:
             DefaultTranscoder = (self.defaultAudioTranscoder()
                                  if self.defaultAudioTranscoder()
                                  in AudioTranscoders
                                  else AudioTranscoders[0])
-            self._items['audio']['transcoder'] = str(sh.which(
+            self._items['audio']['transcoder'] = str(find(
                 utils.menu(
                     'Default audio transcoder',
                     AudioTranscoders,
@@ -720,14 +726,14 @@ class Config:
             )
 
         AudioTaggers = [Tagger for Tagger in self.audioTaggers()
-                            if found(Tagger)]
+                            if find(Tagger)]
         if AudioTaggers:
             DefaultTagger = self.getDefaultAudioTagger(
                 self.getAudioTranscoderType()
             )
             DefaultTagger = (DefaultTagger if DefaultTagger in AudioTaggers
                              else AudioTaggers[0])
-            self._items['audio']['tagger'] = str(sh.which(
+            self._items['audio']['tagger'] = str(find(
                 utils.menu(
                     'Default audio tagger',
                     AudioTaggers,
@@ -735,20 +741,19 @@ class Config:
                 )[1]
             )).strip()
 
-        if found('xorrisofs'):
-            self._items['video']['xorrisofs'] = str(
-                sh.which('xorrisofs')
-            ).strip()
+        Xorrisofs = find('xorrisofs')
+        if Xorrisofs:
+            self._items['video']['xorrisofs'] = str(Xorrisofs).strip()
 
         VideoArchivers = [Archiver for Archiver in self.videoArchivers()
-                          if found(Archiver)]
+                          if find(Archiver)]
 
         if VideoArchivers:
             DefaultVideoArchiver = (self.defaultVideoArchiver()
                                     if self.defaultVideoArchiver()
                                     in VideoArchivers
                                     else VideoArchivers[0])
-            self._items['video']['archiver'] = str(sh.which(
+            self._items['video']['archiver'] = str(find(
                 utils.menu(
                     'Default video archiver',
                     VideoArchivers,
@@ -758,7 +763,7 @@ class Config:
 
             VideoArchiveTranscoders = [
                 Transcoder for Transcoder in self.videoArchiveTranscoders()
-                if found(Transcoder)
+                if find(Transcoder)
             ]
 
             if VideoArchiveTranscoders:
@@ -768,7 +773,7 @@ class Config:
                     in VideoArchiveTranscoders
                     else VideoArchiveTranscoders[0]
                 )
-                self._items['video']['archive_transcoder'] = str(sh.which(
+                self._items['video']['archive_transcoder'] = str(find(
                     utils.menu(
                         'Default video archive transcoder',
                         VideoArchiveTranscoders,
@@ -793,8 +798,14 @@ class Config:
                 'Yes' if self.getVideoArchiverType() == 'dd'
                 else 'No'
             )
+            ExistingArchiveMode = self._items['video'].get('archive_mode')
             if ArchiverIsDD == 'Yes':
-                self._items['video']['archive_mode'] = 'isx'
+                ArchiveModeChoices = ['udf']
+                DefaultMode = (
+                    ExistingArchiveMode if ExistingArchiveMode else 'udf'
+                )
+                if self._items['video'].get('xorrisofs'):
+                    ArchiveModeChoices.append('iso')
             else:
                 ArchiveModeChoices = ['directory']
                 DefaultMode = 'directory'
@@ -803,19 +814,22 @@ class Config:
                     ArchiveModeChoices.append('iso')
                     DefaultMode = 'iso'
 
-                ArchiveModeIndex, ArchiveModeValue = utils.menu(
-                    'Video archive mode',
-                    Choices=ArchiveModeChoices,
-                    Default=DefaultMode
-                )
-                self._items['video']['archive_mode'] = ArchiveModeValue
+                if ExistingArchiveMode:
+                    DefaultMode = ExistingArchiveMode
 
-        VideoRippers = [Video for Video in self.videoRippers() if found(Video)]
+            ArchiveModeIndex, ArchiveModeValue = utils.menu(
+                'Video archive mode',
+                Choices=ArchiveModeChoices,
+                Default=DefaultMode
+            )
+            self._items['video']['archive_mode'] = ArchiveModeValue
+
+        VideoRippers = [Video for Video in self.videoRippers() if find(Video)]
         if VideoRippers:
             DefaultVideoRipper = (self.defaultVideoRipper()
                                   if self.defaultVideoRipper() in VideoRippers
                                   else VideoRippers[0])
-            self._items['video']['ripper'] = str(sh.which(
+            self._items['video']['ripper'] = str(find(
                 utils.menu(
                     'Default video ripper',
                     VideoRippers,
@@ -828,13 +842,22 @@ class Config:
                 else 'No'
             )
 
+            ExistingRipMode = self._items['video'].get('rip_mode')
             if RipperIsDD == 'Yes':
-                self._items['video']['rip_mode'] = 'isx'
-            elif self.getVideoRipperType() == 'ln':
-                self._items['video']['rip_mode'] = (
-                    self._items['video']['archive_mode']
+                RipModeChoices = ['udf']
+                DefaultMode = ExistingRipMode if ExistingRipMode else 'udf'
+
+                if self._items['video'].get('xorrisofs'):
+                    RipModeChoices.append('iso')
+
+                RipModeIndex, RipModeValue = utils.menu(
+                    'Video rip mode', Choices=RipModeChoices, Default=DefaultMode
                 )
+            elif self.getVideoRipperType() == 'ln':
+                RipModeValue = self._items['video']['archive_mode']
             else:
+                assert self.getVideoRipperType() == 'makemkvcon'
+
                 RipModeChoices = ['directory']
                 DefaultMode = 'directory'
 
@@ -842,18 +865,22 @@ class Config:
                     RipModeChoices.append('iso')
                     DefaultMode = 'iso'
 
+                if ExistingRipMode:
+                    DefaultMode = ExistingRipMode
+
                 RipModeIndex, RipModeValue = utils.menu(
                     'Video rip mode', Choices=RipModeChoices, Default=DefaultMode
                 )
-                self._items['video']['rip_mode'] = RipModeValue
+
+            self._items['video']['rip_mode'] = RipModeValue
 
         VideoTranscoders = [Coder for Coder in self.videoTranscoders()
-                            if found(Coder)]
+                            if find(Coder)]
         if VideoTranscoders:
             DefaultTranscoder =  (self.defaultVideoTranscoder()
                                   if self.defaultVideoTranscoder() in
                                   VideoTranscoders else VideoTranscoders[0])
-            self._items['video']['transcoder'] = str(sh.which(
+            self._items['video']['transcoder'] = str(find(
                 utils.menu(
                     'Default video transcoder',
                     VideoTranscoders,
@@ -879,12 +906,12 @@ class Config:
             )
 
         VideoTaggers = [Tagger for Tagger in self.videoTaggers()
-                            if found(Tagger)]
+                            if find(Tagger)]
         if VideoTaggers:
             DefaultTagger = self.getDefaultVideoTagger(self.getVideoTranscoderType())
             DefaultTagger = (DefaultTagger if DefaultTagger in VideoTaggers
                              else VideoTaggers[0])
-            self._items['video']['tagger'] = str(sh.which(
+            self._items['video']['tagger'] = str(find(
                 utils.menu(
                     'Default video tagger',
                     VideoTaggers,

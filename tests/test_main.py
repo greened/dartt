@@ -14,6 +14,7 @@ import pytest
 import pyudev
 import shutil
 import sys
+from tempfile import TemporaryDirectory
 from typing import Callable, Dict, Iterable, Sequence
 import unittest
 from unittest.mock import MagicMock
@@ -389,7 +390,10 @@ def test_main_transcode_missing(
             assert TranscodedPath.is_file()
 
 
-@pytest.mark.parametrize("TranscoderType", ['cp', 'ln'])
+@pytest.mark.parametrize(
+    "ArchiveMode,TranscoderType",
+    itertools.product(['iso', 'udf'], ['cp', 'ln'])
+)
 def test_main_bd_dd_transcode_missing(
         fs,
         MockMultiprocessingPool,
@@ -397,24 +401,27 @@ def test_main_bd_dd_transcode_missing(
         ToolConfig,
         DefaultBDDrive,
         DefaultBD,
+        DefaultBDTree,
         PatchedDefaultBDDDArchiveSubprocess,
         PatchedDefaultMainCommand,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
+        ArchiveMode,
         TranscoderType,
 ):
     DefaultConfig = ToolConfig(
         {
             'video': {
                 'archiver': '/usr/bin/dd',
-                'archive_mode': 'iso',
+                'archive_mode': ArchiveMode,
                 'archive_transcoder': f'/usr/bin/cp',
                 'ripper': '/usr/bin/ln',
-                'rip_mode': 'iso',
+                'rip_mode': ArchiveMode,
                 'transcoder': f'/usr/bin/{TranscoderType}',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -429,9 +436,12 @@ def test_main_bd_dd_transcode_missing(
     )
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
+
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     # Say that we want to skip archiving existing tracks.
     Input = InputSequenceFactory(
@@ -473,6 +483,7 @@ def test_main_bd_makemkvcon_transcode_missing(
         ToolConfig,
         DefaultBDDrive,
         DefaultBD,
+        DefaultMakeMKVTree,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
         PatchedDefaultMainCommand,
         PatchedDefaultBDPyUdev,
@@ -506,9 +517,12 @@ def test_main_bd_makemkvcon_transcode_missing(
     )
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     # Say that we want to skip archiving existing tracks.
     Input = InputSequenceFactory(
@@ -533,10 +547,15 @@ def test_main_bd_makemkvcon_transcode_missing(
             assert TranscodedPath.exists()
             if TranscoderType == 'cp':
                 assert not TranscodedPath.is_symlink()
-                if ArchiveMode == 'iso':
-                    assert TranscodedPath.is_file()
-                else:
-                    assert TranscodedPath.is_dir()
+                match ArchiveMode:
+                    case 'iso':
+                        assert TranscodedPath.is_file()
+                    case 'directory':
+                        assert TranscodedPath.is_dir()
+                    case _:
+                        raise RuntimeError(
+                            f'Unknown archive mode {ArchiveMode}'
+                        )
             else:
                 assert TranscodedPath.is_symlink()
                 assert str(TranscodedPath.readlink()) == str(ArchivedPath)
@@ -603,7 +622,10 @@ def test_main_transcode_missing_no_archive(
         assert not NotTranscodedPath.exists()
 
 
-@pytest.mark.parametrize("TranscoderType",['cp', 'ln'])
+@pytest.mark.parametrize(
+    "ArchiveMode,TranscoderType",
+    itertools.product(['iso', 'udf'], ['cp', 'ln'])
+)
 def test_main_bd_dd_transcode_missing_no_archive(
         fs,
         MockMultiprocessingPool,
@@ -611,24 +633,27 @@ def test_main_bd_dd_transcode_missing_no_archive(
         ToolConfig,
         DefaultBDDrive,
         DefaultBD,
+        DefaultBDTree,
         DefaultMusicBrainz,
         PatchedDefaultMainCommand,
         PatchedDefaultBDDDArchiveSubprocess,
         PatchedEmptyPyUdev,
         PatchedUDisksCtlFactory,
+        ArchiveMode,
         TranscoderType,
 ):
     DefaultConfig = ToolConfig(
         {
             'video': {
                 'archiver': '/usr/bin/dd',
-                'archive_mode': 'iso',
+                'archive_mode': ArchiveMode,
                 'archive_transcoder': f'/usr/bin/cp',
                 'ripper': '/usr/bin/ln',
-                'rip_mode': 'iso',
+                'rip_mode': ArchiveMode,
                 'transcoder': f'/usr/bin/{TranscoderType}',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -643,9 +668,12 @@ def test_main_bd_dd_transcode_missing_no_archive(
     )
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
+
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     AllArchivedDiscs = ArchivedDiscs
     NotArchivedDisc, NotArchivedPath = AllArchivedDiscs[-1]
@@ -692,6 +720,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         ToolConfig,
         DefaultBDDrive,
         DefaultBD,
+        DefaultMakeMKVTree,
         DefaultMusicBrainz,
         PatchedDefaultMainCommand,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
@@ -726,9 +755,12 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
     )
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     AllArchivedDiscs = ArchivedDiscs
     NotArchivedDisc, NotArchivedPath = AllArchivedDiscs[-1]
@@ -762,10 +794,15 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
             assert TranscodedPath.exists()
             if TranscoderType == 'cp':
                 assert not TranscodedPath.is_symlink()
-                if ArchiveMode == 'iso':
-                    assert TranscodedPath.is_file()
-                else:
-                    assert TranscodedPath.is_dir()
+                match ArchiveMode:
+                    case 'iso':
+                        assert TranscodedPath.is_file()
+                    case 'directory':
+                        assert TranscodedPath.is_dir()
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported archive mode {ArchiveMode}'
+                        )
             else:
                 assert TranscodedPath.is_symlink()
                 assert str(TranscodedPath.readlink()) == str(ArchivedPath)
@@ -1022,6 +1059,7 @@ def test_main_archive_missing_link(
             assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
 def test_main_bd_dd_archive_missing(
         fs,
         monkeypatch,
@@ -1033,18 +1071,20 @@ def test_main_bd_dd_archive_missing(
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
+        ArchiveMode,
 ):
     DefaultConfig = ToolConfig(
         {
             'video': {
                 'archiver': '/usr/bin/dd',
-                'archive_mode': 'iso',
+                'archive_mode': ArchiveMode,
                 'archive_transcoder': f'/usr/bin/cp',
                 'ripper': '/usr/bin/ln',
-                'rip_mode': 'iso',
+                'rip_mode': ArchiveMode,
                 'transcoder': f'/usr/bin/cp',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -1290,6 +1330,7 @@ def test_main_archive_missing_link_no_disc(
             assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
 def test_main_bd_dd_archive_missing_no_disc(
         fs,
         monkeypatch,
@@ -1302,18 +1343,20 @@ def test_main_bd_dd_archive_missing_no_disc(
         PatchedEmptyPyUdev,
         PatchedUDisksCtlFactory,
         InputSequenceFactory,
+        ArchiveMode,
 ):
     DefaultConfig = ToolConfig(
         {
             'video': {
                 'archiver': '/usr/bin/dd',
-                'archive_mode': 'iso',
+                'archive_mode': ArchiveMode,
                 'archive_transcoder': f'/usr/bin/cp',
                 'ripper': '/usr/bin/ln',
-                'rip_mode': 'iso',
+                'rip_mode': ArchiveMode,
                 'transcoder': f'/usr/bin/cp',
                 'tagger': '',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )

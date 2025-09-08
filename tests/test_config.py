@@ -49,16 +49,33 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
     # iterated were size one.
 
     NameList = [Name for Name in TestValues.keys()]
+    NameIdx = {Name: Num for Num, Name in enumerate(TestValues.keys())}
     ValuesList = [
         Values for Values in map(lambda Name: TestValues[Name], NameList)
     ]
 
     print(f'NameList: {NameList}')
     print(f'ValuesList: {ValuesList}')
+
     OuterResult = []
 
     def singleElementLists(ValuesList: list):
         return [list((Values[0],)) for Values in ValuesList]
+
+    VideoArchiverIdx = NameIdx['video_archiver']
+    VideoRipperIdx = NameIdx['video_archiver']
+    VideoArchiveModeIdx = NameIdx['video_archive_mode']
+    def filterTuple(OuterTuple: tuple):
+        VideoArchiveModeValue = OuterTuple[VideoArchiveModeIdx]
+        if (VideoArchiveModeValue[1] == 'udf' or
+            VideoArchiveModeValue[2] == 'udf'):
+            VideoArchiverValue = OuterTuple[VideoArchiverIdx]
+            VideoRipperValue = OuterTuple[VideoRipperIdx]
+            if (VideoArchiverValue[1] == 'makemkvcon' or
+                VideoRipperValue[1] == 'makemkvcon'):
+                # Does not support UDF.
+                return True
+        return False
 
     for Num, Name in enumerate(NameList):
         BeforeNames = NameList[:Num]
@@ -84,6 +101,9 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
 
         TestSet = list()
         for OuterTuple in Product:
+            if filterTuple(OuterTuple):
+                continue
+            # Flatten the inner tuples.
             TestVector = [Element for Tuple in OuterTuple for Element in Tuple]
             TestSet.append(TestVector)
         print(f'TestSet: {TestSet}')
@@ -121,7 +141,7 @@ def ConfigDict(
             'archiver': '/usr/bin/dd',
             'archive_output_dir': '/home/me/archive/video',
             'archive_transcoder': '/usr/bin/cp',
-            'archive_mode': 'isx',
+            'archive_mode': 'udf',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
             'transcoder': '/usr/bin/ln',
@@ -149,9 +169,10 @@ def ConfigInputSequence(
         getValueKey('Low', Config.qualities()), # Audio quality
         '',  # Default audio transcode path
         '',  # Default audio tagger
-        '1',  # dd video archiver - no ask about archive mode
+        '1',  # dd video archiver
         '',  # default video archive transcoder
         '',  # Default video archive path
+        '',  # default video archive mode
         '',  # Default video ripper
         '',  # Default video rip mode
         '',  # Default video transcoder
@@ -277,10 +298,14 @@ def ConfigInputSequence(
                 [ (Transcoder, Transcoder)
                   for Transcoder in Config.videoArchiveTranscoders() ]
             ),
-            # Xorrisofs, video archive mode, video rip mode
-            'iso_archive': [
+            # xorrisofs found, video archive mode, video rip mode
+            'video_archive_mode': [
                 ('', '', ''),
                 ('xorrisofs', 'directory', 'directory'),
+                ('', 'directory', 'directory'),
+                ('xorrisofs', 'iso', 'iso'),
+                ('xorrisofs', 'udf', 'udf'),
+                ('', 'udf', 'udf'),
                 ('xorrisofs', 'iso', 'iso'),
             ],
             # Video ripper
@@ -345,16 +370,23 @@ def test_config_gen(
         VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,
         VideoTagger, ExpectedVideoTagger,
 ):
+    Excludes = []
+
     if not Xorrisofs:
         print('Disabling find of xorrisofs')
+        Excludes.append('xorrisofs')
+        Excludes.append('/sbin/xorrisofs')
 
-    PatchedWhichFactory(Path.home(), 'xorrisofs' if not Xorrisofs else '')
+    PatchedWhichFactory(Path.home(), *Excludes)
 
-    print(f'xorrisofs: {Xorrisofs} VideoArchiveMode: {VideoArchiveMode} '
-          f'VideoRipper: {VideoRipper} VideoRipMode: {VideoRipMode}')
+    print(
+        f'Xorrisofs: {Xorrisofs} VideoArchiveMode: '
+        f'{VideoArchiveMode} VideoRipper: {VideoRipper} VideoRipMode: '
+        f'{VideoRipMode}'
+    )
 
     with monkeypatch.context() as M:
-        # Force the config to not exist.
+    # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
 
         BaseOutputDir = Path.home() / 'base'
@@ -374,7 +406,7 @@ def test_config_gen(
         ] if len(MusicbrainzUser) > 0 else [ MusicbrainzUser ]
 
         if len(MusicbrainzInput) > 1 and len(MusicbrainzPasswordCmd) > 0:
-            # Prompts a second time if the password command is ill-formed.
+        # Prompts a second time if the password command is ill-formed.
             try:
                 PassCmdList = ast.literal_eval(MusicbrainzPasswordCmd)
                 if (not isinstance(PassCmdList, list) or
@@ -391,18 +423,101 @@ def test_config_gen(
 
         VideoArchiveModeInput = []
 
-        if ExpectedVideoArchiver == 'makemkvcon':
-            # NOTE: This works for xorrisofs not found, since 0 is the default
-            # value (directory).
-            VideoArchiveModeInput.append(
-                '1' if VideoArchiveMode == 'iso' else '0'
-            )
+        ExpectedVideoArchiveMode = VideoArchiveMode
+
+        # NOTE: This works for archive command not found, since 0 is the
+        # default value (directory).
+        match ExpectedVideoArchiver:
+            case 'makemkvcon':
+                match VideoArchiveMode:
+                    case 'directory':
+                        ModeInput = '0'
+                    case 'iso':
+                        assert Xorrisofs
+                        ModeInput = '1'
+                    case '':
+                        ModeInput = ''
+                        if Xorrisofs:
+                            ExpectedVideoArchiveMode = 'iso'
+                        else:
+                            ExpectedVideoArchiveMode = 'directory'
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported video archive mode {VideoArchiveMode}'
+                        )
+            case 'dd':
+                match VideoArchiveMode:
+                    case 'iso':
+                        assert Xorrisofs
+                        ModeInput = '0'
+                    case 'udf':
+                        # We don't need mkudffs to create a UDF because that's
+                        # the image dd will copy.
+                        ModeInput = '1' if Xorrisofs else '0'
+                    case '':
+                        ModeInput = ''
+                        if Xorrisofs:
+                            ExpectedVideoArchiveMode = 'iso'
+                        else:
+                            ExpectedVideoArchiveMode = 'udf'
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported video archive mode {VideoArchiveMode}'
+                        )
+            case _:
+                raise RuntimeError(
+                    f'Unsupported video archiver {VideoArchiver}'
+                )
+
+        VideoArchiveModeInput.append(ModeInput)
 
         VideoRipModeInput = []
-        if ExpectedVideoRipper == 'makemkvcon':
-            # NOTE: This works for xorrisofs not found, since 0 is the default
-            # value (directory).
-            VideoRipModeInput.append('1' if VideoRipMode == 'iso' else '0')
+
+        ExpectedVideoRipMode = VideoRipMode
+
+        # NOTE: This works for rip command not found, since 0 is the
+        # default value (directory).
+        match ExpectedVideoRipper:
+            case 'makemkvcon':
+                match VideoRipMode:
+                    case 'directory':
+                        VideoRipModeInput.append('0')
+                    case 'iso':
+                        assert Xorrisofs
+                        VideoRipModeInput.append('1')
+                    case '':
+                        VideoRipModeInput.append('')
+                        if Xorrisofs:
+                            ExpectedVideoRipMode = 'iso'
+                        else:
+                            ExpectedVideoRipMode = 'directory'
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported video rip mode {VideoRipMode}'
+                        )
+            case 'dd':
+                match VideoRipMode:
+                    case 'iso':
+                        VideoRipModeInput.append('0')
+                    case 'udf':
+                        VideoRipModeInput.append('1' if Xorrisofs else '0')
+                    case '':
+                        VideoRipModeInput.append('')
+                        if Xorrisofs:
+                            ExpectedVideoRipMode = 'iso'
+                        else:
+                            ExpectedVideoRipMode = 'udf'
+                    case _:
+                        raise RuntimeError(
+                            f'Unsupported video rip mode {VideoRipMode}'
+                        )
+            case 'ln':
+                ExpectedVideoRipMode = ExpectedVideoArchiveMode
+            case _:
+                raise RuntimeError(
+                    f'Unsupported video ripper {VideoRipper}'
+                )
+
 
         Input = InputSequenceFactory(
             [
@@ -453,23 +568,6 @@ def test_config_gen(
             return (str(BaseOutputDir / DefaultSubpath) if Subpath == ''
                     else str(BaseOutputDir / Subpath))
 
-        # By default dd creates an encrypted ISO image.  We won't create an
-        # archive if xorrisofs isn't found or we explicitly said not to do so.
-
-        ExpectedVideoArchiveMode = 'isx'
-        if ExpectedVideoArchiver == 'makemkvcon':
-            ExpectedVideoArchiveMode = (
-                'directory' if VideoArchiveMode == '' else VideoArchiveMode
-            )
-
-        ExpectedVideoRipMode = 'isx'
-        if ExpectedVideoRipper == 'makemkvcon':
-            ExpectedVideoRipMode = (
-                'directory' if VideoRipMode == '' else VideoRipMode
-            )
-        elif ExpectedVideoRipper == 'ln':
-            ExpectedVideoRipMode = ExpectedVideoArchiveMode
-
         Expected = {
             'musicbrainz': {
                 'user': ExpectedMusicbrainzUser,
@@ -507,7 +605,7 @@ def test_config_gen(
         }
 
         if Xorrisofs:
-            Expected['video']['xorrisofs'] = str(sh.which(Xorrisofs)).strip()
+            Expected['video']['xorrisofs'] = str(sh.which('xorrisofs')).strip()
 
         ConfigPath = Path.home() / ExpectedConfigSubpath
 
@@ -548,7 +646,7 @@ def test_config_dict(
             'archiver': '/usr/bin/dd',
             'archive_transcoder': '/usr/bin/cp',
             'archive_output_dir': '/home/me/archive/video',
-            'archive_mode': 'isx',
+            'archive_mode': 'udf',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/ln',
             'transcode_output_dir': '/home/me/movies',
@@ -705,6 +803,8 @@ def test_reconfig(
 
         NewConfig.write(ConfigPath)
 
+        ConfigInputSequence[18] = '1'  # iso video rip mode
+
         Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
@@ -724,7 +824,7 @@ def test_partial_config_gen(
         InputSequenceFactory,
 ):
     with monkeypatch.context() as M:
-        # Force the config to not exist.
+    # Force the config to not exist.
         M.setattr('pathlib.Path.exists', lambda _: False)
 
         class MockStdOut:
@@ -740,6 +840,7 @@ def test_partial_config_gen(
         # Find all tools except a video ripper or transcoder, causing us to skip
         # configuring video settings.
         BadTools = ['makemkvcon', 'HandbrakeCLI', 'cp', 'ln', 'dd']
+        BadTools += [Alt for Alt in map(lambda Tool: f'/sbin/{Tool}', BadTools)]
         def which(Tool: str):
             if not Tool or Tool in BadTools:
                 raise sh.ErrorReturnCode_1(Tool, MockStdOut(), MockStdOut())
@@ -862,6 +963,7 @@ def test_reconfig_bad_default(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
+        ConfigInputSequence[18] = '1'    # iso video rip mode
         Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
@@ -931,8 +1033,9 @@ def test_reconfig_bad_input(
                 '',  # Default video archiver
                 '',  # Default video archive transcoder
                 '',  # Default video archive path
+                '',  # Default video archive mode
                 '',  # Default video ripper
-                '',  # Default video rip mode
+                '1', # iso video rip mode
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
                 '',  # Default video transcode path
@@ -984,6 +1087,7 @@ def test_reconfig_missing_item(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
+        ConfigInputSequence[18] = '1'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -1072,6 +1176,8 @@ def test_reconfig_deleted_item(
         ConfigPath.parent.mkdir(parents=True)
 
         NewConfig.write(ConfigPath)
+
+        ConfigInputSequence[18] = '1'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 

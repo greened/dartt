@@ -305,10 +305,10 @@ def ToolConfig(
             'video': {
                 'quality': 'Very High',
                 'archiver': '/usr/bin/dd',
-                'archive_mode': 'isx',
+                'archive_mode': 'udf',
                 'archive_transcoder': '/usr/bin/cp',
                 'ripper': '/usr/bin/dd',
-                'rip_mode': 'isx',
+                'rip_mode': 'udf',
                 'archive_output_dir': str(Path.home() / 'archive/video'),
                 'transcoder': '/usr/bin/ln',
                 'transcode_output_dir': str(Path.home() / 'videos'),
@@ -729,7 +729,7 @@ def DefaultMakeMKVConSubprocess(
 
 @pytest.fixture
 def XorrisofsSubprocessFactory(fs) -> Callable[
-    [],
+    [common.MockXorrisofsSubprocessConstructorArg],
     common.MockXorrisofsSubprocess
 ]:
     """Return a factory to generate MockXorrisofsSubprocesss.
@@ -737,14 +737,16 @@ def XorrisofsSubprocessFactory(fs) -> Callable[
     :returns: A Factory to generate MockXorrisofsSubprocesss.
 
     """
-    def makeSubprocess() -> common.MockXorrisofsSubprocess:
+    def makeSubprocess(
+            BD: common.MockXorrisofsSubprocessConstructorArg
+    ) -> common.MockXorrisofsSubprocess:
         """Generate MockXorrisofsSubprocesss.
 
         :param BD: A MockBDTree
         :returns: A MockXorrisofsSubprocess to generate files based on BD.
 
         """
-        return common.MockXorrisofsSubprocess()
+        return common.MockXorrisofsSubprocess(BD)
 
     return makeSubprocess
 
@@ -1244,9 +1246,11 @@ def PatchedDefaultArchiveSubprocess(
 def BDDDArchiveSubprocessMapFactory(
         DDSubprocessMapFactory,
         BlockdevSubprocessMapFactory,
+        XorrisofsSubprocessMapFactory,
 ) -> Callable[
     [
         common.MockDDSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg,
     ],
     Dict[str, common.MockSubprocess]
 ]:
@@ -1254,15 +1258,18 @@ def BDDDArchiveSubprocessMapFactory(
 
     :param DDSubprocessMapFactory: Factory for dd subprocess map
     :param BlockdevSubprocessMapfactory: Factory for blockdev MockCommand.
+    :param XorrisofsSubprocessMapfactory: Factory for xorrisofs MockCommand.
     :returns: A command dictionary.
 
     """
     def makeSubprocessMapFactory(
             DDFactoryArg: common.MockDDSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ):
         """Generate a command map for transcoder tests.
 
         :param DDFactoryArg: Constructor argument for dd.
+        :param XorrisosfFactoryArg: Constructor argument for xorrisofs.
         :returns: A comamnd map for archiver tests.
 
         """
@@ -1271,10 +1278,12 @@ def BDDDArchiveSubprocessMapFactory(
                 [
                     DDSubprocessMapFactory,
                     BlockdevSubprocessMapFactory,
+                    XorrisofsSubprocessMapFactory,
                 ],
                 [
                     DDFactoryArg,
                     None,
+                    XorrisofsFactoryArg,
                 ],
         ):
             Map = Factory(FactoryArg) if FactoryArg else Factory()
@@ -1291,6 +1300,7 @@ def PatchedBDDDArchiveSubprocessFactory(
 ) -> Callable[
     [
         common.MockDDSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg,
     ],
     Dict[str, common.MockSubprocess]
 ]:
@@ -1304,14 +1314,16 @@ def PatchedBDDDArchiveSubprocessFactory(
     """
     def makeCombinedSubprocess(
             DDFactoryArg: common.MockDDSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ) -> Dict[str, common.MockSubprocess]:
         """Patch subprocess.run for archiver tests.
 
         :param DDFactoryArg: Constructor args for dd.
+        :param XorrisofsFactoryArg: Constructor args for xorrisofs.
         :returns: The command map.
 
         """
-        Map = BDDDArchiveSubprocessMapFactory(DDFactoryArg)
+        Map = BDDDArchiveSubprocessMapFactory(DDFactoryArg, XorrisofsFactoryArg)
         PatchedSubprocessFactory(Map)
         return Map
 
@@ -1333,7 +1345,9 @@ def PatchedDefaultBDDDArchiveSubprocess(
     :returns: The command map.
 
     """
-    return PatchedBDDDArchiveSubprocessFactory(DDFactoryArg=DefaultBDTree)
+    return PatchedBDDDArchiveSubprocessFactory(
+        DDFactoryArg=DefaultBDTree, XorrisofsFactoryArg=DefaultBDTree
+    )
 
 
 @pytest.fixture
@@ -1343,6 +1357,7 @@ def BDMakeMKVConArchiveSubprocessMapFactory(
 ) -> Callable[
     [
         common.MockMakeMKVConSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg,
     ],
     Dict[str, common.MockSubprocess]
 ]:
@@ -1355,10 +1370,12 @@ def BDMakeMKVConArchiveSubprocessMapFactory(
     """
     def makeSubprocessMapFactory(
             MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ):
         """Generate a command map for transcoder tests.
 
-        :param MakeMKVConFactoryArg: Constructor argument for dd.
+        :param MakeMKVConFactoryArg: Constructor argument for makemkvcon.
+        :param XorrisofsFactoryArg: Constructor argument for xorrisofs.
         :returns: A comamnd map for archiver tests.
 
         """
@@ -1371,6 +1388,7 @@ def BDMakeMKVConArchiveSubprocessMapFactory(
                 ],
                 [
                     MakeMKVConFactoryArg,
+                    XorrisofsFactoryArg,
                     None,
                 ],
         ):
@@ -1388,6 +1406,7 @@ def PatchedBDMakeMKVConArchiveSubprocessFactory(
 ) -> Callable[
     [
         common.MockMakeMKVConSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg,
     ],
     Dict[str, common.MockSubprocess]
 ]:
@@ -1402,14 +1421,18 @@ def PatchedBDMakeMKVConArchiveSubprocessFactory(
     """
     def makeCombinedSubprocess(
             MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ) -> Dict[str, common.MockSubprocess]:
         """Patch subprocess.run for archiver tests.
 
-        :param MakeMKVConFactoryArg: Constructor args for dd.
+        :param MakeMKVConFactoryArg: Constructor args for makemkvcon.
+        :param XorrisofsFactoryArg: Constructor args for xorrisofs.
         :returns: The command map.
 
         """
-        Map = BDMakeMKVConArchiveSubprocessMapFactory(MakeMKVConFactoryArg)
+        Map = BDMakeMKVConArchiveSubprocessMapFactory(
+            MakeMKVConFactoryArg, XorrisofsFactoryArg
+        )
         PatchedSubprocessFactory(Map)
         return Map
 
@@ -1420,19 +1443,21 @@ def PatchedBDMakeMKVConArchiveSubprocessFactory(
 def PatchedDefaultBDMakeMKVConArchiveSubprocess(
         PatchedBDMakeMKVConArchiveSubprocessFactory,
         DefaultBDTree,
+        DefaultMakeMKVTree,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
     """Patch subprocess.run for archiver tests using defaults.
 
-    :param PatchedArchiverSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default track info for archiver tests.
-    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param PatchBDMakemKVConArchiveSubprocessFactory: Patcher.
+    :param DefaultBDTree: Default BD object for archiver tests.
+    :param DefaultMakeMKVTree: Default decrypted BD object for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConArchiveSubprocessFactory(
-        MakeMKVConFactoryArg=DefaultBDTree
+        MakeMKVConFactoryArg=DefaultBDTree,
+        XorrisofsFactoryArg=DefaultMakeMKVTree,
     )
 
 
@@ -1480,6 +1505,7 @@ def PatchedDefaultRipSubprocess(
 def BDDDRipSubprocessMapFactory(
         DDSubprocessMapFactory,
         BlockdevSubprocessMapFactory,
+        XorrisofsSubprocessMapFactory,
 ) -> Callable[[common.MockDDSubprocessConstructorArg], Dict[str, Any]]:
     """Return a factory to create a command map for BD ripper tests.
 
@@ -1490,10 +1516,12 @@ def BDDDRipSubprocessMapFactory(
     """
     def makeSubprocessMapFactory(
             DDFactoryArg: common.MockDDSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ):
         """Generate a command map for BD ripper tests.
 
         :param DDFactoryArg: Constructor argument for dd.
+        :param XorrisofsFactoryArg: Constructor argument for xorrisofs.
         :returns: A comamnd map for transcoder tests.
 
         """
@@ -1502,10 +1530,12 @@ def BDDDRipSubprocessMapFactory(
                 [
                     DDSubprocessMapFactory,
                     BlockdevSubprocessMapFactory,
+                    XorrisofsSubprocessMapFactory,
                 ],
                 [
                     DDFactoryArg,
                     None,
+                    XorrisofsFactoryArg,
                 ],
         ):
             Map = Factory(FactoryArg) if FactoryArg else Factory()
@@ -1530,15 +1560,17 @@ def PatchedBDDDRipSubprocessFactory(
     """
     def makeCombinedSubprocess(
             DDFactoryArg: common.MockDDSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ) -> None:
         """Patch subprocess.run for BD ripper tests.
 
         :param DDFactoryArg: Constructor args for dd
+        :param XorrisofsFactoryArg: Constructor args for xortrisofs
         :returns: Patches subprocess.run for BD ripper tests.
 
         """
         Map = BDDDRipSubprocessMapFactory(
-            DDFactoryArg,
+            DDFactoryArg, XorrisofsFactoryArg
         )
         PatchedSubprocessFactory(Map)
 
@@ -1562,20 +1594,27 @@ def PatchedDefaultBDDDRipSubprocess(
 def BDMakeMKVConRipSubprocessMapFactory(
         MakeMKVConSubprocessMapFactory,
         XorrisofsSubprocessMapFactory,
-) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], Dict[str, Any]]:
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg,
+    ],
+    Dict[str, Any]
+]:
     """Return a factory to create a command map for BD ripper tests.
 
-    :param MakeMKVConSubprocessMapFactory: Factory for dd MockCommand.
+    :param MakeMKVConSubprocessMapFactory: Factory for makemkvcon MockCommand.
     :param XorrisofsSubprocessMapFactory: Factory for xorrisofs subprocess map
     :returns: A factory to generate the MockCommand dictionary.
 
     """
     def makeSubprocessMapFactory(
             MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockXorrisofsSubprocessConstructorArg,
     ):
         """Generate a command map for BD ripper tests.
 
-        :param MakeMKVConFactoryArg: Constructor argument for dd.
+        :param MakeMKVConFactoryArg: Constructor argument for makemkvcon.
         :returns: A comamnd map for transcoder tests.
 
         """
@@ -1588,6 +1627,7 @@ def BDMakeMKVConRipSubprocessMapFactory(
                 ],
                 [
                     MakeMKVConFactoryArg,
+                    XorrisofsFactoryArg,
                     None,
                 ],
         ):
@@ -1602,7 +1642,12 @@ def BDMakeMKVConRipSubprocessMapFactory(
 def PatchedBDMakeMKVConRipSubprocessFactory(
         PatchedSubprocessFactory,
         BDMakeMKVConRipSubprocessMapFactory,
-) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], None]:
+) -> Callable[
+    [
+        common.MockMakeMKVConSubprocessConstructorArg,
+        common.MockXorrisofsSubprocessConstructorArg
+    ], None
+]:
     """Return a factory to patch subprocess.run for BD ripper tests.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run.
@@ -1613,15 +1658,17 @@ def PatchedBDMakeMKVConRipSubprocessFactory(
     """
     def makeCombinedSubprocess(
             MakeMKVConFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
+            XorrisofsFactoryArg: common.MockMakeMKVConSubprocessConstructorArg,
     ) -> None:
         """Patch subprocess.run for BD ripper tests.
 
-        :param MakeMKVConFactoryArg: Constructor args for dd
+        :param MakeMKVConFactoryArg: Constructor args for makemkvcon
+        :param XorrisofsFactoryArg: Constructor args for xorrisofs
         :returns: Patches subprocess.run for BD ripper tests.
 
         """
         Map = BDMakeMKVConRipSubprocessMapFactory(
-            MakeMKVConFactoryArg,
+            MakeMKVConFactoryArg, XorrisofsFactoryArg
         )
         PatchedSubprocessFactory(Map)
 
@@ -1630,15 +1677,24 @@ def PatchedBDMakeMKVConRipSubprocessFactory(
 
 @pytest.fixture
 def PatchedDefaultBDMakeMKVConRipSubprocess(
-        PatchedDefaultMakeMKVConSubprocess,
+        PatchedBDMakeMKVConRipSubprocessFactory,
+        DefaultBDTree,
+        DefaultMakeMKVTree,
+        DefaultConfig,
 ) -> None:
-    """Patch subprocess.run with defaults for ripper tests.
+    """Patch subprocess.run for ripper tests using defaults.
 
-    :param PatchedDefaultMakeMKVConSubprocess: Patcher.
-    :returns: Patches subprocess.run for ripper tests.
+    :param PatchBDMakeMKVConRipSubprocessFactory: Patcher.
+    :param DefaultBDTree: Default BD object for archiver tests.
+    :param DefaultMakeMKVTree: Default decrypted BD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
 
     """
-    pass
+    return PatchedBDMakeMKVConRipSubprocessFactory(
+        MakeMKVConFactoryArg=DefaultBDTree,
+        XorrisofsFactoryArg=DefaultMakeMKVTree,
+    )
 
 
 @pytest.fixture
@@ -2057,6 +2113,7 @@ def PatchedWhichFactory(
             if Tool in Excludes:
                 print(f'Not finding {Tool}')
                 raise sh.ErrorReturnCode_1(f'/usr/bin/which {Tool}', b'', b'')
+            print(f'Finding {Tool}')
             return HomeDir / 'bin' / Tool
 
         # Find all tools.
@@ -2490,18 +2547,18 @@ def MakeMKVConSubprocessMapFactory(
     [common.MockMakeMKVConSubprocessConstructorArg],
     Dict[str, common.MockMakeMKVConSubprocess]
 ]:
-    """Return a factory to create a command map for dd.
+    """Return a factory to create a command map for makemkvcon.
 
-    :param FFSubprocessFactory: Factory for dd MockSubprocess.
+    :param FFSubprocessFactory: Factory for makemkvcon MockSubprocess.
     :returns: A factory to generate the MockSubprocess dictionary.
 
     """
     def makeMakeMKVConSubprocessMap(
             BD: common.MockBDTree,
     ) -> Dict[str, common.MockMakeMKVConSubprocess]:
-        """Create a command map for dd.
+        """Create a command map for makemkvcon.
 
-        :param BD: MockBDTree to use with dd
+        :param BD: MockBDTree to use with makemkvcon
         :returns: Dictionary mapping dd command to a MockSubprocess.
 
         """
@@ -2519,21 +2576,21 @@ def PatchedMakeMKVConSubprocessFactory(
         PatchedSubprocessFactory,
         MakeMKVConSubprocessMapFactory,
 ) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], None]:
-    """Return a factory to patch subprocess.run for dd.
+    """Return a factory to patch subprocess.run for makemkvcon.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run
     :param MakeMKVConSubprocessMapFactory: Factory to generate a command map.
 
-    :returns: Factory to patch subprocess.run for dd.
+    :returns: Factory to patch subprocess.run for makemkvcon.
 
     """
     def makePatchedMakeMKVConSubprocess(
             BD: common.MockBDTree,
     ) -> None:
-        """Factory to patch subprocess.sh for dd.
+        """Factory to patch subprocess.sh for makemkvcon.
 
-        :param BD: MockBDTree to use as dd input.
-        :returns: Patches subprocess.sh for dd.
+        :param BD: MockBDTree to use as makemkvcon input.
+        :returns: Patches subprocess.sh for makemkvcon.
 
         """
         PatchedSubprocessFactory(MakeMKVConSubprocessMapFactory(BD))
@@ -2545,12 +2602,12 @@ def PatchedDefaultMakeMKVConSubprocess(
         PatchedMakeMKVConSubprocessFactory,
         DefaultBD,
 ) -> None:
-    """Patch subprocess.run for dd with test defaults.
+    """Patch subprocess.run for makemkvcon with test defaults.
 
     :param PatchedMakeMKVConSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to dd.
+    :param DefaultBD: Default MockBDTree to use as input to makemkvcon.
 
-    :returns: Patches subprocess.run for dd.
+    :returns: Patches subprocess.run for makemkvcon.
     """
     PatchedMakeMKVConSubprocessFactory(DefaultBD)
 
@@ -2559,24 +2616,25 @@ def PatchedDefaultMakeMKVConSubprocess(
 def XorrisofsSubprocessMapFactory(
         XorrisofsSubprocessFactory
 ) -> Callable[
-    [],
+    [common.MockXorrisofsSubprocessConstructorArg],
     Dict[str, common.MockXorrisofsSubprocess]
 ]:
-    """Return a factory to create a command map for dd.
+    """Return a factory to create a command map for xorrisofs.
 
-    :param FFSubprocessFactory: Factory for dd MockSubprocess.
+    :param FFSubprocessFactory: Factory for xorrisofs MockSubprocess.
     :returns: A factory to generate the MockSubprocess dictionary.
 
     """
     def makeXorrisofsSubprocessMap(
+            BD: common.MockMakeMKVConSubprocessConstructorArg
     ) -> Dict[str, common.MockXorrisofsSubprocess]:
-        """Create a command map for dd.
+        """Create a command map for xorrisofs.
 
-        :param BD: MockBDTree to use with dd
-        :returns: Dictionary mapping dd command to a MockSubprocess.
+        :param BD: MockBDTree to use with xorrisofs
+        :returns: Dictionary mapping xorrisofs command to a MockSubprocess.
 
         """
-        Subprocess = XorrisofsSubprocessFactory()
+        Subprocess = XorrisofsSubprocessFactory(BD)
         return {
             '/usr/bin/xorrisofs': Subprocess,
         }
@@ -2588,38 +2646,41 @@ def XorrisofsSubprocessMapFactory(
 def PatchedXorrisofsSubprocessFactory(
         PatchedSubprocessFactory,
         XorrisofsSubprocessMapFactory,
-) -> Callable[[], None]:
-    """Return a factory to patch subprocess.run for dd.
+) -> Callable[[common.MockXorrisofsSubprocessConstructorArg], None]:
+    """Return a factory to patch subprocess.run for xorrisofs.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run
     :param XorrisofsSubprocessMapFactory: Factory to generate a command map.
 
-    :returns: Factory to patch subprocess.run for dd.
+    :returns: Factory to patch subprocess.run for xorrisofs.
 
     """
-    def makePatchedXorrisofsSubprocess() -> None:
-        """Factory to patch subprocess.sh for dd.
+    def makePatchedXorrisofsSubprocess(
+            BD: common.MockXorrisofsSubprocessConstructorArg
+    ) -> None:
+        """Factory to patch subprocess.sh for xorrisofs.
 
-        :param BD: MockBDTree to use as dd input.
-        :returns: Patches subprocess.sh for dd.
+        :param BD: MockBDTree to use as xorrisofs input.
+        :returns: Patches subprocess.sh for xorrisofs.
 
         """
-        PatchedSubprocessFactory(XorrisofsSubprocessMapFactory())
+        PatchedSubprocessFactory(XorrisofsSubprocessMapFactory(BD))
     return makePatchedXorrisofsSubprocess
 
 
 @pytest.fixture
 def PatchedDefaultXorrisofsSubprocess(
         PatchedXorrisofsSubprocessFactory,
+        DefaultBDTree,
 ) -> None:
-    """Patch subprocess.run for dd with test defaults.
+    """Patch subprocess.run for xorrisofs with test defaults.
 
     :param PatchedXorrisofsSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to dd.
+    :param DefaultBD: Default MockBDTree to use as input to xorrisofs.
 
-    :returns: Patches subprocess.run for dd.
+    :returns: Patches subprocess.run for xorrisofs.
     """
-    PatchedXorrisofsSubprocessFactory()
+    PatchedXorrisofsSubprocessFactory(DefaultBDTree)
 
 
 @pytest.fixture
@@ -2629,9 +2690,9 @@ def MkudffsSubprocessMapFactory(
     [],
     Dict[str, common.MockMkudffsSubprocess]
 ]:
-    """Return a factory to create a command map for dd.
+    """Return a factory to create a command map for mkudffs.
 
-    :param FFSubprocessFactory: Factory for dd MockSubprocess.
+    :param FFSubprocessFactory: Factory for mkudffs MockSubprocess.
     :returns: A factory to generate the MockSubprocess dictionary.
 
     """
@@ -2656,19 +2717,18 @@ def PatchedMkudffsSubprocessFactory(
         PatchedSubprocessFactory,
         MkudffsSubprocessMapFactory,
 ) -> Callable[[], None]:
-    """Return a factory to patch subprocess.run for dd.
+    """Return a factory to patch subprocess.run for mkudffs.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run
     :param MkudffsSubprocessMapFactory: Factory to generate a command map.
 
-    :returns: Factory to patch subprocess.run for dd.
+    :returns: Factory to patch subprocess.run for mkudffs.
 
     """
     def makePatchedMkudffsSubprocess() -> None:
-        """Factory to patch subprocess.sh for dd.
+        """Factory to patch subprocess.sh for mkudffs.
 
-        :param BD: MockBDTree to use as dd input.
-        :returns: Patches subprocess.sh for dd.
+        :returns: Patches subprocess.sh for mkudffs.
 
         """
         PatchedSubprocessFactory(MkudffsSubprocessMapFactory())
@@ -2679,12 +2739,12 @@ def PatchedMkudffsSubprocessFactory(
 def PatchedDefaultMkudffsSubprocess(
         PatchedMkudffsSubprocessFactory,
 ) -> None:
-    """Patch subprocess.run for dd with test defaults.
+    """Patch subprocess.run for mkudffs with test defaults.
 
     :param PatchedMkudffsSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to dd.
+    :param DefaultBD: Default MockBDTree to use as input to mkudffs.
 
-    :returns: Patches subprocess.run for dd.
+    :returns: Patches subprocess.run for mkudffs.
     """
     PatchedMkudffsSubprocessFactory()
 

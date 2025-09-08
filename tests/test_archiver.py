@@ -25,6 +25,7 @@ from pathlib import Path
 import pyfakefs
 import pytest
 import sh
+from tempfile import TemporaryDirectory
 from typing import Any, Callable, Dict, Iterable, Sequence
 
 from dartt.archiver import (
@@ -88,35 +89,50 @@ def test_createAudioArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
 
 
 @pytest.mark.parametrize(
-    'ArchiverType, ExpectedArchiver',
+    'ArchiverType, ExpectedArchiver, ArchiveMode',
     [
-        ('dd', DDArchiver),
-        ('makemkvcon', MakeMKVConArchiver),
+        ('dd', DDArchiver, 'udf'),
+        ('makemkvcon', MakeMKVConArchiver, 'iso'),
     ]
 )
 def test_createVideoArchiverFromType(
-        ArchiverType, ExpectedArchiver, DefaultConfig
+        ArchiverType, ExpectedArchiver, ArchiveMode, ToolConfig
 ):
-    Archiver = createVideoArchiverFromType(DefaultConfig, ArchiverType)
+    TestConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': f'/usr/bin/{ArchiverType}',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': ArchiveMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+    Archiver = createVideoArchiverFromType(TestConfig, ArchiverType)
     assert isinstance(Archiver, ExpectedArchiver)
 
 
 @pytest.mark.parametrize(
-    'ArchiverType, ExpectedArchiver',
+    'ArchiverType, ExpectedArchiver, ArchiveMode',
     [
-        ('dd', DDArchiver),
-        ('makemkvcon', MakeMKVConArchiver),
+        ('dd', DDArchiver, 'udf'),
+        ('makemkvcon', MakeMKVConArchiver, 'iso'),
     ]
 )
-def test_createVideoArchiver(ArchiverType, ExpectedArchiver, ToolConfig):
-    Config = ToolConfig(
+def test_createVideoArchiver(
+        ArchiverType, ExpectedArchiver, ArchiveMode, ToolConfig
+):
+    TestConfig = ToolConfig(
         {
             'video': {
                 'archiver': f'/usr/bin/{ArchiverType}',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': ArchiveMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
     )
-    Archiver = createVideoArchiver(Config)
+    Archiver = createVideoArchiver(TestConfig)
     assert isinstance(Archiver, ExpectedArchiver)
 
 
@@ -507,20 +523,30 @@ def test_archive_get_file_extension(
     assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
 
 
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
 def test_bd_dd_archive(
         fs,
         ToolConfig,
+        ArchiveMode,
         DefaultBDDrive,
         DefaultBD,
+        DefaultBDTree,
         PatchedDefaultBDDDArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
 ):
     """Test that basic video archiving works."""
+
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(DefaultBDTree, UDF)
 
     DefaultDDConfig = ToolConfig(
         {
             'video': {
                 'archiver': '/usr/bin/dd',
                 'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': ArchiveMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
             }
         }
     )
@@ -535,32 +561,57 @@ def test_bd_dd_archive(
         DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
     )
 
-    assert ExpectedArchivedFile.suffix == '.isx'
+    match ArchiveMode:
+        case 'iso':
+            assert ExpectedArchivedFile.suffix == '.isx'
+        case 'udf':
+            assert ExpectedArchivedFile.suffix == '.udx'
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
 
-    assert len(ArchivedDiscs) == 1
-    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
-        assert str(ArchivedFile) == str(ExpectedArchivedFile)
-        assert ArchivedFile.exists()
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
+
+        assert len(ArchivedDiscs) == 1
+        for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+            assert str(ArchivedFile) == str(ExpectedArchivedFile)
+            assert ArchivedFile.exists()
 
 
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
 def test_bd_dd_rearchive(
         fs,
         monkeypatch,
         ToolConfig,
         DefaultBDDrive,
         DefaultBD,
+        DefaultBDTree,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        ArchiveMode,
 ):
     """Test that archiving an existing file works.
 
     """
 
-    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(DefaultBDTree, UDF)
+
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_mode': ArchiveMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
 
     Archiver = DDArchiver(DefaultDDConfig)
     ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
@@ -570,7 +621,13 @@ def test_bd_dd_rearchive(
         DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
     )
 
-    assert ExpectedArchivedFile.suffix == '.isx'
+    match ArchiveMode:
+        case 'iso':
+            assert ExpectedArchivedFile.suffix == '.isx'
+        case 'udf':
+            assert ExpectedArchivedFile.suffix == '.udx'
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -585,16 +642,19 @@ def test_bd_dd_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
-    assert len(ArchivedDiscs) == 1
-    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
+        assert len(ArchivedDiscs) == 1
+        for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+            assert ArchivedFile == ExpectedArchivedFile
+            assert ArchivedFile.exists()
 
 
+@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
 def test_bd_dd_rearchive_no(
         fs,
         monkeypatch,
@@ -603,10 +663,25 @@ def test_bd_dd_rearchive_no(
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDDDArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        ArchiveMode,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
 
-    DefaultDDConfig = ToolConfig({'video': {'archiver': '/usr/bin/dd'}})
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
+
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_mode': ArchiveMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
 
     Archiver = DDArchiver(DefaultDDConfig)
     ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
@@ -616,7 +691,13 @@ def test_bd_dd_rearchive_no(
         DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
     )
 
-    assert ExpectedArchivedFile.suffix == '.isx'
+    match ArchiveMode:
+        case 'iso':
+            assert ExpectedArchivedFile.suffix == '.isx'
+        case 'udf':
+            assert ExpectedArchivedFile.suffix == '.udx'
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
@@ -645,8 +726,15 @@ def test_bd_makemkvcon_archive(
         DefaultBDDrive,
         DefaultBD,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        DefaultMakeMKVTree,
 ):
     """Test that basic video archiving works."""
+
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -672,22 +760,31 @@ def test_bd_makemkvcon_archive(
         ArchiveTranscoder,
     )
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-    assert len(ArchivedDiscs) == 1
-    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
+
+        assert len(ArchivedDiscs) == 1
+
+        ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
         assert ArchivedPath == ExpectedArchivedFile
         assert ArchivedPath.exists()
 
-        if ArchiveMode == 'iso':
-            assert ArchivedPath.suffix == '.iso'
-            assert ArchivedPath.is_file()
-        else:
-            assert ArchiveMode == 'directory'
-            assert ArchivedPath.suffix != '.iso'
-            assert ArchivedPath.is_dir()
+        match ArchiveMode:
+            case 'iso':
+                assert ArchivedPath.suffix == '.iso'
+                assert ArchivedPath.is_file()
+                Expected = common.getExpectedISOOutput(DefaultMakeMKVTree)
+                Output = common.getFileContents(ArchivedPath)
+                assert Output == Expected
+            case 'directory':
+                assert ArchivedPath.suffix != '.iso'
+                assert ArchivedPath.is_dir()
+            case _:
+                raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
 
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
@@ -700,10 +797,17 @@ def test_bd_makemkvcon_rearchive(
         DefaultBD,
         InputSequenceFactory,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        DefaultMakeMKVTree,
 ):
     """Test that archiving an existing file works.
 
     """
+
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -729,10 +833,13 @@ def test_bd_makemkvcon_rearchive(
 
     # Make the archive exist.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-    if ArchiveMode == 'iso':
-        ExpectedArchivedFile.touch()
-    else:
-        ExpectedArchivedFile.mkdir()
+    match ArchiveMode:
+        case 'iso':
+            ExpectedArchivedFile.touch()
+        case 'directory':
+            ExpectedArchivedFile.mkdir()
+        case _:
+            raise RuntimeError(f'Unsupport archive mode {ArchiveMode}')
 
     # Say that we want to re-archive existing discs.
     Input = InputSequenceFactory(['y'])
@@ -743,22 +850,32 @@ def test_bd_makemkvcon_rearchive(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-    assert len(ArchivedDiscs) == 1
-    for ArchivedDisc, ArchivedFile in ArchivedDiscs:
+        ArchivedDiscs = Archiver.archive(
+            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
+
+        assert len(ArchivedDiscs) == 1
+
+        ArchivedDisc, ArchivedFile = ArchivedDiscs[0]
         assert ArchivedFile == ExpectedArchivedFile
         assert ArchivedFile.exists()
 
-        if ArchiveMode == 'iso':
-            assert ExpectedArchivedFile.suffix == '.iso'
-            assert ExpectedArchivedFile.is_file()
-        else:
-            assert ArchiveMode == 'directory'
-            assert ExpectedArchivedFile.suffix != '.iso'
-            assert ExpectedArchivedFile.is_dir()
+        match ArchiveMode:
+            case 'iso':
+                assert ExpectedArchivedFile.suffix == '.iso'
+                assert ExpectedArchivedFile.is_file()
+                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Output = common.getFileContents(ExpectedArchivedFile)
+                assert Output == Expected
+            case 'directory':
+                assert ArchiveMode == 'directory'
+                assert ExpectedArchivedFile.suffix != '.iso'
+                assert ExpectedArchivedFile.is_dir()
+            case _:
+                raise RuntimeError(f'Unknown archive mode {ArchiveMode}')
 
 
 @pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
@@ -798,10 +915,13 @@ def test_bd_makemkvcon_rearchive_no(
 
     # Make the archive exit.
     ExpectedArchivedFile.parent.mkdir(parents=True, exist_ok=True)
-    if ArchiveMode == 'iso':
-        ExpectedArchivedFile.touch()
-    else:
-        ExpectedArchivedFile.mkdir()
+    match ArchiveMode:
+        case 'iso':
+            ExpectedArchivedFile.touch()
+        case 'directory':
+            ExpectedArchivedFile.mkdir()
+        case _:
+            raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
     # Say that we want to skip re-archiving existing discs.
     Input = InputSequenceFactory(['n'])
@@ -819,13 +939,18 @@ def test_bd_makemkvcon_rearchive_no(
 
     assert ExpectedArchivedFile.exists()
 
-    if ArchiveMode == 'iso':
-        assert ExpectedArchivedFile.suffix == '.iso'
-        assert ExpectedArchivedFile.is_file()
-    else:
-        assert ArchiveMode == 'directory'
-        assert ExpectedArchivedFile.suffix != '.iso'
-        assert ExpectedArchivedFile.is_dir()
+    with TemporaryDirectory() as TempDir:
+        match ArchiveMode:
+            case 'iso':
+                assert ExpectedArchivedFile.suffix == '.iso'
+                assert ExpectedArchivedFile.is_file()
+                assert ExpectedArchivedFile.stat().st_size == 0
+            case 'directory':
+                assert ArchiveMode == 'directory'
+                assert ExpectedArchivedFile.suffix != '.iso'
+                assert ExpectedArchivedFile.is_dir()
+            case _:
+                raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
 
 @pytest.mark.parametrize("ArchiverType,ArchiveTranscoderType", [
@@ -847,10 +972,15 @@ def test_bd_archive_get_file_extension(
                     }
                 }
             )
-            if ArchiveMode == 'iso':
-                ExpectedExt = '.iso'
-            else:
-                ExpectedExt = ''
+            match ArchiveMode:
+                case 'iso':
+                    ExpectedExt = '.iso'
+                case 'directory':
+                    ExpectedExt = ''
+                case _:
+                    raise RuntimeError(
+                        f'Unsupported archive mode {ArchiveMode}'
+                    )
 
             Archiver = createVideoArchiverFromType(ArchiverConfig, ArchiverType)
             ArchiveTranscoder = createVideoTranscoderFromType(
@@ -858,17 +988,26 @@ def test_bd_archive_get_file_extension(
             )
             assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
     else:
-        ArchiverConfig = ToolConfig(
-            {
-                'audio': {
-                    'archive_mode': 'iso',
+        for ArchiveMode in ['iso', 'udf']:
+            ArchiverConfig = ToolConfig(
+                {
+                    'video': {
+                        'archive_mode': ArchiveMode,
+                    }
                 }
-            }
-        )
-        Archiver = createVideoArchiverFromType(ArchiverConfig, ArchiverType)
-        ArchiveTranscoder = createVideoTranscoderFromType(
-            ArchiverConfig, ArchiveTranscoderType, '/some/exe'
-        )
+            )
+            Archiver = createVideoArchiverFromType(ArchiverConfig, ArchiverType)
+            ArchiveTranscoder = createVideoTranscoderFromType(
+                ArchiverConfig, ArchiveTranscoderType, '/some/exe'
+            )
 
-        ExpectedExt = '.isx'
-        assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+            match ArchiveMode:
+                case 'iso':
+                    ExpectedExt = '.isx'
+                case 'udf':
+                    ExpectedExt = '.udx'
+                case _:
+                    raise RuntimeError(
+                        f'Unsupported archive mode {ArchiveMode}'
+                    )
+            assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt

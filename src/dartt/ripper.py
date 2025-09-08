@@ -37,6 +37,7 @@ from dartt.disc import AudioDisc, AudioTrack, VideoDisc
 from dartt.optical import OpticalDrive
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
 import dartt.utils as utils
+from dartt.xorrisofs import Xorrisofs
 
 class Ripper(ABC):
     def __init__(
@@ -221,9 +222,14 @@ class MakeMKVConRipper(VideoRipper):
         self._Config = Config
         self._MakeMKVCon = Config.getVideoRipperCommand()
         self._RipMode = Config.getVideoRipMode()
-        if self._RipMode == 'iso':
-            self._Xorrisofs = Config.getXorrisofsCommand()
         self._TempDir = TempDir
+        match self._RipMode:
+            case 'iso':
+                self._Xorrisofs = Config.getXorrisofsCommand()
+            case 'directory':
+                pass
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
 
     def getRippedPath(
             self,
@@ -233,11 +239,13 @@ class MakeMKVConRipper(VideoRipper):
     ) -> Path:
         RippedPath = self._TempDir / f'rip'
 
-        if self._RipMode == 'iso':
-            return RippedPath.with_suffix('.iso')
-
-        assert self._RipMode == 'directory'
-        return RippedPath
+        match self._RipMode:
+            case 'iso':
+                return RippedPath.with_suffix('.iso')
+            case 'directory':
+                return RippedPath
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
 
     def rip(
             self,
@@ -280,38 +288,43 @@ class MakeMKVConRipper(VideoRipper):
 
             RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
 
-            if not self._RipMode == 'iso':
-                shutil.copytree(MakeMKVOutput, RippedPath, symlinks=True)
-                assert RippedPath.exists()
-                assert RippedPath.is_dir()
-                assert (RippedPath / 'BDMV').exists()
-                assert (RippedPath / 'BDMV').is_dir()
-                assert (RippedPath / 'CERTIFICATE').exists()
-                assert (RippedPath / 'CERTIFICATE').is_dir()
-                assert (RippedPath / 'MAKEMKV').exists()
-                assert (RippedPath / 'MAKEMKV').is_dir()
+            match self._RipMode:
+                case 'directory':
+                    shutil.copytree(MakeMKVOutput, RippedPath, symlinks=True)
+                    assert RippedPath.exists()
+                    assert RippedPath.is_dir()
+                    assert (RippedPath / 'BDMV').exists()
+                    assert (RippedPath / 'BDMV').is_dir()
+                    assert (RippedPath / 'CERTIFICATE').exists()
+                    assert (RippedPath / 'CERTIFICATE').is_dir()
+                    assert (RippedPath / 'MAKEMKV').exists()
+                    assert (RippedPath / 'MAKEMKV').is_dir()
 
-                return [(Disc, RippedPath)]
+                    return [(Disc, RippedPath)]
 
-            assert self._RipMode == 'iso'
+                case 'iso':
+                    assert str(RippedPath) != str(MakeMKVOutput)
 
-            assert str(RippedPath) != str(MakeMKVOutput)
+                    XorrISOFS = Xorrisofs(
+                        self._Config,
+                        self._Config.getXorrisofsCommand(),
+                        self._TempDir
+                    )
 
-            Cmd = [
-                self._Xorrisofs,
-                '-iso-level',
-                '4',
-                '-o',
-                str(RippedPath),
-                str(MakeMKVOutput),
-            ]
-            subprocess.run(Cmd)
+                    ISOPath = XorrISOFS.createFrom(MakeMKVOutput)
+                    assert ISOPath.exists()
+                    assert ISOPath.is_file()
 
-            assert RippedPath.exists()
-            assert RippedPath.is_file()
+                    # Copy the created image to the rip location.
+                    shutil.copy(ISOPath, RippedPath)
 
-            return [(Disc, RippedPath)]
+                    assert RippedPath.exists()
+                    assert RippedPath.is_file()
 
+                    return [(Disc, RippedPath)]
+
+                case _:
+                    raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
 
 class DDRipper(VideoRipper):
     def __init__(
@@ -320,6 +333,7 @@ class DDRipper(VideoRipper):
         super().__init__(Config)
         self._Config = Config
         self._DD = Config.getVideoRipperCommand()
+        self._RipMode = Config.getVideoRipMode()
         self._TempDir = TempDir
 
     def getRippedPath(
@@ -328,7 +342,95 @@ class DDRipper(VideoRipper):
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
     ) -> Path:
-        RippedPath = self._TempDir / f'disc.isx'
+        RippedPath = self._TempDir / f'disc'
+
+        match self._RipMode:
+            case 'iso':
+                return RippedPath.with_suffix('.isx')
+            case 'udf':
+                return RippedPath.with_suffix('.udx')
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
+
+    def _ripISO(
+            self,
+            Device: OpticalDrive,
+            Disc: VideoDisc,
+            TempDir: Path,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> List[Tuple[VideoDisc, Path]]:
+        # Doesn't really use dd, but the effect is the same.  Otherwise we could
+        # dd into a UDF image, mount that and do the copy from the image.  But
+        # that's more I/O and therefore much longer time.
+
+        MountPoint = Device.mount()
+
+        XorrISOFS = Xorrisofs(
+            self._Config,
+            self._Config.getXorrisofsCommand(),
+            TempDir,
+        )
+
+        ISOPath = XorrISOFS.createFrom(MountPoint, '.isx')
+
+        Device.umount()
+
+        # Copy the created image to the rip location.
+        RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
+        RippedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(ISOPath, RippedPath)
+
+        assert RippedPath.exists()
+        assert RippedPath.is_file()
+
+        return RippedPath
+
+    def _ripUDF(
+            self,
+            Device: OpticalDrive,
+            Disc: VideoDisc,
+            TempDir: Path,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
+        Num512ByteSectors = int(
+            utils.captureCommand(
+                f'/sbin/blockdev --getsz {Device.path}'
+            )
+        )
+
+        BlockSize = int(
+            utils.captureCommand(
+                f'/sbin/blockdev --getbsz {Device.path}'
+            )
+        )
+
+        NumBytes = Num512ByteSectors * 512
+
+        assert NumBytes % BlockSize == 0
+
+        NumBlocks = NumBytes // BlockSize
+
+        UDFPath = TempDir / 'backup.udf'
+
+        Cmd = [
+            self._DD,
+            f'if={Device.path}',
+            f'of={str(UDFPath)}',
+            f'bs={BlockSize}',
+            f'count={NumBlocks}',
+            'status=progress'
+        ]
+        subprocess.run(Cmd)
+
+        RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
+        RippedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy(UDFPath, RippedPath)
+
+        assert RippedPath.exists()
         return RippedPath
 
     def rip(
@@ -344,37 +446,28 @@ class DDRipper(VideoRipper):
                 utils.yesno('Disc already ripped, rip again')):
                 return []
 
-            Num512ByteSectors = int(
-                utils.captureCommand(
-                    f'/sbin/blockdev --getsz {Device.path}'
-                )
-            )
-
-            BlockSize = int(
-                utils.captureCommand(
-                    f'/sbin/blockdev --getbsz {Device.path}'
-                )
-            )
-
-            NumBytes = Num512ByteSectors * 512
-
-            assert NumBytes % BlockSize == 0
-
-            NumBlocks = NumBytes // BlockSize
-
-            RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
-
-            Cmd = [
-                self._DD,
-                f'if={Device.path}',
-                f'of={str(RippedPath)}',
-                f'bs={BlockSize}',
-                f'count={NumBlocks}',
-                'status=progress'
-            ]
-            subprocess.run(Cmd)
-
-            assert RippedPath.exists()
+            match self._RipMode:
+                case 'iso':
+                    RippedPath = self._ripISO(
+                        Device,
+                        Disc,
+                        self._TempDir,
+                        Archiver,
+                        ArchiveTranscoder,
+                    )
+                case 'udf':
+                    RippedPath = self._ripUDF(
+                        Device,
+                        Disc,
+                        self._TempDir,
+                        Archiver,
+                        ArchiveTranscoder,
+                    )
+                case _:
+                    raise RuntimeError(
+                        f'Unsupported rip mode '
+                        f'{self._RipMode}'
+                    )
 
             return [(Disc, RippedPath)]
 

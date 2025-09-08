@@ -271,8 +271,15 @@ def test_bd_tag(
         ToolConfig,
         DefaultCDDrive,
         DefaultBD,
+        DefaultMakeMKVTree,
         PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
 ):
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
+
     DefaultMakeMKVConConfig = ToolConfig(
         {
             'video': {
@@ -280,6 +287,7 @@ def test_bd_tag(
                 'archive_mode': ArchiveMode,
                 'archive_transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
             }
         }
     )
@@ -289,9 +297,11 @@ def test_bd_tag(
     Transcoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
-    ArchivedDiscs = Archiver.archive(
-        DefaultCDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
-    )
+    with TemporaryDirectory() as TempDir:
+        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        ArchivedDiscs = Archiver.archive(
+            DefaultCDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
         TranscodedPath = Transcoder.transcode(
