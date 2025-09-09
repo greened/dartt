@@ -48,27 +48,47 @@ def config_gen_test_product(TestValues: Dict[str, List]) -> List[List]:
     # This is like a Cartesian product if each of the other lists not being
     # iterated were size one.
 
+    NameList = [Name for Name in TestValues.keys()]
+    ValuesList = [
+        Values for Values in map(lambda Name: TestValues[Name], NameList)
+    ]
+
+    print(f'NameList: {NameList}')
+    print(f'ValuesList: {ValuesList}')
     OuterResult = []
-    for Name, Values in TestValues.items():
-        for Value in Values:
-            InnerResult = ()
-            for OtherName, OtherValues in TestValues.items():
-                if OtherName != Name:
-                    # By default, just take the first value, only vary the outer
-                    # value.
-                    OtherValue = OtherValues[0]
-                    if ((Name == 'archive_mode' or Name == 'rip_mode') and
-                        (OtherName == 'video_archiver' or
-                         OtherName == 'video_ripper')):
-                        # Testing modes only makes sense with makemkvcon.
-                        OtherValue = ('makemkvcon', 'makemkvcon')
-                    print(f'Appending other inner {OtherName}: {OtherValue}')
-                    InnerResult += OtherValue
-                else:
-                    print(f'Appending this inner {Name}: {Value}')
-                    InnerResult += Value
-            print(f'Appending outer: {InnerResult}')
-            OuterResult.append(InnerResult)
+
+    def singleElementLists(ValuesList: list):
+        return [list((Values[0],)) for Values in ValuesList]
+
+    for Num, Name in enumerate(NameList):
+        BeforeNames = NameList[:Num]
+        Before = singleElementLists(ValuesList[:Num])
+        print(f'BeforeNames: {BeforeNames}')
+        print(f'Before: {Before}')
+        Values = ValuesList[Num]
+        print(f'Name: {Name} {Num}')
+        print(f'Values: {Values}')
+        AfterNames = NameList[Num+1:]
+        After = singleElementLists(ValuesList[Num+1:])
+        print(f'AfterNames: {AfterNames}')
+        print(f'After: {After}')
+
+        TestValues = Before
+        TestValues.append(Values)
+        TestValues += After
+
+        print(f'TestValues: {TestValues}')
+
+        Product = [Combo for Combo in itertools.product(*TestValues)]
+        print(f'Product: {Product}')
+
+        TestSet = list()
+        for OuterTuple in Product:
+            TestVector = [Element for Tuple in OuterTuple for Element in Tuple]
+            TestSet.append(TestVector)
+        print(f'TestSet: {TestSet}')
+
+        OuterResult += TestSet
 
     print(f'OuterResult: {OuterResult}')
     return OuterResult
