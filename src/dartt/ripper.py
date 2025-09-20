@@ -34,6 +34,7 @@ from dartt.archiver import AudioArchiver, VideoArchiver
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.makemkvcon import MakeMKVCon
 from dartt.mkudffs import Mkudffs
 from dartt.optical import OpticalDrive
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
@@ -272,18 +273,11 @@ class MakeMKVConRipper(VideoRipper):
 
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
-            MakeMKVOutput = self._TempDir / 'backup_dir'
-            Cmd = [
-                self._MakeMKVCon,
-                f'backup',
-                f'--decrypt',
-                f'disc:{Device.path}',
-                f'{MakeMKVOutput}',
-            ]
-            subprocess.run(Cmd)
+            MakeMKVConCmd = MakeMKVCon(
+                self._Config, self._MakeMKVCon, self._TempDir
+            )
+            MakeMKVOutput = MakeMKVConCmd.backupFromDisc(Device, Disc)
 
-            assert MakeMKVOutput.exists()
-            assert MakeMKVOutput.is_dir()
             assert (MakeMKVOutput / 'BDMV').exists()
             assert (MakeMKVOutput / 'BDMV').is_dir()
             assert (MakeMKVOutput / 'CERTIFICATE').exists()

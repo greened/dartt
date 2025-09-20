@@ -33,6 +33,7 @@ from typing import List, Optional, Tuple
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.makemkvcon import MakeMKVCon
 from dartt.mkudffs import Mkudffs
 import dartt.optical as optical
 from dartt.xorrisofs import Xorrisofs
@@ -600,85 +601,76 @@ class MakeMKVConArchiver(VideoArchiver):
             Tagger,
     ) -> List[Tuple[VideoDisc, Path]]:
         with TemporaryDirectory(dir=TempPath) as TempDir:
-            with chdir(TempDir):
-                ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
-                if ArchivedPath.exists():
-                    if not utils.yesno('Disc already archived, archive again'):
-                        return []
+            ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+            if ArchivedPath.exists():
+                if not utils.yesno('Disc already archived, archive again'):
+                    return []
 
-                    if ArchivedPath.is_dir():
-                        shutil.rmtree(ArchivedPath)
-                    else:
-                        ArchivedPath.unlink()
+                if ArchivedPath.is_dir():
+                    shutil.rmtree(ArchivedPath)
+                else:
+                    ArchivedPath.unlink()
 
-                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
+            ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
-                OutputDir = Path(TempDir) / 'backup'
+            MakeMKVConCmd = MakeMKVCon(
+                self._Config, self._MakeMKVCon, Path(TempDir)
+            )
 
-                Cmd = [
-                    self._MakeMKVCon,
-                    f'backup',
-                    f'--decrypt',
-                    f'disc:{Device.path}',
-                    f'{OutputDir}',
-                ]
-                subprocess.run(Cmd)
+            OutputDir = MakeMKVConCmd.backupFromDisc(Device, Disc)
 
-                assert OutputDir.exists()
-                assert OutputDir.is_dir()
+            match self._ArchiveMode:
+                case 'directory':
+                    shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
+                    assert ArchivedPath.exists()
+                    assert ArchivedPath.is_dir()
+                    assert (ArchivedPath / 'BDMV').exists()
+                    assert (ArchivedPath / 'BDMV').is_dir()
+                    assert (ArchivedPath / 'CERTIFICATE').exists()
+                    assert (ArchivedPath / 'CERTIFICATE').is_dir()
+                    assert (ArchivedPath / 'MAKEMKV').exists()
+                    assert (ArchivedPath / 'MAKEMKV').is_dir()
 
-                match self._ArchiveMode:
-                    case 'directory':
-                        shutil.copytree(OutputDir, ArchivedPath, symlinks=True)
-                        assert ArchivedPath.exists()
-                        assert ArchivedPath.is_dir()
-                        assert (ArchivedPath / 'BDMV').exists()
-                        assert (ArchivedPath / 'BDMV').is_dir()
-                        assert (ArchivedPath / 'CERTIFICATE').exists()
-                        assert (ArchivedPath / 'CERTIFICATE').is_dir()
-                        assert (ArchivedPath / 'MAKEMKV').exists()
-                        assert (ArchivedPath / 'MAKEMKV').is_dir()
+                case 'iso':
+                    XorrISOFS = Xorrisofs(
+                        self._Config,
+                        self._Config.getXorrisofsCommand(),
+                        Path(TempDir),
+                    )
 
-                    case 'iso':
-                        XorrISOFS = Xorrisofs(
-                            self._Config,
-                            self._Config.getXorrisofsCommand(),
-                            Path(TempDir),
-                        )
+                    ISOPath = XorrISOFS.createFrom(OutputDir)
+                    assert ISOPath.exists()
+                    assert ISOPath.is_file()
 
-                        ISOPath = XorrISOFS.createFrom(OutputDir)
-                        assert ISOPath.exists()
-                        assert ISOPath.is_file()
+                    # Copy the created image to the archive location.
+                    shutil.copy(ISOPath, ArchivedPath)
 
-                        # Copy the created image to the archive location.
-                        shutil.copy(ISOPath, ArchivedPath)
+                    assert ArchivedPath.exists()
+                    assert ArchivedPath.is_file()
 
-                        assert ArchivedPath.exists()
-                        assert ArchivedPath.is_file()
+                case 'udf':
+                    MkUDFFS = Mkudffs(
+                        self._Config,
+                        self._Config.getMkudffsCommand(),
+                        Path(TempDir),
+                    )
 
-                    case 'udf':
-                        MkUDFFS = Mkudffs(
-                            self._Config,
-                            self._Config.getMkudffsCommand(),
-                            Path(TempDir),
-                        )
+                    UDFPath = MkUDFFS.createFrom(OutputDir)
+                    assert UDFPath.exists()
+                    assert UDFPath.is_file()
 
-                        UDFPath = MkUDFFS.createFrom(OutputDir)
-                        assert UDFPath.exists()
-                        assert UDFPath.is_file()
+                    # Copy the created image to the archive location.
+                    shutil.copy(UDFPath, ArchivedPath)
 
-                        # Copy the created image to the archive location.
-                        shutil.copy(UDFPath, ArchivedPath)
+                    assert ArchivedPath.exists()
+                    assert ArchivedPath.is_file()
 
-                        assert ArchivedPath.exists()
-                        assert ArchivedPath.is_file()
+                case _:
+                    raise RuntimeError(
+                        f'Unsupported archive mode {self._ArchiveMode}'
+                    )
 
-                    case _:
-                        raise RuntimeError(
-                            f'Unsupported archive mode {self._ArchiveMode}'
-                        )
-
-                return [(Disc, ArchivedPath)]
+            return [(Disc, ArchivedPath)]
 
 
 def createAudioArchiverFromType(Config: config.Config, ArchiverType: str):
