@@ -1373,12 +1373,15 @@ def getExpectedAudioArchivedDiscPath(
 
 
 def getExpectedVideoDDArchivedPath(
-            Config: config.Config,
-            Disc: VideoDisc,
-            Archiver: VideoArchiver,
-            ArchiveTranscoder: VideoTranscoder,
+        Config: config.Config,
+        Disc: VideoDisc,
+        Archiver: VideoArchiver,
+        ArchiveTranscoder: VideoTranscoder,
     ) -> Path:
-    ArchivePath = Path(Config.getVideoArchiveDir())
+    ArchivePath = (
+        Path(Config.getTVArchiveDir()) if Disc.isTV()
+        else Path(Config.getMovieArchiveDir())
+    )
 
     Name, Season = Disc.getNameAndSeason()
 
@@ -1408,7 +1411,10 @@ def getExpectedVideoMakeMKVConArchivedPath(
         ArchiveMode: str,
         ArchiveTranscoder: VideoTranscoder,
 ) -> Path:
-    ArchivePath = Path(Config.getVideoArchiveDir())
+    ArchivePath = (
+        Path(Config.getTVArchiveDir()) if Disc.isTV()
+        else Path(Config.getMovieArchiveDir())
+    )
 
     Name, Season = Disc.getNameAndSeason()
 
@@ -1545,9 +1551,15 @@ def getExpectedVideoTranscodedPath(
         Transcoder: VideoTranscoder,
 ) -> Path:
     Base = (
-        Path(Config.getVideoArchiveDir())
-        if Transcoder == ArchiveTranscoder
-        else Path(Config.getVideoTranscodeDir())
+        (
+            Path(Config.getTVArchiveDir()) if Disc.isTV()
+            else Path(Config.getMovieArchiveDir())
+        ) if Transcoder == ArchiveTranscoder
+        else
+        (
+            Path(Config.getTVTranscodeDir()) if Disc.isTV()
+            else Path(Config.getMovieTranscodeDir())
+        )
     )
 
     Name, Season = Disc.getNameAndSeason()
@@ -1616,12 +1628,14 @@ def getExpectedBDInfoDict(
 
     Info = {
         'type': 'bluray',
+        'content': 'movie',
         'name': Name,
         'num': str(Disc.getNum()),
     }
 
     if Season:
         Info['season'] = Season
+        Info['content'] = 'tv'
 
     return Info
 
@@ -1633,9 +1647,9 @@ def getExpectedBDInfoPath(
 
     Name, Season = Disc.getNameAndSeason()
 
+    Base = Config.getTVArchiveDir() if Disc.isTV() else Config.getMovieArchiveDir()
     Result = (
-        Path(Config.getVideoArchiveDir()) /
-        f'{utils.sanitizeFilename(Name)}'
+        Path(Base) / f'{utils.sanitizeFilename(Name)}'
     )
 
     if Season:

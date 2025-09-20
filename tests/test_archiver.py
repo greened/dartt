@@ -562,8 +562,6 @@ def test_bd_dd_archive(
     ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
     Tagger = NullVideoTagger(DefaultDDConfig)
 
-    ArchivePath = Path(DefaultDDConfig.getVideoArchiveDir())
-
     ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
         DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
     )
@@ -760,8 +758,6 @@ def test_bd_makemkvcon_archive(
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
     ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
-
-    ArchivePath = Path(DefaultMakeMKVConConfig.getVideoArchiveDir())
 
     ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
         DefaultMakeMKVConConfig,

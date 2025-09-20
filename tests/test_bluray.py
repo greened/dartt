@@ -101,6 +101,8 @@ def test_bluray_get_name_and_season(
 
     assert Name == ExpectedName
     assert Season == ExpectedSeason
+    if Season:
+        assert Disc.isTV()
 
 
 @pytest.mark.parametrize(
@@ -139,6 +141,8 @@ def test_bluray_get_name_and_season_no_metadata(
 
         assert Name == ExpectedName
         assert Season == ExpectedSeason
+        if Season:
+            assert Disc.isTV()
 
         # Test that we don't have to input again.
 
@@ -146,6 +150,8 @@ def test_bluray_get_name_and_season_no_metadata(
 
         assert Name2 == ExpectedName
         assert Season2 == ExpectedSeason
+        if Season2:
+            assert Disc.isTV()
 
 
 def test_get_disc_info(

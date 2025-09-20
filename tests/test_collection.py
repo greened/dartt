@@ -131,11 +131,15 @@ def test_audio_collection(
 def test_video_collection(
         monkeypatch,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
         DefaultMusicBrainz,
         PatchedDefaultArchiveSubprocess,
 ):
-    ExpectedDiscInfos = [common.getExpectedBDInfoDict(DefaultBD)]
+    ExpectedDiscInfos = [
+        common.getExpectedBDInfoDict(TVBD),
+        common.getExpectedBDInfoDict(MovieBD),
+    ]
 
     def checkCollection(Coll, ExpectedDiscInfos):
         for VideoDisc, ExpectedDiscInfo in zip(
@@ -153,7 +157,8 @@ def test_video_collection(
             assert DiscInfoMap == ExpectedDiscInfo
 
     Coll = Collection(DefaultConfig, DefaultMusicBrainz)
-    Coll.addDisc(DefaultBD)
+    Coll.addDisc(TVBD)
+    Coll.addDisc(MovieBD)
     checkCollection(Coll, ExpectedDiscInfos)
 
     # See if we read the cache properly.

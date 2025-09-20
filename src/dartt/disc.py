@@ -122,6 +122,10 @@ class VideoDisc(Disc):
         pass
 
     @abstractmethod
+    def isTV(self) -> bool:
+        pass
+
+    @abstractmethod
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
         pass
 

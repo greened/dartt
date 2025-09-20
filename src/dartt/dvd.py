@@ -35,13 +35,20 @@ class DVD(disc.VideoDisc):
         super().__init__()
 
     def getID(self) -> str:
+        # TODO
         return ''
 
     def getNameAndSeason(self) -> Tuple[str, Optional[str]]:
+        # TODO
         return ('', None)
 
     def getNum(self) -> int:
+        # TODO
         return 0
+
+    def isTV(self) -> bool:
+        # TODO
+        return False
 
     def getArchiver(self, Config: config.Config):
         Archiver = ripper.createVideoArchiver(Config)

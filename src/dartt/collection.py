@@ -175,21 +175,24 @@ class Collection:
 
 
     def _getVideoDiscCachePaths(self):
-        VideoArchiveDir = Path(self._Config.getVideoArchiveDir())
-        for Root, Dirs, Files in VideoArchiveDir.walk():
-            DiscInfoFile = None
-            for File in Files:
-                if File == "discinfo.toml":
-                    assert not DiscInfoFile, "Multiple discinfo files"
-                    DiscInfoFile = File
+        for VideoArchiveDir in [
+                Path(self._Config.getTVArchiveDir()),
+                Path(self._Config.getMovieArchiveDir()),
+        ]:
+            for Root, Dirs, Files in VideoArchiveDir.walk():
+                DiscInfoFile = None
+                for File in Files:
+                    if File == "discinfo.toml":
+                        assert not DiscInfoFile, "Multiple discinfo files"
+                        DiscInfoFile = File
 
-            DiscInfoFile = Root / DiscInfoFile if DiscInfoFile else None
+                DiscInfoFile = Root / DiscInfoFile if DiscInfoFile else None
 
-            if DiscInfoFile:
-                logging.debug(f'Found discinfo cache file: {DiscInfoFile}')
+                if DiscInfoFile:
+                    logging.debug(f'Found discinfo cache file: {DiscInfoFile}')
 
-            if DiscInfoFile:
-                yield DiscInfoFile
+                if DiscInfoFile:
+                    yield DiscInfoFile
 
 
     def _getVideoDiscCacheMap(self, File: Path) -> dict:

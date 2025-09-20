@@ -430,9 +430,15 @@ class LinkVideoTranscoder(VideoTranscoder):
             self, Disc: VideoDisc, Archiver, ArchiveTranscoder
     ) -> Path:
         Base = (
-            Path(self._Config.getVideoArchiveDir())
-            if Transcoder == ArchiveTranscoder
-            else Path(self._Config.getVideoTranscodeDir())
+            (
+                Path(self._Config.getTVArchiveDir()) if Disc.isTV()
+                else Path(self._Config.getMovieArchiveDir())
+            ) if Transcoder == ArchiveTranscoder
+            else
+            (
+                Path(self._Config.getTVTranscodeDir()) if Disc.isTV()
+                else Path(self._Config.getMovieTranscodeDir())
+            )
         )
 
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
@@ -495,9 +501,15 @@ class CopyVideoTranscoder(VideoTranscoder):
 
     def getTranscodedPath(self, Disc: VideoDisc, Archiver, ArchiveTranscoder):
         Base = (
-            Path(self._Config.getVideoArchiveDir())
-            if Transcoder == ArchiveTranscoder
-            else Path(self._Config.getVideoTranscodeDir())
+            (
+                Path(self._Config.getTVArchiveDir()) if Disc.isTV()
+                else Path(self._Config.getMovieArchiveDir())
+            ) if Transcoder == ArchiveTranscoder
+            else
+            (
+                Path(self._Config.getTVTranscodeDir()) if Disc.isTV()
+                else Path(self._Config.getMovieTranscodeDir())
+            )
         )
 
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)

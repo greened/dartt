@@ -150,7 +150,8 @@ class VideoArchiver(Archiver):
             Config: config.Config
     ):
         super().__init__(Config)
-        self._ArchivePath = Path(Config.getVideoArchiveDir())
+        self._TVArchivePath = Path(Config.getTVArchiveDir())
+        self._MovieArchivePath = Path(Config.getMovieArchiveDir())
 
     @abstractmethod
     def getArchivedPath(
@@ -379,7 +380,6 @@ class DDArchiver(VideoArchiver):
     ):
         super().__init__(Config)
         self._DD = Config.getVideoArchiverCommand()
-        self._ArchivePath = Path(Config.getVideoArchiveDir())
 
     def getFileExtension(
             self, ArchiveTranscoder
@@ -401,7 +401,8 @@ class DDArchiver(VideoArchiver):
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
-        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+        Base = self._TVArchivePath if Disc.isTV() else self._MovieArchivePath
+        Result = Base / f'{utils.sanitizeFilename(Name)}'
 
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
@@ -543,7 +544,6 @@ class MakeMKVConArchiver(VideoArchiver):
         super().__init__(Config)
         self._Config = Config
         self._MakeMKVCon = Config.getVideoArchiverCommand()
-        self._ArchivePath = Path(Config.getVideoArchiveDir())
         self._ArchiveMode = Config.getVideoArchiveMode()
         match self._ArchiveMode:
             case 'iso':
@@ -578,7 +578,8 @@ class MakeMKVConArchiver(VideoArchiver):
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
-        Result = self._ArchivePath / f'{utils.sanitizeFilename(Name)}'
+        Base = self._TVArchivePath if Disc.isTV() else self._MovieArchivePath
+        Result = Base / f'{utils.sanitizeFilename(Name)}'
 
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'

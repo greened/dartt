@@ -257,9 +257,15 @@ def DefaultConfig(
             'archive_transcoder': '/usr/bin/cp',
             'ripper': '/usr/bing/makemkvcon',
             'rip_mode': 'directory',
-            'archive_output_dir': str(Path.home() / 'archive/video'),
+            'tv': {
+                'archive_output_dir': str(Path.home() / 'archive/video/tv'),
+                'transcode_output_dir': str(Path.home() / 'video/tv'),
+            },
+            'movie': {
+                'archive_output_dir': str(Path.home() / 'archive/video/movies'),
+                'transcode_output_dir': str(Path.home() / 'video/movies'),
+            },
             'transcoder': '/usr/bin/ln',
-            'transcode_output_dir': str(Path.home() / 'video'),
             'tagger': '',
         }
     }
@@ -309,19 +315,27 @@ def ToolConfig(
                 'archive_transcoder': '/usr/bin/cp',
                 'ripper': '/usr/bin/dd',
                 'rip_mode': 'udf',
-                'archive_output_dir': str(Path.home() / 'archive/video'),
+                'tv': {
+                    'archive_output_dir': str(Path.home() / 'archive/video/tv'),
+                    'transcode_output_dir': str(Path.home() / 'videos/tv'),
+                },
+                'movie': {
+                    'archive_output_dir': str(Path.home() / 'archive/video/movies'),
+                    'transcode_output_dir': str(Path.home() / 'videos/movies'),
+                },
                 'transcoder': '/usr/bin/ln',
-                'transcode_output_dir': str(Path.home() / 'videos'),
                 'tagger': '',
             }
         }
 
-        for key, value in ToolDict.items():
-            if isinstance(value, dict):
-                for vkey, vvalue in value.items():
-                    DefaultConfig[key][vkey] = vvalue
-                continue
-            DefaultConfig[key] = value
+        def replaceValues(ToolDict, DefaultDict):
+            for Key, Value in ToolDict.items():
+                if isinstance(Value, dict):
+                    replaceValues(Value, DefaultDict[Key])
+                    continue
+                DefaultDict[Key] = Value
+
+        replaceValues(ToolDict, DefaultConfig)
 
         return ConfigFactory(DefaultConfig)
 
@@ -424,6 +438,30 @@ def DefaultBDTree(
 
     """
     return BDTreeFactory()
+
+
+@pytest.fixture
+def TVBDTree(
+        BDTreeFactory
+) -> common.MockBDTree:
+    """Return a MockBDTree object for tv episodes.
+
+    :returns: A MockBDTree object with test data.
+
+    """
+    return BDTreeFactory()
+
+
+@pytest.fixture
+def MovieBDTree(
+        BDTreeFactory
+) -> common.MockBDTree:
+    """Return a MockBDTree object for movies.
+
+    :returns: A MockBDTree object with test data.
+
+    """
+    return BDTreeFactory(SepChar='', Suffix='')
 
 
 @pytest.fixture
@@ -984,6 +1022,38 @@ def DefaultBD(
 
     """
     return BDFactory(DefaultBDTree)
+
+
+@pytest.fixture
+def TVBD(
+        BDFactory,
+        TVBDTree,
+) -> BluRay:
+    """Generate a default BluRay object for tv episodes.
+
+    :param BDFactory: A factory to create BluRay objects.
+    :param TVBDTree: Default disc data to use.
+
+    :returns: A BluRay object containing default test data.
+
+    """
+    return BDFactory(TVBDTree)
+
+
+@pytest.fixture
+def MovieBD(
+        BDFactory,
+        MovieBDTree,
+) -> BluRay:
+    """Generate a default BluRay object for movies.
+
+    :param BDFactory: A factory to create BluRay objects.
+    :param TVBDTree: Default disc data to use.
+
+    :returns: A BluRay object containing default test data.
+
+    """
+    return BDFactory(MovieBDTree)
 
 
 @pytest.fixture

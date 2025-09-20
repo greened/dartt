@@ -82,6 +82,11 @@ class BluRay(disc.VideoDisc):
         SetNum = Title.get('di:setNumber', 1)
         return SetNum
 
+    def isTV(self) -> bool:
+        """Return whether the disc content is television."""
+        Name, Season = self.getNameAndSeason()
+        return Season is not None
+
     def getArchiver(self, Config: config.Config):
         Archiver = archiver.createVideoArchiver(Config)
         return Archiver
@@ -108,12 +113,14 @@ class BluRay(disc.VideoDisc):
 
         DiscInfo = {
             'type': 'bluray',
+            'content': 'movie',
             'name': Name,
             'num': Num
         }
 
         if Season:
             DiscInfo['season'] = Season
+            DiscInfo['content'] = 'tv'
 
         return DiscInfo
 
@@ -121,10 +128,11 @@ class BluRay(disc.VideoDisc):
         # TODO: Make configurable.
         Name, Season = self.getNameAndSeason()
 
-        Result = (
-            Path(Config.getVideoArchiveDir()) /
-            f'{utils.sanitizeFilename(Name)}'
+        Base = (
+            Path(Config.getTVArchiveDir()) if self.isTV()
+            else Path(Config.getMovieArchiveDir())
         )
+        Result = Base / f'{utils.sanitizeFilename(Name)}'
 
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'

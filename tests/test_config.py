@@ -126,13 +126,19 @@ def ConfigDict(
         'video': {
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
-            'archive_output_dir': '/home/me/archive/video',
+            'tv': {
+                'archive_output_dir': '/home/me/archive/video/tv',
+                'transcode_output_dir': '/home/me/video/tv',
+            },
+            'movie': {
+                'archive_output_dir': '/home/me/archive/video/movies',
+                'transcode_output_dir': '/home/me/video/movies',
+            },
             'archive_transcoder': '/usr/bin/cp',
             'archive_mode': 'udf',
             'ripper': '/usr/bin/makemkvcon',
             'rip_mode': 'directory',
             'transcoder': '/usr/bin/ln',
-            'transcode_output_dir': '/home/me/video',
             'tagger': '',
         }
     }
@@ -158,13 +164,15 @@ def ConfigInputSequence(
         '',  # Default audio tagger
         '1',  # dd video archiver
         '',  # default video archive transcoder
-        '',  # Default video archive path
+        '',  # Default video archive tv path
+        '',  # Default video archive movie path
         '',  # default video archive mode
         '',  # Default video ripper
         '',  # Default video rip mode
         '',  # Default video transcoder
         getValueKey('High', Config.qualities()), # Video quality
-        '',  # Default video transcode path
+        '',  # Default video transcode tv path
+        '',  # Default video transcode movie path
         # '',  # No ask about video tagger
     ]
 
@@ -188,9 +196,11 @@ def ConfigInputSequence(
     'VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,'
     'Xorrisofs, Mkudffs, VideoArchiveMode, VideoRipMode,'
     'VideoRipper, ExpectedVideoRipper,'
-    'VideoArchiveSubpath, ExpectedVideoArchiveSubpath,'
+    'TVArchiveSubpath, ExpectedTVArchiveSubpath,'
+    'MovieArchiveSubpath, ExpectedMovieArchiveSubpath,'
     'VideoTranscoder, ExpectedVideoTranscoder,'
-    'VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,'
+    'TVTranscodeSubpath, ExpectedTVTranscodeSubpath,'
+    'MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,'
     'VideoTagger, ExpectedVideoTagger,',
 
     config_gen_test_product(
@@ -303,10 +313,15 @@ def ConfigInputSequence(
                 [ (Ripper, Ripper) for Ripper in Config.videoRippers() ]
             ),
             # Video archive
-            'video_archive_subpath': [
-                ('', str(Config.defaultVideoArchiveSubpath())),
-                (str(Config.defaultVideoArchiveSubpath()),
-                 str(Config.defaultVideoArchiveSubpath()))
+            'video_archive_tv_subpath': [
+                ('', str(Config.defaultTVArchiveSubpath())),
+                (str(Config.defaultTVArchiveSubpath()),
+                 str(Config.defaultTVArchiveSubpath()))
+            ],
+            'video_archive_movie_subpath': [
+                ('', str(Config.defaultMovieArchiveSubpath())),
+                (str(Config.defaultMovieArchiveSubpath()),
+                 str(Config.defaultMovieArchiveSubpath()))
             ],
             # Video transcoder
             'video_transcoder': (
@@ -314,10 +329,15 @@ def ConfigInputSequence(
                 [ (Coder, Coder) for Coder in Config.videoTranscoders() ]
             ),
             # Video transcode subpath
-            'video_transcode_subpath': [
-                ('', str(Config.defaultVideoTranscodeSubpath())),
-                (str(Config.defaultVideoTranscodeSubpath()),
-                 str(Config.defaultVideoTranscodeSubpath()))
+            'tv_transcode_subpath': [
+                ('', str(Config.defaultTVTranscodeSubpath())),
+                (str(Config.defaultTVTranscodeSubpath()),
+                 str(Config.defaultTVTranscodeSubpath()))
+            ],
+            'movie_transcode_subpath': [
+                ('', str(Config.defaultMovieTranscodeSubpath())),
+                (str(Config.defaultMovieTranscodeSubpath()),
+                 str(Config.defaultMovieTranscodeSubpath()))
             ],
             # Video tagger
             'video_tagger': (
@@ -354,9 +374,11 @@ def test_config_gen(
         VideoArchiveTranscoder, ExpectedVideoArchiveTranscoder,
         Xorrisofs, Mkudffs, VideoArchiveMode, VideoRipMode,
         VideoRipper, ExpectedVideoRipper,
-        VideoArchiveSubpath, ExpectedVideoArchiveSubpath,
+        TVArchiveSubpath, ExpectedTVArchiveSubpath,
+        MovieArchiveSubpath, ExpectedMovieArchiveSubpath,
         VideoTranscoder, ExpectedVideoTranscoder,
-        VideoTranscodeSubpath, ExpectedVideoTranscodeSubpath,
+        TVTranscodeSubpath, ExpectedTVTranscodeSubpath,
+        MovieTranscodeSubpath, ExpectedMovieTranscodeSubpath,
         VideoTagger, ExpectedVideoTagger,
 ):
     Excludes = []
@@ -547,8 +569,8 @@ def test_config_gen(
                 getValueKey(VideoArchiver, Config.videoArchivers()),
                 getValueKey(VideoArchiveTranscoder,
                             Config.videoArchiveTranscoders()),
-                defaultInputOrPath(VideoArchiveSubpath),
-
+                defaultInputOrPath(TVArchiveSubpath),
+                defaultInputOrPath(MovieArchiveSubpath),
             ] + VideoArchiveModeInput +
             [
                 getValueKey(VideoRipper, Config.videoRippers()),
@@ -557,7 +579,8 @@ def test_config_gen(
             [
                 getValueKey(VideoTranscoder, Config.videoTranscoders()),
                 getValueKey(VideoQuality, Config.qualities()),
-                defaultInputOrPath(VideoTranscodeSubpath),
+                defaultInputOrPath(TVTranscodeSubpath),
+                defaultInputOrPath(MovieTranscodeSubpath),
                 getValueKey(VideoTagger, Config.videoTaggers()),
             ]
         )
@@ -597,13 +620,19 @@ def test_config_gen(
                 'archive_transcoder': str(
                     sh.which(ExpectedVideoArchiveTranscoder)
                 ).strip(),
-                'archive_output_dir': str(BaseOutputDir / ExpectedVideoArchiveSubpath),
+                'tv': {
+                    'archive_output_dir': str(BaseOutputDir / ExpectedTVArchiveSubpath),
+                    'transcode_output_dir': str(BaseOutputDir / ExpectedTVTranscodeSubpath),
+                },
+                'movie': {
+                    'archive_output_dir': str(BaseOutputDir / ExpectedMovieArchiveSubpath),
+                    'transcode_output_dir': str(BaseOutputDir / ExpectedMovieTranscodeSubpath),
+                },
                 'archive_mode': ExpectedVideoArchiveMode,
                 'ripper': str(sh.which(ExpectedVideoRipper)).strip(),
                 'rip_mode': ExpectedVideoRipMode,
                 'transcoder': str(sh.which(ExpectedVideoTranscoder)).strip(),
                 'quality': ExpectedVideoQuality,
-                'transcode_output_dir': str(BaseOutputDir / ExpectedVideoTranscodeSubpath),
                 'tagger': '',
             },
         }
@@ -652,11 +681,17 @@ def test_config_dict(
             'quality': 'Low',
             'archiver': '/usr/bin/dd',
             'archive_transcoder': '/usr/bin/cp',
-            'archive_output_dir': '/home/me/archive/video',
+            'tv': {
+                'archive_output_dir': '/home/me/archive/video/tv',
+                'transcode_output_dir': '/home/me/video/tv',
+            },
+            'movie': {
+                'archive_output_dir': '/home/me/archive/video/movies',
+                'transcode_output_dir': '/home/me/video/movies',
+            },
             'archive_mode': 'udf',
             'ripper': '/usr/bin/makemkvcon',
             'transcoder': '/usr/bin/ln',
-            'transcode_output_dir': '/home/me/movies',
             'tagger': '',
         }
     }
@@ -757,11 +792,14 @@ def test_api(
         Path(DefaultConfig._items['video']['tagger']).name
     )
     ExpectedVideoTaggerCommand = DefaultConfig._items['video']['tagger']
-    ExpectedVideoArchiveDir = DefaultConfig._items['video']['archive_output_dir']
+    ExpectedTVArchiveDir = DefaultConfig._items['video']['tv']['archive_output_dir']
+    ExpectedMovieArchiveDir = DefaultConfig._items['video']['movie']['archive_output_dir']
     ExpectedVideoTaggerType = (
         Path(DefaultConfig._items['video']['tagger']).name
     )
     ExpectedVideoTaggerCommand = DefaultConfig._items['video']['tagger']
+    ExpectedTVTranscodeDir = DefaultConfig._items['video']['tv']['transcode_output_dir']
+    ExpectedMovieTranscodeDir = DefaultConfig._items['video']['movie']['transcode_output_dir']
     assert DefaultConfig.getVideoArchiverType() == ExpectedVideoArchiverType
     assert (
         DefaultConfig.getVideoArchiveTranscoderType() ==
@@ -775,9 +813,12 @@ def test_api(
     assert DefaultConfig.getVideoTranscoderCommand() == ExpectedVideoTranscoderCommand
     assert DefaultConfig.getVideoTaggerType() == ExpectedVideoTaggerType
     assert DefaultConfig.getVideoTaggerCommand() == ExpectedVideoTaggerCommand
-    assert DefaultConfig.getVideoArchiveDir() == ExpectedVideoArchiveDir
+    assert DefaultConfig.getTVArchiveDir() == ExpectedTVArchiveDir
+    assert DefaultConfig.getMovieArchiveDir() == ExpectedMovieArchiveDir
     assert DefaultConfig.getVideoTaggerType() == ExpectedVideoTaggerType
     assert DefaultConfig.getVideoTaggerCommand() == ExpectedVideoTaggerCommand
+    assert DefaultConfig.getTVTranscodeDir() == ExpectedTVTranscodeDir
+    assert DefaultConfig.getMovieTranscodeDir() == ExpectedMovieTranscodeDir
 
 
 def test_reconfig(
@@ -811,7 +852,7 @@ def test_reconfig(
 
         NewConfig.write(ConfigPath)
 
-        ConfigInputSequence[18] = '1'  # iso video rip mode
+        ConfigInputSequence[19] = '1'  # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -911,11 +952,17 @@ def test_partial_config_gen(
                 'quality': '',
                 'archiver': '',
                 'archive_transcoder': '',
-                'archive_output_dir': '',
+                'tv': {
+                    'archive_output_dir': '',
+                    'transcode_output_dir': '',
+                },
+                'movie': {
+                    'archive_output_dir': '',
+                    'transcode_output_dir': '',
+                },
                 'ripper': '',
                 'transcoder': '',
                 'tagger': '',
-                'transcode_output_dir': '',
                 'tagger': '',
                 'xorrisofs': str(sh.which('xorrisofs')).strip(),
                 'mkudffs': str(sh.which('mkudffs')).strip(),
@@ -973,7 +1020,7 @@ def test_reconfig_bad_default(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
-        ConfigInputSequence[18] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '1'    # iso video rip mode
         Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
@@ -1043,13 +1090,15 @@ def test_reconfig_bad_input(
                 '',  # Default audio tagger
                 '',  # Default video archiver
                 '',  # Default video archive transcoder
-                '',  # Default video archive path
+                '',  # Default video archive tv path
+                '',  # Default video archive movie path
                 '',  # Default video archive mode
                 '',  # Default video ripper
                 '1', # iso video rip mode
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
-                '',  # Default video transcode path
+                '',  # Default video transcode tv path
+                '',  # Default video transcode movie path
                 # '',  # No ask about video tagger
             ]
         )
@@ -1099,7 +1148,7 @@ def test_reconfig_missing_item(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
-        ConfigInputSequence[18] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '1'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -1123,18 +1172,24 @@ def test_reconfig_missing_item(
                 'quality',
                 'archiver',
                 'archive_transcoder',
-                'archive_output_dir',
                 'ripper',
                 'transcoder',
-                'transcode_output_dir',
                 'tagger'
             ]
         )
     ] + [
         ('audio', 'ripper_delay'),
         ('audio', 'ripper_args'),
+        ('audio', 'archive_output_dir'),
+        ('audio', 'transcode_output_dir'),
         ('video', 'archive_mode'),
         ('video', 'rip_mode'),
+        ('video', 'tv_archive_output_dir'),
+        ('video', 'movie_archive_output_dir'),
+        ('video', 'tv_transcode_output_dir'),
+        ('video', 'movie_transcode_output_dir'),
+        ('video', 'tv'),
+        ('video', 'movie'),
         (None, 'base_output_dir'),
     ]
 )
@@ -1176,7 +1231,14 @@ def test_reconfig_deleted_item(
 
     with monkeypatch.context() as M:
         if Type:
-            del ConfigDict[Type][Key]
+            if Key.startswith('tv_'):
+                Key = Key[3:]
+                del ConfigDict[Type]['tv'][Key]
+            elif Key.startswith('movie_'):
+                Key = Key[6:]
+                del ConfigDict[Type]['movie'][Key]
+            else:
+                del ConfigDict[Type][Key]
         else:
             del ConfigDict[Key]
 
@@ -1190,7 +1252,83 @@ def test_reconfig_deleted_item(
 
         NewConfig.write(ConfigPath)
 
-        ConfigInputSequence[18] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '1'    # iso video rip mode
+
+        Input = InputSequenceFactory(ConfigInputSequence)
+
+        def genInput(Prompt: str):
+            print(Prompt)
+            return Input.generateInput()
+
+        M.setattr('builtins.input', genInput)
+
+        NewConfig.reconfig()
+
+    assert NewConfig._items == NewConfigDict
+
+
+@pytest.mark.parametrize(
+    'Type,Key',
+    [
+        Tuple for Tuple in itertools.product(
+            ['video'],
+            [
+                'archive_output_dir',
+                'transcode_output_dir',
+            ]
+        )
+    ]
+)
+def test_reconfig_extra_item(
+        fs,
+        monkeypatch,
+        ConfigFactory,
+        ConfigDict,
+        InputSequenceFactory,
+        ConfigInputSequence,
+        PatchedWhichFactory,
+        Type,
+        Key,
+):
+    NewConfigDict = copy.deepcopy(ConfigDict)
+    NewConfigDict['audio']['quality'] = 'Low'
+    NewConfigDict['audio']['ripper_args'] = ['-o', '20']
+    NewConfigDict['audio']['ripper_delay'] = '5'
+    NewConfigDict['audio']['transcoder'] = (
+        '/usr/bin/flac' if Type == 'audio' and Key == 'transcoder'
+        else '/usr/bin/oggenc'
+    )
+    NewConfigDict['video']['quality'] = 'High'
+    NewConfigDict['video']['xorrisofs'] = '/usr/bin/xorrisofs'
+    NewConfigDict['video']['mkudffs'] = '/usr/bin/mkudffs'
+    NewConfigDict['video']['rip_mode'] = 'iso'
+    NewConfigDict['video']['transcoder'] = (
+        '/usr/bin/cp' if Type == 'video' and Key == 'transcoder'
+        else '/usr/bin/ln'
+    )
+
+    PatchedWhichFactory(Path('/usr'))
+
+    if Type is None and Key == 'base_output_dir':
+        BaseOutputDir = Path.home() / 'base'
+        BaseOutputDir.mkdir(parents=True)
+        ConfigInputSequence[2] = str(BaseOutputDir)
+        NewConfigDict['base_output_dir'] = str(BaseOutputDir)
+
+    with monkeypatch.context() as M:
+        ConfigDict[Type][Key] = 'value'
+
+        NewConfig = ConfigFactory(ConfigDict)
+
+        assert NewConfig._items == ConfigDict
+
+        ConfigPath = Path.home() / Config.defaultUserConfigSubpath()
+
+        ConfigPath.parent.mkdir(parents=True)
+
+        NewConfig.write(ConfigPath)
+
+        ConfigInputSequence[19] = '1'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 

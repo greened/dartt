@@ -306,14 +306,25 @@ class Config:
         return cls.videoRippers()[0]
 
     @classmethod
-    def defaultVideoArchiveSubpath(cls):
-        """ Return the default subpath under the base path for archived video.
+    def defaultTVArchiveSubpath(cls):
+        """Return the default subpath under the base path for archived tv
+        episodes.
 
         :param cls: The Config class
-        :returns: The default subpath for archived video
+        :returns: The default subpath for archived tv episodes
 
         """
-        return Path('archive') / 'video'
+        return Path('archive') / 'video' / 'tv'
+
+    @classmethod
+    def defaultMovieArchiveSubpath(cls):
+        """Return the default subpath under the base path for archived movies.
+
+        :param cls: The Config class
+        :returns: The default subpath for archived movies
+
+        """
+        return Path('archive') / 'video' / 'movies'
 
     @classmethod
     def videoTranscoders(cls):
@@ -336,15 +347,26 @@ class Config:
         return cls.videoTranscoders()[0]
 
     @classmethod
-    def defaultVideoTranscodeSubpath(cls):
+    def defaultTVTranscodeSubpath(cls):
         """Return the default subpath under the base path for transcoded
-        videos.
+        tv episodes.
 
         :param cls: The Config class
-        :returns: The default subpath for transcoded videos
+        :returns: The default subpath for transcoded tv episodes
 
         """
-        return Path('video')
+        return Path('video') / 'tv'
+
+    @classmethod
+    def defaultMovieTranscodeSubpath(cls):
+        """Return the default subpath under the base path for transcoded
+        movies.
+
+        :param cls: The Config class
+        :returns: The default subpath for transcoded movies
+
+        """
+        return Path('video') / 'movies'
 
     @classmethod
     def videoTaggers(cls):
@@ -549,11 +571,29 @@ class Config:
     def getVideoTaggerCommand(self) -> Optional[str]:
         return self._items['video'].get('tagger')
 
-    def getVideoArchiveDir(self) -> Optional[str]:
-        return self._items['video'].get('archive_output_dir')
+    def getTVArchiveDir(self) -> Optional[str]:
+        TV = self._items['video'].get('tv')
+        if not TV:
+            return None
+        return TV.get('archive_output_dir')
 
-    def getVideoTranscodeDir(self) -> Optional[str]:
-        return self._items['video'].get('transcode_output_dir')
+    def getMovieArchiveDir(self) -> Optional[str]:
+        Movie = self._items['video'].get('movie')
+        if not Movie:
+            return None
+        return Movie.get('archive_output_dir')
+
+    def getTVTranscodeDir(self) -> Optional[str]:
+        TV = self._items['video'].get('tv')
+        if not TV:
+            return None
+        return TV.get('transcode_output_dir')
+
+    def getMovieTranscodeDir(self) -> Optional[str]:
+        Movie = self._items['video'].get('movie')
+        if not Movie:
+            return None
+        return Movie.get('transcode_output_dir')
 
     def _update(self, ConfigPath):
         """Update the config file in the user's home directory.
@@ -789,15 +829,35 @@ class Config:
                     )[1]
                 )).strip()
 
-            DefaultVideoArchiveOutputDirectory = (
+            DefaultTVArchiveOutputDirectory = (
                 self._items['base_output_dir'] /
-                self.defaultVideoArchiveSubpath()
+                self.defaultTVArchiveSubpath()
             )
-            self._items['video']['archive_output_dir'] = (
+            TV = self._items['video'].get('tv')
+            if not TV:
+                TV = dict()
+                self._items['video']['tv'] = TV
+            TV['archive_output_dir'] = (
                 utils.query(
-                    'Video archive directory',
-                    (self.getVideoArchiveDir() or
-                     str(DefaultVideoArchiveOutputDirectory))
+                    'TV archive directory',
+                    (self.getTVArchiveDir() or
+                     str(DefaultTVArchiveOutputDirectory))
+                )
+            )
+
+            DefaultMovieArchiveOutputDirectory = (
+                self._items['base_output_dir'] /
+                self.defaultMovieArchiveSubpath()
+            )
+            Movie = self._items['video'].get('movie')
+            if not Movie:
+                Movie = dict()
+                self._items['video']['movie'] = Movie
+            Movie['archive_output_dir'] = (
+                utils.query(
+                    'Movie archive directory',
+                    (self.getMovieArchiveDir() or
+                     str(DefaultMovieArchiveOutputDirectory))
                 )
             )
 
@@ -913,12 +973,29 @@ class Config:
                 )[1]
             )
 
-            DefaultTranscodeDir = (Path(self._items['base_output_dir']) /
-                                   self.defaultVideoTranscodeSubpath())
-            self._items['video']['transcode_output_dir'] = (
+            DefaultTVTranscodeDir = (Path(self._items['base_output_dir']) /
+                                     self.defaultTVTranscodeSubpath())
+            TV = self._items['video'].get('tv')
+            if not TV:
+                TV = dict()
+                self._items['video']['tv'] = TV
+            TV['transcode_output_dir'] = (
                 utils.query(
-                    'Default transcode directory',
-                    self.getVideoTranscodeDir() or str(DefaultTranscodeDir)
+                    'Default TV transcode directory',
+                    self.getTVTranscodeDir() or str(DefaultTVTranscodeDir)
+                )
+            )
+
+            DefaultMovieTranscodeDir = (Path(self._items['base_output_dir']) /
+                                        self.defaultMovieTranscodeSubpath())
+            Movie = self._items['video'].get('movie')
+            if not Movie:
+                Movie = dict()
+                self._items['video']['movie'] = Movie
+            Movie['transcode_output_dir'] = (
+                utils.query(
+                    'Default movie transcode directory',
+                    self.getMovieTranscodeDir() or str(DefaultMovieTranscodeDir)
                 )
             )
 
@@ -937,6 +1014,25 @@ class Config:
             )).strip()
         else:
             self._items['video']['tagger'] = ''
+
+
+        RemovedItems = {
+            'video': {
+                'archive_output_dir': '',
+                'transcode_output_dir': '',
+            }
+        }
+
+        def removeOld(RemovedDict: dict, ConfigDict: dict):
+            for Key, Value in RemovedDict.items():
+                if isinstance(Value, dict):
+                    removeOld(Value, ConfigDict[Key])
+                    continue
+                assert Value == ''
+                if Key in ConfigDict:
+                    del ConfigDict[Key]
+
+        removeOld(RemovedItems, self._items)
 
         self.write(ConfigPath)
 
@@ -978,9 +1074,15 @@ class Config:
                 'archiver': '',
                 'archive_transcoder': '',
                 'ripper': '',
-                'archive_output_dir': '',
+                'tv': {
+                    'archive_output_dir': '',
+                    'transcode_output_dir': '',
+                },
+                'movie': {
+                    'archive_output_dir': '',
+                    'transcode_output_dir': '',
+                },
                 'transcoder': '',
-                'transcode_output_dir': '',
                 'tagger': '',
             }
         }
