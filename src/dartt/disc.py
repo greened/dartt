@@ -18,6 +18,8 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
 import discid
 import logging
@@ -54,10 +56,6 @@ class AudioTrack(Track):
 
     def __repr__(self) -> str:
         return f'{self.Number}. {self.Title} - {self.Artist}'
-
-class VideoTrack(Track):
-    def __init__(self, Config):
-        pass
 
 class Disc(ABC):
     def __init__(self):
@@ -111,9 +109,57 @@ class AudioDisc(Disc):
     def writeCue(self, CueFile: Path, AudioFile: Path):
         pass
 
+class VideoTrack(Track):
+    def __init__(
+            self,
+            Config: config.Config,
+            Disc,
+            Number: int,
+            DiscSourceFile: str,
+            RippedPath: Path
+    ):
+        self._Disc = Disc
+        self._Number = Number
+        self._DiscSourceFile = DiscSourceFile
+        self._RippedPath = RippedPath
+
+    @property
+    def Disc(self):
+        return self._Disc
+
+    @property
+    def Number(self) -> int:
+        return self._Number
+
+    @property
+    def Title(self) -> str:
+        return self._RippedPath.stem
+
+    @property
+    def SourceFile(self) -> str:
+        return self._DiscSourceFile
+
+    @property
+    def RippedPath(self) -> Path:
+        return self._RippedPath
+
+    def __repr__(self) -> str:
+        return f'{self.Number}. {self.Title} ({self.RippedPath})'
+
+    def __eq__(self, Other) -> bool:
+        return (
+            self.Disc == Other.Disc
+            and self.Number == Other.Number
+            and self.Title == Other.Title
+            and self.SourceFile == Other.SourceFile
+            and self.RippedPath == Other.RippedPath
+        )
+
+
 class VideoDisc(Disc):
     def __init__(self):
         super().__init__()
+        self._Tracks = list()
 
     def isAudio(self):
         return False
@@ -136,3 +182,9 @@ class VideoDisc(Disc):
     @abstractmethod
     def getDiscInfo(self) -> dict:
         pass
+
+    def getTracks(self) -> list[Tracks]:
+        return self._Tracks
+
+    def addTracks(self, Tracks: list[Tracks]):
+        self._Tracks += Tracks

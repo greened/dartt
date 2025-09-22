@@ -115,7 +115,7 @@ class BluRay(disc.VideoDisc):
             'type': 'bluray',
             'content': 'movie',
             'name': Name,
-            'num': Num
+            'num': Num,
         }
 
         if Season:

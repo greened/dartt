@@ -65,3 +65,33 @@ def test_backup(
         assert not DirCmp.diff_files
         assert not DirCmp.left_only
         assert not DirCmp.right_only
+
+
+def test_info(
+        fs,
+        DefaultConfig,
+        DefaultBDDrive,
+        DefaultBD,
+        DefaultMakeMKVTree,
+        PatchedUDisksCtlFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedDefaultMakeMKVConSubprocess,
+):
+    BD = common.MockBDTree()
+    UDF = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BD, UDF)
+
+    with TemporaryDirectory() as TempDir:
+        ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
+        DefaultMakeMKVTree.make(ExpectedDir)
+
+        MakeMKVConCmd = MakeMKVCon(
+            DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
+        )
+
+        Tracks = MakeMKVConCmd.getTrackInfo(DefaultBDDrive, DefaultBD)
+        Expected = common.getExpectedBDTrackInfo(
+            DefaultConfig, DefaultBD, Path(TempDir)
+        )
+        print(f'Expected: {Expected}')
+        assert Tracks == Expected

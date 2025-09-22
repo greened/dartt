@@ -27,7 +27,6 @@ from typing import Optional, Tuple
 import dartt.config as config
 import dartt.device as device
 import dartt.disc as disc
-import dartt.disc as disc
 import dartt.ripper as ripper
 
 class DVD(disc.VideoDisc):
