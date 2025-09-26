@@ -90,7 +90,7 @@ def test_info(
         )
 
         Tracks = MakeMKVConCmd.getTrackInfo(DefaultBDDrive, DefaultBD)
-        Expected = common.getExpectedBDTrackInfo(
+        Expected = common.getExpectedTVTracks(
             DefaultConfig, DefaultBD, Path(TempDir)
         )
         print(f'Expected: {Expected}')

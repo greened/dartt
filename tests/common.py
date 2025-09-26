@@ -2281,6 +2281,7 @@ def getExpectedBDInfoDict(
         'content': 'movie',
         'name': Name,
         'num': str(Disc.getNum()),
+        'tracks': Disc.getTracks(),
     }
 
     if Season:
@@ -2290,7 +2291,39 @@ def getExpectedBDInfoDict(
     return Info
 
 
-def getExpectedBDInfoPath(
+def getExpectedBDCollectionInfoDict(
+        Disc: BluRay
+) -> dict:
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Info = {
+        'type': 'bluray',
+        'content': 'movie',
+        'name': Name,
+        'num': str(Disc.getNum()),
+    }
+
+    # Convert track info to serialized form.
+    SerializedTracks = list()
+    for Track in Disc.getTracks():
+        SerializedTrack = {
+            'number': Track.Number,
+            'source': Track.SourceFile,
+            'ripped': str(Track.RippedPath),
+        }
+        SerializedTracks.append(SerializedTrack)
+
+    Info['tracks'] = SerializedTracks
+
+    if Season:
+        Info['season'] = Season
+        Info['content'] = 'tv'
+
+    return Info
+
+
+def getExpectedBDCollectionInfoPath(
         Config: config.Config,
         Disc: BluRay,
 ) -> dict:
@@ -2400,8 +2433,60 @@ def getExpectedUDFOutput(Tree: MockFSTree):
     return Expected
 
 
-def getExpectedBDTrackInfo(
-        Config: config.Config, BD: VideoDisc, TempDir: Path
+def getExpectedTVTracks(
+        Config: config.Config, BD: VideoDisc, Dir: Path
+) -> list[VideoTrack]:
+
+    Tracks = [
+        VideoTrack(
+            Config,
+            BD,
+            0,
+            '00007.mpls',
+            Dir / 'FakeBD - Season 1_t00.mkv'
+        ),
+        VideoTrack(
+            Config,
+            BD,
+            1,
+            '00003.mpls',
+            Dir / 'FakeBD - Season 1_t01.mkv'
+        ),
+        VideoTrack(
+            Config,
+            BD,
+            2,
+            '00002.mpls',
+            Dir / 'FakeBD - Season 1_t02.mkv'
+        ),
+        VideoTrack(
+            Config,
+            BD,
+            3,
+            '00001.mpls',
+            Dir / 'FakeBD - Season 1_t03.mkv'
+        ),
+        VideoTrack(
+            Config,
+            BD,
+            4,
+            '00008.mpls',
+            Dir / 'FakeBD - Season 1_t04.mkv'
+        ),
+        VideoTrack(
+            Config,
+            BD,
+            5,
+            '00004.mpls',
+            Dir / 'FakeBD - Season 1_t05.mkv'
+        ),
+    ]
+
+    return Tracks
+
+
+def getExpectedMovieTracks(
+        Config: config.Config, BD: VideoDisc, Dir: Path
 ) -> list[VideoTrack]:
     Tracks = [
         VideoTrack(
@@ -2409,42 +2494,42 @@ def getExpectedBDTrackInfo(
             BD,
             0,
             '00007.mpls',
-            TempDir / 'FakeBD - Season 1_t00.mkv'
+            Dir / 'FakeBD_t00.mkv'
         ),
         VideoTrack(
             Config,
             BD,
             1,
             '00003.mpls',
-            TempDir / 'FakeBD - Season 1_t01.mkv'
+            Dir / 'FakeBD_t01.mkv'
         ),
         VideoTrack(
             Config,
             BD,
             2,
             '00002.mpls',
-            TempDir / 'FakeBD - Season 1_t02.mkv'
+            Dir / 'FakeBD_t02.mkv'
         ),
         VideoTrack(
             Config,
             BD,
             3,
             '00001.mpls',
-            TempDir / 'FakeBD - Season 1_t03.mkv'
+            Dir / 'FakeBD_t03.mkv'
         ),
         VideoTrack(
             Config,
             BD,
             4,
             '00008.mpls',
-            TempDir / 'FakeBD - Season 1_t04.mkv'
+            Dir / 'FakeBD_t04.mkv'
         ),
         VideoTrack(
             Config,
             BD,
             5,
             '00004.mpls',
-            TempDir / 'FakeBD - Season 1_t05.mkv'
+            Dir / 'FakeBD_t05.mkv'
         ),
     ]
 

@@ -137,8 +137,8 @@ def test_video_collection(
         PatchedDefaultArchiveSubprocess,
 ):
     ExpectedDiscInfos = [
-        common.getExpectedBDInfoDict(TVBD),
-        common.getExpectedBDInfoDict(MovieBD),
+        common.getExpectedBDCollectionInfoDict(TVBD),
+        common.getExpectedBDCollectionInfoDict(MovieBD),
     ]
 
     def checkCollection(Coll, ExpectedDiscInfos):
@@ -159,6 +159,55 @@ def test_video_collection(
     Coll = Collection(DefaultConfig, DefaultMusicBrainz)
     Coll.addDisc(TVBD)
     Coll.addDisc(MovieBD)
+    checkCollection(Coll, ExpectedDiscInfos)
+
+    # See if we read the cache properly.
+    Coll2 = Collection(DefaultConfig, DefaultMusicBrainz)
+    checkCollection(Coll2, ExpectedDiscInfos)
+
+    for DiscInfoMap, DiscInfoPath in Coll2._getVideoDiscCacheMaps():
+        print(f'Updating info: {DiscInfoMap}')
+        DiscInfoMap['name'] += ' Updated'
+        Coll2._writeVideoCacheMap(DiscInfoMap, DiscInfoPath)
+
+    for Info in ExpectedDiscInfos:
+        Info['name'] += ' Updated'
+
+    Coll3 = Collection(DefaultConfig, DefaultMusicBrainz)
+    checkCollection(Coll3, ExpectedDiscInfos)
+
+
+def test_video_collection_with_tracks(
+        monkeypatch,
+        DefaultConfig,
+        TVBDWithTracks,
+        MovieBDWithTracks,
+        DefaultMusicBrainz,
+        PatchedDefaultArchiveSubprocess,
+):
+    ExpectedDiscInfos = [
+        common.getExpectedBDCollectionInfoDict(TVBDWithTracks),
+        common.getExpectedBDCollectionInfoDict(MovieBDWithTracks),
+    ]
+
+    def checkCollection(Coll, ExpectedDiscInfos):
+        for VideoDisc, ExpectedDiscInfo in zip(
+                Coll.getVideoDiscs(), ExpectedDiscInfos
+        ):
+            InfoPath = VideoDisc.getDiscInfoPath(DefaultConfig)
+
+            assert InfoPath.exists()
+
+            with open(InfoPath, 'rb') as DiscInfoFile:
+                DiscInfoMap = tomllib.load(DiscInfoFile)
+
+            print(f'DiscInfoMap: {DiscInfoMap}')
+
+            assert DiscInfoMap == ExpectedDiscInfo
+
+    Coll = Collection(DefaultConfig, DefaultMusicBrainz)
+    Coll.addDisc(TVBDWithTracks)
+    Coll.addDisc(MovieBDWithTracks)
     checkCollection(Coll, ExpectedDiscInfos)
 
     # See if we read the cache properly.

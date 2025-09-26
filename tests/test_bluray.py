@@ -175,11 +175,24 @@ def test_get_disc_info_path(
         DefaultConfig,
         DefaultBD,
 ):
-    ExpectedPath = common.getExpectedBDInfoPath(DefaultConfig, DefaultBD)
+    ExpectedPath = common.getExpectedBDCollectionInfoPath(DefaultConfig, DefaultBD)
 
     Dir = DefaultBD.getDiscInfoPath(DefaultConfig)
 
     assert Dir == ExpectedPath
+
+
+def test_get_disc_info_with_tracks(
+        fs,
+        monkeypatch,
+        DefaultConfig,
+        TVBDWithTracks,
+):
+    ExpectedDict = common.getExpectedBDInfoDict(TVBDWithTracks)
+
+    Info = TVBDWithTracks.getDiscInfo()
+
+    assert Info == ExpectedDict
 
 
 def test_get_archiver(

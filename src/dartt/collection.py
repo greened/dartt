@@ -244,6 +244,15 @@ class Collection:
             if DiscType == 'bluray':
                 XML = bluray.getBluRayXMLFromDiscInfoDict(DiscInfo)
                 VideoDisc = bluray.BluRay(XML)
+                Tracks = list()
+                for TrackInfo in DiscInfo['tracks']:
+                    Number = int(TrackInfo['number'])
+                    SourceFile = TrackInfo['source']
+                    RippedPath = Path(TrackInfo['ripped'])
+                    Track = disc.VideoTrack(
+                        self._Config, VideoDisc, Number, SourceFile, RippedPath
+                    )
+                VideoDisc.addTracks(Tracks)
             else:
                 raise RuntimeError(f'Unknown video disc type {DiscType}')
 
@@ -287,13 +296,24 @@ class Collection:
 
             return
 
-        self._VideoDiscCacheEntries.append(Disc.getDiscInfo())
+        # Convert track info to serialized form.
+        DiscInfoMap = Disc.getDiscInfo()
+        SerializedTracks = list()
+        for Track in DiscInfoMap['tracks']:
+            SerializedTrack = {
+                'number': Track.Number,
+                'source': Track.SourceFile,
+                'ripped': str(Track.RippedPath),
+            }
+            SerializedTracks.append(SerializedTrack)
+        DiscInfoMap['tracks'] = SerializedTracks
+
+        self._VideoDiscCacheEntries.append(DiscInfoMap)
         self._VideoDiscs.append(Disc)
-        self._VideoDiscCachePaths.append(Disc.getDiscInfoPath(self._Config))
 
         DiscInfoPath = Disc.getDiscInfoPath(self._Config)
 
-        self._writeVideoCacheEntry(Disc.getDiscInfo(), DiscInfoPath)
+        self._writeVideoCacheEntry(DiscInfoMap, DiscInfoPath)
 
         assert DiscInfoPath.exists()
 

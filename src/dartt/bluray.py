@@ -110,12 +110,13 @@ class BluRay(disc.VideoDisc):
     def getDiscInfo(self) -> dict:
         Name, Season = self.getNameAndSeason()
         Num = str(self.getNum())
-
+        Tracks = self.getTracks()
         DiscInfo = {
             'type': 'bluray',
             'content': 'movie',
             'name': Name,
             'num': Num,
+            'tracks': Tracks,
         }
 
         if Season:

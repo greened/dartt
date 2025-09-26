@@ -34,7 +34,7 @@ import sh
 from dartt.audiocd import AudioCD
 from dartt.bluray import BluRay
 from dartt.config import Config
-from dartt.disc import AudioTrack
+from dartt.disc import AudioTrack, VideoDisc, VideoTrack
 import dartt.musicbrainz as mb
 from dartt.optical import OpticalDrive
 import dartt.utils as utils
@@ -1007,9 +1007,7 @@ def BDFactory(
         :returns: A BluRay object with test data.
 
         """
-        return BluRay(
-            MockTree._Dict
-        )
+        return BluRay(MockTree._Dict)
 
     return makeBD
 
@@ -1028,6 +1026,43 @@ def DefaultBD(
 
     """
     return BDFactory(DefaultBDTree)
+
+
+@pytest.fixture
+def VideoTracksFactory() -> Callable[
+        [Config, VideoDisc, list[dict]], list[VideoTrack]
+]:
+    """Return a factory to create MockBDTree objects.
+
+    :returns: A factory that generates MockBDTree objects.
+
+    """
+    def makeTracks(
+            Config: Config,
+            Disc: VideoDisc,
+            TrackInfo: list[dict],
+    ) -> list[VideoTrack]:
+        """Generate a list of video tracks.
+
+        :param Config: A config object
+        :param Disc: The Disc that will contain the tracks.
+        :param TrackInfo: A list of maps containing track information.
+        :returns: A list of video tracks with some test daata.
+
+        """
+        Tracks = list()
+        for Info in TrackInfo:
+            Track = VideoTrack(
+                Config,
+                Disc,
+                int(Info['number']),
+                Info['source'],
+                Path(Info['ripped'])
+            )
+            Tracks.append(Track)
+        return Tracks
+
+    return makeTracks
 
 
 @pytest.fixture
@@ -1060,6 +1095,194 @@ def MovieBD(
 
     """
     return BDFactory(MovieBDTree)
+
+
+@pytest.fixture
+def DefaultTVTracks(
+        DefaultConfig,
+        VideoTracksFactory,
+        TVBD,
+) -> list[VideoTrack]:
+    """Return a default list of tracks.
+
+    :returns: A list of tracks with test data.
+
+    """
+    Name, Season = TVBD.getNameAndSeason()
+    assert Season
+    TrackInfo = [
+        {
+            'number': 0,
+            'source': '00007.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t00.mkv'
+            ),
+        },
+        {
+            'number': 1,
+            'source': '00003.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t01.mkv'
+            ),
+        },
+        {
+            'number': 2,
+            'source': '00002.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t02.mkv'
+            ),
+        },
+        {
+            'number': 3,
+            'source': '00001.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t03.mkv'
+            ),
+        },
+        {
+            'number': 4,
+            'source': '00008.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t04.mkv'
+            ),
+        },
+        {
+            'number': 5,
+            'source': '00004.mpls',
+            'ripped': (
+                Path(DefaultConfig.getTVTranscodeDir()) /
+                Name /
+                Season /
+                'FakeBD - Season 1_t05.mkv'
+            ),
+        },
+    ]
+    return VideoTracksFactory(DefaultConfig, TVBD, TrackInfo)
+
+
+@pytest.fixture
+def DefaultMovieTracks(
+        DefaultConfig,
+        VideoTracksFactory,
+        MovieBD,
+) -> list[VideoTrack]:
+    """Return a default list of tracks.
+
+    :returns: A list of tracks with test data.
+
+    """
+    Name, Season = MovieBD.getNameAndSeason()
+    assert not Season
+    TrackInfo = [
+        {
+            'number': 0,
+            'source': '00007.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t00.mkv'
+            ),
+        },
+        {
+            'number': 1,
+            'source': '00003.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t01.mkv'
+            ),
+        },
+        {
+            'number': 2,
+            'source': '00002.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t02.mkv'
+            ),
+        },
+        {
+            'number': 3,
+            'source': '00001.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t03.mkv'
+            ),
+        },
+        {
+            'number': 4,
+            'source': '00008.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t04.mkv'
+            ),
+        },
+        {
+            'number': 5,
+            'source': '00004.mpls',
+            'ripped': (
+                Path(DefaultConfig.getMovieTranscodeDir()) /
+                Name /
+                'FakeBD_t05.mkv'
+            ),
+        },
+    ]
+    return VideoTracksFactory(DefaultConfig, MovieBD, TrackInfo)
+
+
+@pytest.fixture
+def TVBDWithTracks(
+        DefaultConfig,
+        TVBD,
+        DefaultTVTracks,
+) -> BluRay:
+    """Generate a default BluRay object with tracks.
+
+    :param DefaultConfig: Config to use.
+    :param TVBD: Disc to return.
+    :param DefaultTVTracks: Track info.
+
+    :returns: A BluRay object containing default test data.
+
+    """
+    TVBD.addTracks(DefaultTVTracks)
+    return TVBD
+
+
+@pytest.fixture
+def MovieBDWithTracks(
+        DefaultConfig,
+        MovieBD,
+        DefaultMovieTracks,
+) -> BluRay:
+    """Generate a default BluRay object with tracks.
+
+    :param DefaultConfig: Config to use.
+    :param MovieBD: Disc to return.
+    :param DefaultMovieTracks: Track info.
+
+    :returns: A BluRay object containing default test data.
+
+    """
+    MovieBD.addTracks(DefaultMovieTracks)
+    return MovieBD
 
 
 @pytest.fixture
@@ -1236,6 +1459,8 @@ def ArchiveSubprocessMapFactory(
         ):
             Map = Factory(FactoryArg)
             Result.update(Map)
+        # Prevent password prompts when accessing the drive.
+        Result['pass'] = common.MockPassSubprocess()
         return Result
 
     return makeSubprocessMapFactory
@@ -1300,7 +1525,6 @@ def PatchedDefaultArchiveSubprocess(
 
     """
     return PatchedArchiveSubprocessFactory(
-
         CDParanoiaFactoryArg=DefaultDiscID.tracks,
         FlacFactoryArg=[],
         MetaFlacFactoryArg=[
