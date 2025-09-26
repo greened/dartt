@@ -217,6 +217,7 @@ def test_main_no_disc(
         DefaultDiscID,
         PatchedUDisksCtlFactory,
         PatchedEmptyPyUdev,
+        PatchedPassCommand,
 ):
     PatchedUDisksCtlFactory(common.MockBDTree(), common.MockUDFTree())
 

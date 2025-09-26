@@ -195,6 +195,7 @@ def test_audiocd_multiple_media_dirs(
         DefaultConfig,
         DiscIDFactory,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(common.MockMusicBrainz().infoMultiDisc)
 

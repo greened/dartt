@@ -148,8 +148,6 @@ def test_archive(
         DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
 ):
     """Test that basic archiving works."""
     Archiver = CDParanoiaArchiver(DefaultConfig)
@@ -175,8 +173,7 @@ def test_archive_disc(
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that basic archiving of a disc works."""
 
@@ -220,8 +217,7 @@ def test_archive_lossy(
         DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that archiving with a lossy transcoder results in archiving the
     ripped WAV file.
@@ -256,8 +252,7 @@ def test_archive_disc_lossy(
         DefaultConfig,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that archiving with a lossy transcoder results in archiving the
     ripped WAV file.
@@ -310,8 +305,7 @@ def test_rearchive(
         DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that basic archiving works."""
     Archiver = CDParanoiaArchiver(DefaultConfig)
@@ -361,8 +355,7 @@ def test_rearchive_disc(
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that archiving an existing file works.
 
@@ -419,8 +412,7 @@ def test_rearchive_none(
         DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that basic archiving works."""
     Archiver = CDParanoiaArchiver(DefaultConfig)
@@ -460,8 +452,7 @@ def test_rearchive_disc_no(
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
-        PatchedDefaultTranscodeSubprocess,
-        PatchedDefaultTagSubprocess,
+        PatchedPassCommand,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
     Archiver = CDParanoiaArchiver(DefaultConfig)

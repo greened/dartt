@@ -224,7 +224,9 @@ class MusicBrainz:
         PassCmd = Config.get('password_cmd', None)
         if PassCmd:
             Cmd = sh.Command(PassCmd[0])
+            print(f'Cmd {Cmd}')
             Password = Cmd(*PassCmd[1:])
+            print(f'Password {Password}')
         else:
             Password = Config.get('password', None)
         if not Password:

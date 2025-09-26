@@ -398,6 +398,14 @@ class MockEchoSubprocess(MockSubprocess):
         return ' '.join(Args[1:])
 
 
+class MockPassSubprocess(MockSubprocess):
+    def run(self, Args: Sequence[str]):
+        assert len(Args) == 2
+        assert Args[0] == 'pass'
+        assert Args[1] == 'musicbrainz.org/password'
+        return 'pass'
+
+
 class MockBlockdevSubprocess(MockSubprocess):
     def __init__(self):
         super().__init__()

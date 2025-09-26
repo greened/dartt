@@ -529,7 +529,9 @@ def DefaultBDDevice(DeviceFactory) -> common.MockDevice:
 
 
 @pytest.fixture
-def DefaultBDDrive(DefaultBDDevice, DefaultConfig) -> OpticalDrive:
+def DefaultBDDrive(
+        DefaultBDDevice, DefaultConfig, PatchedPassCommand
+) -> OpticalDrive:
     return OpticalDrive(DefaultBDDevice, DefaultConfig)
 
 
@@ -539,7 +541,9 @@ def DefaultCDDevice(DeviceFactory) -> common.MockDevice:
 
 
 @pytest.fixture
-def DefaultCDDrive(DefaultCDDevice, DefaultConfig) -> OpticalDrive:
+def DefaultCDDrive(
+        DefaultCDDevice, DefaultConfig, PatchedPassCommand
+) -> OpticalDrive:
     return OpticalDrive(DefaultCDDevice, DefaultConfig)
 
 
@@ -867,7 +871,9 @@ def DefaultFlacSubprocess(
 
 
 @pytest.fixture
-def MusicBrainzFactory() -> Callable[[Config], mb.MusicBrainz]:
+def MusicBrainzFactory(
+        PatchedPassCommand
+) -> Callable[[Config], mb.MusicBrainz]:
     """Return a factory that generates MusicBrainz objects.
 
     :returns: A factory to create MusicBrainz objects.
@@ -2226,7 +2232,7 @@ def PatchedCommandFactory(
         """
         monkeypatch.setattr(
             'sh.Command',
-            lambda Name: lambda *Args: CommandFactory(Name, Output[Name])
+            lambda Name: CommandFactory(Name, Output[Name])
         )
 
     return makePatchedCommandFactory
@@ -2243,6 +2249,19 @@ def PatchedEjectCommand(
 
     """
     PatchedCommandFactory({'eject': ''})
+
+
+@pytest.fixture
+def PatchedPassCommand(
+        PatchedCommandFactory
+) -> None:
+    """Patch the pass command to return a password.
+
+    :param PatchedCommandFactory: Factory to patch commands.
+    :returns: Patches pass to return a password.
+
+    """
+    PatchedCommandFactory({'pass': 'password'})
 
 
 @pytest.fixture

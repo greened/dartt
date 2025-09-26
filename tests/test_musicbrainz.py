@@ -32,6 +32,7 @@ def test_lookup(
         DefaultDiscID,
         DefaultConfig,
         PatchedDefaultMusicBrainz,
+        PatchedPassCommand,
 ):
     Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
@@ -59,6 +60,7 @@ def test_disc_info(
         DefaultDiscID,
         DefaultConfig,
         PatchedDefaultMusicBrainz,
+        PatchedPassCommand,
 ):
     Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
@@ -73,6 +75,7 @@ def test_track_info(
         DefaultDiscID,
         DefaultConfig,
         PatchedDefaultMusicBrainz,
+        PatchedPassCommand,
 ):
     Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
@@ -91,6 +94,7 @@ def test_disc_info_to_dict(
         DefaultDiscID,
         DefaultConfig,
         PatchedDefaultMusicBrainz,
+        PatchedPassCommand,
 ):
     Info = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
@@ -127,6 +131,7 @@ def test_get_disc_info_from_dict(
         DefaultDiscID,
         DefaultConfig,
         PatchedDefaultMusicBrainz,
+        PatchedPassCommand,
 ):
     Expected = mb.MusicBrainz(DefaultConfig).getDiscInfo(DefaultDiscID)
 
@@ -219,6 +224,7 @@ def test_multiple_releases(
         DefaultConfig,
         InputSequenceFactory,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.multiinfo)
 
@@ -263,6 +269,7 @@ def test_multiple_releases_retry(
         DefaultConfig,
         InputSequenceFactory,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.multiinfo)
 
@@ -309,6 +316,7 @@ def test_multiple_media(
         DefaultConfig,
         InputSequenceFactory,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.multimedia)
 
@@ -353,6 +361,7 @@ def test_multiple_media_retry(
         DefaultConfig,
         InputSequenceFactory,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.multimedia)
 
@@ -398,6 +407,7 @@ def test_lookup_missing_data(
         DefaultDiscID,
         DefaultConfig,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.infoMissingData)
 
@@ -428,6 +438,7 @@ def test_multiple_media_match(
         DiscIDFactory,
         DefaultConfig,
         PatchedMusicBrainzFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.infoMultiDisc)
 
@@ -464,6 +475,7 @@ def test_submit_cdstub(
         InputSequenceFactory,
         PatchedMusicBrainzFactory: Callable,
         PatchedSplinterBrowserFactory: Callable,
+        PatchedPassCommand,
 ):
     PatchedMusicBrainzFactory(MusicBrainzMock.infoCDStub)
 
