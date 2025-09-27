@@ -230,86 +230,84 @@ class MakeMKVCon:
             self,
             Device: optical.OpticalDrive,
             Disc: disc.VideoDisc,
+            Dir: Path,
     ) -> list[disc.VideoTrack]:
-        with chdir(self._TempDir):
-            OutputDir = self._TempDir / 'backup'
+        DiscTitle = None
+        Tracks = list()
 
-            DiscTitle = None
-            Tracks = list()
+        Cmd = [
+            self._MakeMKVCon,
+            f'--robot',
+            f'--messages=-stdout',
+            f'info',
+            f'dev:{Device.path}',
+        ]
+        Output = utils.captureCommand(' '.join(Cmd))
 
-            Cmd = [
-                self._MakeMKVCon,
-                f'--robot',
-                f'--messages=-stdout',
-                f'info',
-                f'dev:{Device.path}',
-            ]
-            Output = utils.captureCommand(' '.join(Cmd))
+        TrackPlayList = None
+        TrackMKV = None
+        for line in Output.splitlines():
+            line = line.strip()
 
-            TrackPlayList = None
-            TrackMKV = None
-            for line in Output.splitlines():
-                line = line.strip()
+            MsgType, Msg = line.split(':', maxsplit=1)
 
-                MsgType, Msg = line.split(':', maxsplit=1)
+            if MsgType not in MessageKind.__members__:
+                raise RuntimeErro(f'Unknown message {MsgType}:{Msg}')
+            MsgType = MessageKind[MsgType]
 
-                if MsgType not in MessageKind.__members__:
-                    raise RuntimeErro(f'Unknown message {MsgType}:{Msg}')
-                MsgType = MessageKind[MsgType]
+            TitleCount = 0
+            match MsgType:
+                case MessageKind.TCOUNT:
+                    # TCOUNT:<title count>
+                    TitleCount = int(Msg)
+                case MessageKind.CINFO:
+                    # CINFO:<id>,<code>,<text>
+                    ID, Code, Text = Msg.split(',', maxsplit=4)
+                    Text = Text.strip('"')
 
-                TitleCount = 0
-                match MsgType:
-                    case MessageKind.TCOUNT:
-                        # TCOUNT:<title count>
-                        TitleCount = int(Msg)
-                    case MessageKind.CINFO:
-                        # CINFO:<id>,<code>,<text>
-                        ID, Code, Text = Msg.split(',', maxsplit=4)
-                        Text = Text.strip('"')
+                    ID = AttributeID(int(ID))
 
-                        ID = AttributeID(int(ID))
+                    match ID:
+                        case AttributeID.Name:
+                            DiscTitle = Text
+                case MessageKind.TINFO:
+                    # TINFO:<num>,<id>,<code>,<text>
+                    TrackNum, ID, Code, Text = Msg.split(',', maxsplit=3)
+                    Text = Text.strip('"')
 
-                        match ID:
-                            case AttributeID.Name:
-                                DiscTitle = Text
-                    case MessageKind.TINFO:
-                        # TINFO:<num>,<id>,<code>,<text>
-                        TrackNum, ID, Code, Text = Msg.split(',', maxsplit=3)
-                        Text = Text.strip('"')
+                    ID = AttributeID(int(ID))
 
-                        ID = AttributeID(int(ID))
-
-                        match ID:
-                            case AttributeID.SourceFileName:
-                                assert Code == '0'
-                                TrackPlayList = Text
-                            case AttributeID.OutputFileName:
-                                assert Code == '0'
-                                TrackMKV = Text
-                        if TrackPlayList and TrackMKV:
-                            Track = disc.VideoTrack(
-                                self._Config,
-                                Disc,
-                                int(TrackNum),
-                                TrackPlayList,
-                                self._TempDir / TrackMKV
-                            )
-                            Tracks.append(Track)
-                            TrackPlayList = None
-                            TrackMKV = None
-                    case MessageKind.SINFO:
-                        # SINFO:<track num>,<stream num>,<id>,<code>,<text>
-                        TrackNum, StreamNum, ID, Code, Text = Msg.split(
-                            ',', maxsplit=4
+                    match ID:
+                        case AttributeID.SourceFileName:
+                            assert Code == '0'
+                            TrackPlayList = Text
+                        case AttributeID.OutputFileName:
+                            assert Code == '0'
+                            TrackMKV = Text
+                    if TrackPlayList and TrackMKV:
+                        Track = disc.VideoTrack(
+                            self._Config,
+                            Disc,
+                            int(TrackNum),
+                            TrackPlayList,
+                            Dir / TrackMKV
                         )
+                        Tracks.append(Track)
+                        TrackPlayList = None
+                        TrackMKV = None
+                case MessageKind.SINFO:
+                    # SINFO:<track num>,<stream num>,<id>,<code>,<text>
+                    TrackNum, StreamNum, ID, Code, Text = Msg.split(
+                        ',', maxsplit=4
+                    )
 
-                        ID = AttributeID(int(ID))
-                    case _:
-                        continue
+                    ID = AttributeID(int(ID))
+                case _:
+                    continue
 
-            assert Tracks
+        assert Tracks
 
-            return Tracks
+        return Tracks
 
     def backupFromDisc(
             self,

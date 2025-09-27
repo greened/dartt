@@ -89,7 +89,9 @@ def test_info(
             DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
         )
 
-        Tracks = MakeMKVConCmd.getTrackInfo(DefaultBDDrive, DefaultBD)
+        Tracks = MakeMKVConCmd.getTrackInfo(
+            DefaultBDDrive, DefaultBD, Path(TempDir)
+        )
         Expected = common.getExpectedTVTracks(
             DefaultConfig, DefaultBD, Path(TempDir)
         )
