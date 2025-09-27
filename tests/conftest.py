@@ -429,18 +429,6 @@ def BDTreeFactory() -> Callable[[], common.MockBDTree]:
 
 
 @pytest.fixture
-def DefaultBDTree(
-        BDTreeFactory
-) -> common.MockBDTree:
-    """Return a default MockBDTree object.
-
-    :returns: A MockBDTree object with test data.
-
-    """
-    return BDTreeFactory()
-
-
-@pytest.fixture
 def TVBDTree(
         BDTreeFactory
 ) -> common.MockBDTree:
@@ -488,15 +476,27 @@ def MakeMKVTreeFactory() -> Callable[[], common.MockMakeMKVTree]:
 
 
 @pytest.fixture
-def DefaultMakeMKVTree(
+def TVMakeMKVTree(
         MakeMKVTreeFactory
 ) -> common.MockMakeMKVTree:
-    """Return a default MockMakeMKVTree object.
+    """Return a tv MockMakeMKVTree object.
 
     :returns: A MockMakeMKVTree object with test data.
 
     """
     return MakeMKVTreeFactory()
+
+
+@pytest.fixture
+def MovieMakeMKVTree(
+        MakeMKVTreeFactory
+) -> common.MockMakeMKVTree:
+    """Return a movie MockMakeMKVTree object.
+
+    :returns: A MockMakeMKVTree object with test data.
+
+    """
+    return MakeMKVTreeFactory(SepChar='', Suffix='')
 
 
 @pytest.fixture
@@ -722,15 +722,29 @@ def DDSubprocessFactory(fs) -> Callable[
 
 
 @pytest.fixture
-def DefaultDDSubprocess(
+def TVDDSubprocess(
         DDSubprocessFactory,
+        TVBDTree,
 ) -> common.MockDDSubprocess:
-    """Return a default MockDDSubprocess.
+    """Return a MockDDSubprocess for tv discs.
 
     :param DDSubprocessFactory: Factory for MockDDSubprocesss.
-    :returns: A MockDDSubprocess that generates default data.
+    :returns: A MockDDSubprocess that generates tv disc data.
     """
-    return DDSubprocessFactory(common.MockBDTree())
+    return DDSubprocessFactory(TVBDTree)
+
+
+@pytest.fixture
+def MovieDDSubprocess(
+        DDSubprocessFactory,
+        MovieBDTree,
+) -> common.MockDDSubprocess:
+    """Return a MockDDSubprocess for movie discs.
+
+    :param DDSubprocessFactory: Factory for MockDDSubprocesss.
+    :returns: A MockDDSubprocess that generates movie disc data.
+    """
+    return DDSubprocessFactory(MovieBDTree)
 
 
 @pytest.fixture
@@ -758,15 +772,31 @@ def MakeMKVConSubprocessFactory(fs) -> Callable[
 
 
 @pytest.fixture
-def DefaultMakeMKVConSubprocess(
+def TVMakeMKVConSubprocess(
         MakeMKVConSubprocessFactory,
+        TVBDTree,
+        TVTracks,
 ) -> common.MockMakeMKVConSubprocess:
-    """Return a default MockMakeMKVConSubprocess.
+    """Return a MockMakeMKVConSubprocess to simulate TV disc processing.
 
     :param MakeMKVConSubprocessFactory: Factory for MockMakeMKVConSubprocesss.
     :returns: A MockMakeMKVConSubprocess that generates default data.
     """
-    return MakeMKVConSubprocessFactory(common.MockBDTree())
+    return MakeMKVConSubprocessFactory((TVBDTree, TVTracks))
+
+
+@pytest.fixture
+def MovieMakeMKVConSubprocess(
+        MakeMKVConSubprocessFactory,
+        MovieBDTree,
+        MovieTracks,
+) -> common.MockMakeMKVConSubprocess:
+    """Return a MockMakeMKVConSubprocess to simulate movie disc processing..
+
+    :param MakeMKVConSubprocessFactory: Factory for MockMakeMKVConSubprocesss.
+    :returns: A MockMakeMKVConSubprocess that generates default data.
+    """
+    return MakeMKVConSubprocessFactory((MovieBDTree, MovieTracks))
 
 
 @pytest.fixture
@@ -794,15 +824,29 @@ def XorrisofsSubprocessFactory(fs) -> Callable[
 
 
 @pytest.fixture
-def DefaultXorrisofsSubprocess(
+def TVBDXorrisofsSubprocess(
         XorrisofsSubprocessFactory,
+        TVBDTree,
 ) -> common.MockXorrisofsSubprocess:
-    """Return a default MockXorrisofsSubprocess.
+    """Return a MockXorrisofsSubprocess for tv discs.
 
     :param XorrisofsSubprocessFactory: Factory for MockXorrisofsSubprocesss.
-    :returns: A MockXorrisofsSubprocess that generates default data.
+    :returns: A MockXorrisofsSubprocess that generates tv data.
     """
-    return XorrisofsSubprocessFactory()
+    return XorrisofsSubprocessFactory(TVBDTree)
+
+
+@pytest.fixture
+def MovieBDXorrisofsSubprocess(
+        XorrisofsSubprocessFactory,
+        MovieBDTree,
+) -> common.MockXorrisofsSubprocess:
+    """Return a MockXorrisofsSubprocess for movie discs.
+
+    :param XorrisofsSubprocessFactory: Factory for MockXorrisofsSubprocesss.
+    :returns: A MockXorrisofsSubprocess that generates movie data.
+    """
+    return XorrisofsSubprocessFactory(MovieBDTree)
 
 
 @pytest.fixture
@@ -828,13 +872,25 @@ def MkudffsSubprocessFactory(fs) -> Callable[
 
 
 @pytest.fixture
-def DefaultMkudffsSubprocess(
+def TVMkudffsSubprocess(
         MkudffsSubprocessFactory,
 ) -> common.MockMkudffsSubprocess:
-    """Return a default MockMkudffsSubprocess.
+    """Return a MockMkudffsSubprocess for tv discs.
 
     :param MkudffsSubprocessFactory: Factory for MockMkudffsSubprocesss.
-    :returns: A MockMkudffsSubprocess that generates default data.
+    :returns: A MockMkudffsSubprocess that generates tv data.
+    """
+    return MkudffsSubprocessFactory()
+
+
+@pytest.fixture
+def MovieMkudffsSubprocess(
+        MkudffsSubprocessFactory,
+) -> common.MockMkudffsSubprocess:
+    """Return a MockMkudffsSubprocess for movie discs.
+
+    :param MkudffsSubprocessFactory: Factory for MockMkudffsSubprocesss.
+    :returns: A MockMkudffsSubprocess that generates movie data.
     """
     return MkudffsSubprocessFactory()
 
@@ -1013,22 +1069,6 @@ def BDFactory(
 
 
 @pytest.fixture
-def DefaultBD(
-        BDFactory,
-        DefaultBDTree,
-) -> BluRay:
-    """Generate a default BluRay object.
-
-    :param BDFactory: A factory to create BluRay objects.
-    :param DefaultBDTree: Default disc data to use.
-
-    :returns: A BluRay object containing default test data.
-
-    """
-    return BDFactory(DefaultBDTree)
-
-
-@pytest.fixture
 def VideoTracksFactory() -> Callable[
         [Config, VideoDisc, list[dict]], list[VideoTrack]
 ]:
@@ -1073,7 +1113,7 @@ def TVBD(
     """Generate a default BluRay object for tv episodes.
 
     :param BDFactory: A factory to create BluRay objects.
-    :param TVBDTree: Default disc data to use.
+    :param TVBDTree: Disc data to use.
 
     :returns: A BluRay object containing default test data.
 
@@ -1089,7 +1129,7 @@ def MovieBD(
     """Generate a default BluRay object for movies.
 
     :param BDFactory: A factory to create BluRay objects.
-    :param TVBDTree: Default disc data to use.
+    :param TVBDTree: Disc data to use.
 
     :returns: A BluRay object containing default test data.
 
@@ -1098,7 +1138,7 @@ def MovieBD(
 
 
 @pytest.fixture
-def DefaultTVTracks(
+def TVTracks(
         DefaultConfig,
         VideoTracksFactory,
         TVBD,
@@ -1176,7 +1216,7 @@ def DefaultTVTracks(
 
 
 @pytest.fixture
-def DefaultMovieTracks(
+def MovieTracks(
         DefaultConfig,
         VideoTracksFactory,
         MovieBD,
@@ -1251,18 +1291,18 @@ def DefaultMovieTracks(
 def TVBDWithTracks(
         DefaultConfig,
         TVBD,
-        DefaultTVTracks,
+        TVTracks,
 ) -> BluRay:
     """Generate a default BluRay object with tracks.
 
     :param DefaultConfig: Config to use.
     :param TVBD: Disc to return.
-    :param DefaultTVTracks: Track info.
+    :param TVTracks: Track info.
 
     :returns: A BluRay object containing default test data.
 
     """
-    TVBD.addTracks(DefaultTVTracks)
+    TVBD.addTracks(TVTracks)
     return TVBD
 
 
@@ -1270,18 +1310,18 @@ def TVBDWithTracks(
 def MovieBDWithTracks(
         DefaultConfig,
         MovieBD,
-        DefaultMovieTracks,
+        MovieTracks,
 ) -> BluRay:
     """Generate a default BluRay object with tracks.
 
     :param DefaultConfig: Config to use.
     :param MovieBD: Disc to return.
-    :param DefaultMovieTracks: Track info.
+    :param MovieTracks: Track info.
 
     :returns: A BluRay object containing default test data.
 
     """
-    MovieBD.addTracks(DefaultMovieTracks)
+    MovieBD.addTracks(MovieTracks)
     return MovieBD
 
 
@@ -1635,22 +1675,40 @@ def PatchedBDDDArchiveSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultBDDDArchiveSubprocess(
+def PatchedTVBDDDArchiveSubprocess(
         PatchedBDDDArchiveSubprocessFactory,
-        DefaultBDTree,
+        TVBDTree,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
-    """Patch subprocess.run for archiver tests using defaults.
+    """Patch subprocess.run for archiver tests using TV discs.
 
     :param PatchedArchiverSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default track info for archiver tests.
-    :param DefaultCD: Default AudioCD object for archiver tests.
+    :param TVBDTree: Test data
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDDDArchiveSubprocessFactory(
-        DDFactoryArg=DefaultBDTree, XorrisofsFactoryArg=DefaultBDTree
+        DDFactoryArg=TVBDTree, XorrisofsFactoryArg=TVBDTree
+    )
+
+
+@pytest.fixture
+def PatchedMovieBDDDArchiveSubprocess(
+        PatchedBDDDArchiveSubprocessFactory,
+        MovieBDTree,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using movie discs.
+
+    :param PatchedArchiverSubprocessFactory: Patcher.
+    :param MovieBDTree: Test data
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDDDArchiveSubprocessFactory(
+        DDFactoryArg=MovieBDTree, XorrisofsFactoryArg=MovieBDTree
     )
 
 
@@ -1747,24 +1805,46 @@ def PatchedBDMakeMKVConArchiveSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultBDMakeMKVConArchiveSubprocess(
+def PatchedTVBDMakeMKVConArchiveSubprocess(
         PatchedBDMakeMKVConArchiveSubprocessFactory,
-        DefaultBDTree,
-        DefaultMakeMKVTree,
+        TVBDTree,
+        TVMakeMKVTree,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
     """Patch subprocess.run for archiver tests using defaults.
 
     :param PatchBDMakemKVConArchiveSubprocessFactory: Patcher.
-    :param DefaultBDTree: Default BD object for archiver tests.
-    :param DefaultMakeMKVTree: Default decrypted BD object for archiver tests.
+    :param TVBDTree: TV BD object for archiver tests.
+    :param TVMakeMKVTree: TV decrypted BD object for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConArchiveSubprocessFactory(
-        MakeMKVConFactoryArg=DefaultBDTree,
-        XorrisofsFactoryArg=DefaultMakeMKVTree,
+        MakeMKVConFactoryArg=TVBDTree,
+        XorrisofsFactoryArg=TVMakeMKVTree,
+    )
+
+
+@pytest.fixture
+def PatchedMovieBDMakeMKVConArchiveSubprocess(
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        MovieBDTree,
+        MovieMakeMKVTree,
+        DefaultConfig,
+) -> Dict[str, common.MockSubprocess]:
+    """Patch subprocess.run for archiver tests using defaults.
+
+    :param PatchBDMakemKVConArchiveSubprocessFactory: Patcher.
+    :param MovieBDTree: Movie BD object for archiver tests.
+    :param MovieMakeMKVTree: Movie decrypted BD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDMakeMKVConArchiveSubprocessFactory(
+        MakeMKVConFactoryArg=MovieBDTree,
+        XorrisofsFactoryArg=MovieMakeMKVTree,
     )
 
 
@@ -1888,10 +1968,23 @@ def PatchedBDDDRipSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultBDDDRipSubprocess(
-        PatchedDefaultDDSubprocess,
+def PatchedTVBDDDRipSubprocess(
+        PatchedTVDDSubprocess,
 ) -> None:
-    """Patch subprocess.run with defaults for ripper tests.
+    """Patch subprocess.run with data for tv disc tests.
+
+    :param PatchedMovieDDSubprocess: Patcher.
+    :returns: Patches subprocess.run for ripper tests.
+
+    """
+    pass
+
+
+@pytest.fixture
+def PatchedMovieBDDDRipSubprocess(
+        PatchedMovieDDSubprocess,
+) -> None:
+    """Patch subprocess.run with data for movie disc tests.
 
     :param PatchedDefaultDDSubprocess: Patcher.
     :returns: Patches subprocess.run for ripper tests.
@@ -1989,24 +2082,46 @@ def PatchedBDMakeMKVConRipSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultBDMakeMKVConRipSubprocess(
+def PatchedTVBDMakeMKVConRipSubprocess(
         PatchedBDMakeMKVConRipSubprocessFactory,
-        DefaultBDTree,
-        DefaultMakeMKVTree,
+        TVBDTree,
+        TVMakeMKVTree,
         DefaultConfig,
 ) -> None:
-    """Patch subprocess.run for ripper tests using defaults.
+    """Patch subprocess.run for ripper tests using tv data.
 
     :param PatchBDMakeMKVConRipSubprocessFactory: Patcher.
-    :param DefaultBDTree: Default BD object for archiver tests.
-    :param DefaultMakeMKVTree: Default decrypted BD object for archiver tests.
+    :param TVBDTree: TV BD object for archiver tests.
+    :param TVMakeMKVTree: TV decrypted BD object for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConRipSubprocessFactory(
-        MakeMKVConFactoryArg=DefaultBDTree,
-        XorrisofsFactoryArg=DefaultMakeMKVTree,
+        MakeMKVConFactoryArg=TVBDTree,
+        XorrisofsFactoryArg=TVMakeMKVTree,
+    )
+
+
+@pytest.fixture
+def PatchedMovieBDMakeMKVConRipSubprocess(
+        PatchedBDMakeMKVConRipSubprocessFactory,
+        MovieBDTree,
+        MovieMakeMKVTree,
+        DefaultConfig,
+) -> None:
+    """Patch subprocess.run for ripper tests using movie data.
+
+    :param PatchBDMakeMKVConRipSubprocessFactory: Patcher.
+    :param MovieBDTree: Movie BD object for archiver tests.
+    :param MovieMakeMKVTree: Movie decrypted BD object for archiver tests.
+    :param DefaultConfig: Default Config for archiver tests.
+    :returns: The command map.
+
+    """
+    return PatchedBDMakeMKVConRipSubprocessFactory(
+        MakeMKVConFactoryArg=MovieBDTree,
+        XorrisofsFactoryArg=MovieMakeMKVTree,
     )
 
 
@@ -2760,38 +2875,35 @@ def PatchedMkudffsSubprocessFactory(
         PatchedSubprocessFactory,
         MkudffsSubprocessMapFactory,
 ) -> Callable[[], None]:
-    """Return a factory to patch subprocess.run for cdparanoia.
+    """Return a factory to patch subprocess.run for mkudffs.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run
     :param MkudffsSubprocessMapFactory: Factory to generate a command map.
 
-    :returns: Factory to patch subprocess.run for cdparanoia.
+    :returns: Factory to patch subprocess.run for mkudffs.
 
     """
     def makePatchedMkudffsSubprocess() -> None:
-        """Factory to patch subprocess.sh for cdparanoia.
+        """Factory to patch subprocess.sh for mkudffs.
 
-        :param CDTracks: MockTracks to use as cdparanoia input.
         :returns: Patches subprocess.sh for cdparanoia.
 
         """
-        PatchedSubprocessFactory(MkudffsSubprocessMapFactory(CDTracks))
+        PatchedSubprocessFactory(MkudffsSubprocessMapFactory())
     return makePatchedMkudffsSubprocess
 
 
 @pytest.fixture
 def PatchedDefaultMkudffsSubprocess(
         PatchedMkudffsSubprocessFactory,
-        DefaultDiscID,
 ) -> None:
-    """Patch subprocess.run for cdparanoia with test defaults.
+    """Patch subprocess.run for mkudffs with test defaults.
 
     :param PatchedMkudffsSubprocessFactory: Patcher.
-    :param DefaultDiscID: Default MockTracks to use as input to cdparanoia.
 
-    :returns: Patches subprocess.run for cdparanoia.
+    :returns: Patches subprocess.run for mkudffs.
     """
-    PatchedMkudffsSubprocessFactory(DefaultDiscID.tracks)
+    PatchedMkudffsSubprocessFactory()
 
 
 @pytest.fixture
@@ -2839,7 +2951,7 @@ def PatchedDDSubprocessFactory(
 
     """
     def makePatchedDDSubprocess(
-            BD: common.MockBDTree,
+            BDTree: common.MockBDTree,
     ) -> None:
         """Factory to patch subprocess.sh for dd.
 
@@ -2847,23 +2959,38 @@ def PatchedDDSubprocessFactory(
         :returns: Patches subprocess.sh for dd.
 
         """
-        PatchedSubprocessFactory(DDSubprocessMapFactory(BD))
+        PatchedSubprocessFactory(DDSubprocessMapFactory(BDTree))
     return makePatchedDDSubprocess
 
 
 @pytest.fixture
-def PatchedDefaultDDSubprocess(
+def PatchedTVDDSubprocess(
         PatchedDDSubprocessFactory,
-        DefaultBD,
+        TVBDTree,
 ) -> None:
     """Patch subprocess.run for dd with test defaults.
 
     :param PatchedDDSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to dd.
+    :param TVBDTree: Default MockBDTree to use as input to dd.
 
     :returns: Patches subprocess.run for dd.
     """
-    PatchedDDSubprocessFactory(DefaultBD)
+    PatchedDDSubprocessFactory(TVBDTree)
+
+
+@pytest.fixture
+def PatchedMovieDDSubprocess(
+        PatchedDDSubprocessFactory,
+        MovieBDTree,
+) -> None:
+    """Patch subprocess.run for dd with test defaults.
+
+    :param PatchedDDSubprocessFactory: Patcher.
+    :param MovieBDTree: Default MockBDTree to use as input to dd.
+
+    :returns: Patches subprocess.run for dd.
+    """
+    PatchedDDSubprocessFactory(MovieBDTree)
 
 
 @pytest.fixture
@@ -2924,18 +3051,33 @@ def PatchedMakeMKVConSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultMakeMKVConSubprocess(
+def PatchedTVMakeMKVConSubprocess(
         PatchedMakeMKVConSubprocessFactory,
-        DefaultBD,
+        TVBDTree,
 ) -> None:
     """Patch subprocess.run for makemkvcon with test defaults.
 
     :param PatchedMakeMKVConSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to makemkvcon.
+    :param TVBDTree: Default MockBDTree to use as input to makemkvcon.
 
     :returns: Patches subprocess.run for makemkvcon.
     """
-    PatchedMakeMKVConSubprocessFactory(DefaultBD)
+    PatchedMakeMKVConSubprocessFactory(TVBDTree)
+
+
+@pytest.fixture
+def PatchedMovieMakeMKVConSubprocess(
+        PatchedMakeMKVConSubprocessFactory,
+        MovieBDTree,
+) -> None:
+    """Patch subprocess.run for makemkvcon with test defaults.
+
+    :param PatchedMakeMKVConSubprocessFactory: Patcher.
+    :param MovieBDTree: Default MockBDTree to use as input to makemkvcon.
+
+    :returns: Patches subprocess.run for makemkvcon.
+    """
+    PatchedMakeMKVConSubprocessFactory(MovieBDTree)
 
 
 @pytest.fixture
@@ -2995,18 +3137,33 @@ def PatchedXorrisofsSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultXorrisofsSubprocess(
+def PatchedTVXorrisofsSubprocess(
         PatchedXorrisofsSubprocessFactory,
-        DefaultBDTree,
+        TVBDTree,
 ) -> None:
-    """Patch subprocess.run for xorrisofs with test defaults.
+    """Patch subprocess.run for xorrisofs with tv data.
 
     :param PatchedXorrisofsSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to xorrisofs.
+    :param TVBDTree: TV MockBDTree to use as input to xorrisofs.
 
     :returns: Patches subprocess.run for xorrisofs.
     """
-    PatchedXorrisofsSubprocessFactory(DefaultBDTree)
+    PatchedXorrisofsSubprocessFactory(TVBDTree)
+
+
+@pytest.fixture
+def PatchedMovieXorrisofsSubprocess(
+        PatchedXorrisofsSubprocessFactory,
+        MovieBDTree,
+) -> None:
+    """Patch subprocess.run for xorrisofs with movie data.
+
+    :param PatchedXorrisofsSubprocessFactory: Patcher.
+    :param MovieBDTree: Movie MockBDTree to use as input to xorrisofs.
+
+    :returns: Patches subprocess.run for xorrisofs.
+    """
+    PatchedXorrisofsSubprocessFactory(MovieBDTree)
 
 
 @pytest.fixture
@@ -3062,13 +3219,25 @@ def PatchedMkudffsSubprocessFactory(
 
 
 @pytest.fixture
-def PatchedDefaultMkudffsSubprocess(
+def PatchedTVMkudffsSubprocess(
         PatchedMkudffsSubprocessFactory,
 ) -> None:
-    """Patch subprocess.run for mkudffs with test defaults.
+    """Patch subprocess.run for mkudffs with tv data..
 
     :param PatchedMkudffsSubprocessFactory: Patcher.
-    :param DefaultBD: Default MockBDTree to use as input to mkudffs.
+
+    :returns: Patches subprocess.run for mkudffs.
+    """
+    PatchedMkudffsSubprocessFactory()
+
+
+@pytest.fixture
+def PatchedMovieMkudffsSubprocess(
+        PatchedMkudffsSubprocessFactory,
+) -> None:
+    """Patch subprocess.run for mkudffs with movie data.
+
+    :param PatchedMkudffsSubprocessFactory: Patcher.
 
     :returns: Patches subprocess.run for mkudffs.
     """

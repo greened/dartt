@@ -32,29 +32,38 @@ import dartt.utils as utils
 from . import  common
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_backup(
         fs,
+        BDType,
         DefaultConfig,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultMakeMKVTree,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
         PatchedUDisksCtlFactory,
         PatchedDefaultBDPyUdev,
-        PatchedDefaultMakeMKVConSubprocess,
+        PatchedMakeMKVConSubprocessFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree)
 
     with TemporaryDirectory() as TempDir:
         ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
-        DefaultMakeMKVTree.make(ExpectedDir)
+        MakeMKVTree.make(ExpectedDir)
 
         MakeMKVConCmd = MakeMKVCon(
             DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
         )
 
-        OutputDir = MakeMKVConCmd.backupFromDisc(DefaultBDDrive, DefaultBD)
+        OutputDir = MakeMKVConCmd.backupFromDisc(DefaultBDDrive, BD)
 
         assert OutputDir.exists()
         assert OutputDir.is_dir()
@@ -67,33 +76,42 @@ def test_backup(
         assert not DirCmp.right_only
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_info(
         fs,
+        BDType,
         DefaultConfig,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultMakeMKVTree,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
         PatchedUDisksCtlFactory,
         PatchedDefaultBDPyUdev,
-        PatchedDefaultMakeMKVConSubprocess,
+        PatchedMakeMKVConSubprocessFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree)
 
     with TemporaryDirectory() as TempDir:
         ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
-        DefaultMakeMKVTree.make(ExpectedDir)
+        MakeMKVTree.make(ExpectedDir)
 
         MakeMKVConCmd = MakeMKVCon(
             DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
         )
 
         Tracks = MakeMKVConCmd.getTrackInfo(
-            DefaultBDDrive, DefaultBD, Path(TempDir)
+            DefaultBDDrive, BD, Path(TempDir)
         )
         Expected = common.getExpectedTVTracks(
-            DefaultConfig, DefaultBD, Path(TempDir)
+            DefaultConfig, BD, Path(TempDir)
         )
         print(f'Expected: {Expected}')
         assert Tracks == Expected

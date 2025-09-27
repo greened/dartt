@@ -33,21 +33,25 @@ import dartt.utils as utils
 from . import  common
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_create(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBDTree,
+        TVBDTree,
+        MovieBDTree,
         PatchedUDisksCtlFactory,
         PatchedDefaultBDPyUdev,
-        PatchedDefaultXorrisofsSubprocess,
+        PatchedXorrisofsSubprocessFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedXorrisofsSubprocessFactory(BDTree)
 
     with TemporaryDirectory() as TempDir:
         BDDir = Path(TempDir) / 'backup'
-        DefaultBDTree.make(BDDir)
+        BDTree.make(BDDir)
 
         XorrISOFS = Xorrisofs(
             DefaultConfig, '/usr/bin/xorrisofs', Path(TempDir)
@@ -55,7 +59,7 @@ def test_create(
 
         ISOFile = XorrISOFS.createFrom(BDDir)
 
-        Expected = common.getExpectedISOOutput(DefaultBDTree)
+        Expected = common.getExpectedISOOutput(BDTree)
         Output = common.getFileContents(ISOFile)
 
         assert Output == Expected

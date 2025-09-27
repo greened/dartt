@@ -156,103 +156,147 @@ def test_bluray_get_name_and_season_no_metadata(
             assert Disc.isTV()
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_disc_info(
         fs,
+        BDType,
         monkeypatch,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
-    ExpectedDict = common.getExpectedBDInfoDict(DefaultBD)
+    BD = TVBD if BDType == 'tv' else MovieBD
 
-    Info = DefaultBD.getDiscInfo()
+    ExpectedDict = common.getExpectedBDInfoDict(BD)
+
+    Info = BD.getDiscInfo()
 
     assert Info == ExpectedDict
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_disc_info_path(
         fs,
+        BDType,
         monkeypatch,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
-    ExpectedPath = common.getExpectedBDCollectionInfoPath(DefaultConfig, DefaultBD)
+    BD = TVBD if BDType == 'tv' else MovieBD
 
-    Dir = DefaultBD.getDiscInfoPath(DefaultConfig)
+    ExpectedPath = common.getExpectedBDCollectionInfoPath(DefaultConfig, BD)
+
+    Dir = BD.getDiscInfoPath(DefaultConfig)
 
     assert Dir == ExpectedPath
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_disc_info_with_tracks(
         fs,
+        BDType,
         monkeypatch,
         DefaultConfig,
         TVBDWithTracks,
+        MovieBDWithTracks,
 ):
-    ExpectedDict = common.getExpectedBDInfoDict(TVBDWithTracks)
+    BD = TVBDWithTracks if BDType == 'tv' else MovieBDWithTracks
 
-    Info = TVBDWithTracks.getDiscInfo()
+    ExpectedDict = common.getExpectedBDInfoDict(BD)
+
+    Info = BD.getDiscInfo()
 
     assert Info == ExpectedDict
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_archiver(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
-    Archiver = DefaultBD.getArchiver(DefaultConfig)
+    BD = TVBD if BDType == 'tv' else MovieBD
+
+    Archiver = BD.getArchiver(DefaultConfig)
     assert Archiver
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_archive_transcoder(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
-    Transcoder = DefaultBD.getArchiveTranscoder(DefaultConfig)
+    BD = TVBD if BDType == 'tv' else MovieBD
+
+    Transcoder = BD.getArchiveTranscoder(DefaultConfig)
     assert Transcoder
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_ripper(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
+    BD = TVBD if BDType == 'tv' else MovieBD
+
     with TemporaryDirectory() as TempDir:
-        Ripper = DefaultBD.getRipper(DefaultConfig, Path(TempDir))
+        Ripper = BD.getRipper(DefaultConfig, Path(TempDir))
         assert Ripper
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_transcoder(
         fs,
+        BDType,
         ToolConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
+    BD = TVBD if BDType == 'tv' else MovieBD
+
     LinkConfig = ToolConfig(
         {'video': {'transcoder': '/usr/bin/ln'}}
     )
-    Transcoder = DefaultBD.getTranscoder(LinkConfig)
+    Transcoder = BD.getTranscoder(LinkConfig)
     assert Transcoder
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_get_tagger(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
-    Tagger = DefaultBD.getTagger(DefaultConfig)
+    BD = TVBD if BDType == 'tv' else MovieBD
+
+    Tagger = BD.getTagger(DefaultConfig)
     assert Tagger
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_getBlueRayXMLFromDiscInfoDict(
         fs,
+        BDType,
         monkeypatch,
         DefaultConfig,
-        DefaultBD,
+        TVBD,
+        MovieBD,
 ):
+    BD = TVBD if BDType == 'tv' else MovieBD
 
-    ExpectedXML = common.getExpectedBDInfoXML(DefaultBD)
-    Info = DefaultBD.getDiscInfo()
+    ExpectedXML = common.getExpectedBDInfoXML(BD)
+    Info = BD.getDiscInfo()
     XML = getBluRayXMLFromDiscInfoDict(Info)
 
     assert XML == ExpectedXML

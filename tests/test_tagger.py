@@ -20,6 +20,7 @@
 # You should have received a copy of the GNU Affero General Public License along
 # with dartt. If not, see <https://www.gnu.org/licenses/>.
 
+import itertools
 from pathlib import Path
 import pytest
 import sh
@@ -264,21 +265,32 @@ def test_tag_disc(
     assert Tags == ExpectedTags
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'directory'], ['tv', 'movie'])
+)
 def test_bd_tag(
         fs,
         ArchiveMode,
+        BDType,
         ToolConfig,
-        DefaultCDDrive,
-        DefaultBD,
-        DefaultMakeMKVTree,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -298,9 +310,9 @@ def test_bd_tag(
     Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
 
     with TemporaryDirectory() as TempDir:
-        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
         ArchivedDiscs = Archiver.archive(
-            DefaultCDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
@@ -313,7 +325,7 @@ def test_bd_tag(
 
         ExpectedInput = TranscodedPath
         ExpectedTagfile = common.getExpectedVideoTagPath(
-            DefaultMakeMKVConConfig, DefaultBD, Archiver, ArchiveTranscoder
+            DefaultMakeMKVConConfig, BD, Archiver, ArchiveTranscoder
         )
 
         assert ExpectedInput.exists()

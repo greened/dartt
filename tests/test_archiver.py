@@ -520,22 +520,30 @@ def test_archive_get_file_extension(
     assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType', itertools.product(['iso', 'udf'], ['tv', 'movie'])
+)
 def test_bd_dd_archive(
         fs,
         ToolConfig,
         ArchiveMode,
+        BDType,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultBDTree,
-        PatchedDefaultBDDDArchiveSubprocess,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        PatchedBDDDArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
 ):
     """Test that basic video archiving works."""
 
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(DefaultBDTree, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDDDArchiveSubprocessFactory(BDTree, BDTree)
 
     DefaultDDConfig = ToolConfig(
         {
@@ -554,7 +562,7 @@ def test_bd_dd_archive(
     Tagger = NullVideoTagger(DefaultDDConfig)
 
     ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
-        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+        DefaultDDConfig, BD, Archiver, ArchiveTranscoder
     )
 
     match ArchiveMode:
@@ -566,10 +574,10 @@ def test_bd_dd_archive(
             raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
     with TemporaryDirectory() as TempDir:
-        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
+        BDTree.make(Path(TempDir) / 'FakeBD')
 
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
         assert len(ArchivedDiscs) == 1
@@ -578,26 +586,34 @@ def test_bd_dd_archive(
             assert ArchivedFile.exists()
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType', itertools.product(['iso', 'udf'], ['tv', 'movie'])
+)
 def test_bd_dd_rearchive(
         fs,
         monkeypatch,
         ToolConfig,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultBDTree,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
         InputSequenceFactory,
-        PatchedDefaultBDDDArchiveSubprocess,
+        PatchedBDDDArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
         ArchiveMode,
+        BDType,
 ):
     """Test that archiving an existing file works.
 
     """
 
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(DefaultBDTree, UDF)
+    PatchedUDisksCtlFactory(BDTree, UDF)
+    PatchedBDDDArchiveSubprocessFactory(BDTree, BDTree)
 
     DefaultDDConfig = ToolConfig(
         {
@@ -615,7 +631,7 @@ def test_bd_dd_rearchive(
     Tagger = NullVideoTagger(DefaultDDConfig)
 
     ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
-        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+        DefaultDDConfig, BD, Archiver, ArchiveTranscoder
     )
 
     match ArchiveMode:
@@ -640,9 +656,9 @@ def test_bd_dd_rearchive(
     monkeypatch.setattr('builtins.input', genInput)
 
     with TemporaryDirectory() as TempDir:
-        DefaultBDTree.make(Path(TempDir) / 'FakeBD')
+        BDTree.make(Path(TempDir) / 'FakeBD')
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
         assert len(ArchivedDiscs) == 1
@@ -651,24 +667,32 @@ def test_bd_dd_rearchive(
             assert ArchivedFile.exists()
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType', itertools.product(['iso', 'udf'], ['tv', 'movie'])
+)
 def test_bd_dd_rearchive_no(
         fs,
         monkeypatch,
         ToolConfig,
         DefaultBDDrive,
-        DefaultBD,
+        BDType,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
         InputSequenceFactory,
-        PatchedDefaultBDDDArchiveSubprocess,
+        PatchedBDDDArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
         ArchiveMode,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
 
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDDDArchiveSubprocessFactory(BDTree, BDTree)
 
     DefaultDDConfig = ToolConfig(
         {
@@ -686,7 +710,7 @@ def test_bd_dd_rearchive_no(
     Tagger = NullVideoTagger(DefaultDDConfig)
 
     ExpectedArchivedFile = common.getExpectedVideoDDArchivedPath(
-        DefaultDDConfig, DefaultBD, Archiver, ArchiveTranscoder
+        DefaultDDConfig, BD, Archiver, ArchiveTranscoder
     )
 
     match ArchiveMode:
@@ -711,28 +735,39 @@ def test_bd_dd_rearchive_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert not ArchivedDiscs
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
 def test_bd_makemkvcon_archive(
         fs,
         ArchiveMode,
+        BDType,
         ToolConfig,
         DefaultBDDrive,
-        DefaultBD,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
-        DefaultMakeMKVTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
 ):
     """Test that basic video archiving works."""
 
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -752,16 +787,16 @@ def test_bd_makemkvcon_archive(
 
     ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
         DefaultMakeMKVConConfig,
-        DefaultBD,
+        BD,
         ArchiveMode,
         ArchiveTranscoder,
     )
 
     with TemporaryDirectory() as TempDir:
-        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
         assert len(ArchivedDiscs) == 1
@@ -774,13 +809,13 @@ def test_bd_makemkvcon_archive(
             case 'iso':
                 assert ArchivedPath.suffix == '.iso'
                 assert ArchivedPath.is_file()
-                Expected = common.getExpectedISOOutput(DefaultMakeMKVTree)
+                Expected = common.getExpectedISOOutput(MakeMKVTree)
                 Output = common.getFileContents(ArchivedPath)
                 assert Output == Expected
             case 'udf':
                 assert ArchivedPath.suffix == '.udf'
                 assert ArchivedPath.is_file()
-                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Expected = common.getExpectedUDFOutput(MakeMKVTree)
                 Output = common.getFileContents(ArchivedPath)
                 assert Output == Expected
             case 'directory':
@@ -790,27 +825,38 @@ def test_bd_makemkvcon_archive(
                 raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
 def test_bd_makemkvcon_rearchive(
         fs,
         ArchiveMode,
+        BDType,
         monkeypatch,
         ToolConfig,
         DefaultBDDrive,
-        DefaultBD,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
         InputSequenceFactory,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
-        DefaultMakeMKVTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
 ):
     """Test that archiving an existing file works.
 
     """
 
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -830,7 +876,7 @@ def test_bd_makemkvcon_rearchive(
 
     ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
         DefaultMakeMKVConConfig,
-        DefaultBD,
+        BD,
         ArchiveMode,
         ArchiveTranscoder,
     )
@@ -855,10 +901,10 @@ def test_bd_makemkvcon_rearchive(
     monkeypatch.setattr('builtins.input', genInput)
 
     with TemporaryDirectory() as TempDir:
-        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
         assert len(ArchivedDiscs) == 1
@@ -871,13 +917,13 @@ def test_bd_makemkvcon_rearchive(
             case 'iso':
                 assert ExpectedArchivedFile.suffix == '.iso'
                 assert ExpectedArchivedFile.is_file()
-                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Expected = common.getExpectedUDFOutput(MakeMKVTree)
                 Output = common.getFileContents(ExpectedArchivedFile)
                 assert Output == Expected
             case 'udf':
                 assert ExpectedArchivedFile.suffix == '.udf'
                 assert ExpectedArchivedFile.is_file()
-                Expected = common.getExpectedUDFOutput(DefaultMakeMKVTree)
+                Expected = common.getExpectedUDFOutput(MakeMKVTree)
                 Output = common.getFileContents(ExpectedArchivedFile)
                 assert Output == Expected
             case 'directory':
@@ -888,18 +934,32 @@ def test_bd_makemkvcon_rearchive(
                 raise RuntimeError(f'Unknown archive mode {ArchiveMode}')
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
 def test_bd_makemkvcon_rearchive_no(
         fs,
         ArchiveMode,
+        BDType,
         monkeypatch,
         ToolConfig,
         DefaultBDDrive,
-        DefaultBD,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
         InputSequenceFactory,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
 ):
     """Test that choosing not to rearchive does not generate a new archive."""
+
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -919,7 +979,7 @@ def test_bd_makemkvcon_rearchive_no(
 
     ExpectedArchivedFile = common.getExpectedVideoMakeMKVConArchivedPath(
         DefaultMakeMKVConConfig,
-        DefaultBD,
+        BD,
         ArchiveMode,
         ArchiveTranscoder,
     )
@@ -944,7 +1004,7 @@ def test_bd_makemkvcon_rearchive_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedDiscs = Archiver.archive(
-        DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert not ArchivedDiscs
 

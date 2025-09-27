@@ -374,21 +374,32 @@ def test_archive_get_file_extension(
     assert Transcoder.getFileExtension(ArchiverExtension) == ExpectedExt
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
 def test_bd_link_transcode(
         fs,
         ToolConfig,
         ArchiveMode,
+        BDType,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultMakeMKVTree,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultLinkConfig = ToolConfig(
         {
@@ -409,9 +420,9 @@ def test_bd_link_transcode(
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
     with TemporaryDirectory() as TempDir:
-        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), Transcoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), Transcoder, Tagger
         )
 
     assert len(ArchivedDiscs) == 1
@@ -419,14 +430,14 @@ def test_bd_link_transcode(
 
     ExpectedOutput = common.getExpectedVideoTranscodedPath(
         DefaultLinkConfig,
-        DefaultBD,
+        BD,
         Archiver,
         ArchiveTranscoder,
         Transcoder,
     )
 
     TranscodedPath = Transcoder.transcode(
-        DefaultBD, ArchivedPath, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Archiver, ArchiveTranscoder
     )
 
     assert TranscodedPath.exists()
@@ -435,21 +446,32 @@ def test_bd_link_transcode(
     assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
-@pytest.mark.parametrize('ArchiveMode', ['iso', 'udf', 'directory'])
+@pytest.mark.parametrize(
+    'ArchiveMode, BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
 def test_bd_copy_transcode(
         fs,
         ToolConfig,
         ArchiveMode,
+        BDType,
         DefaultBDDrive,
-        DefaultBD,
-        DefaultMakeMKVTree,
-        PatchedDefaultBDMakeMKVConArchiveSubprocess,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
 
     DefaultCopyConfig = ToolConfig(
         {
@@ -470,9 +492,9 @@ def test_bd_copy_transcode(
     Tagger = NullVideoTagger(DefaultCopyConfig)
 
     with TemporaryDirectory() as TempDir:
-        DefaultMakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
         ArchivedDiscs = Archiver.archive(
-            DefaultBDDrive, DefaultBD, Path('/tmp'), ArchiveTranscoder, Tagger
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
     assert len(ArchivedDiscs) == 1
@@ -482,14 +504,14 @@ def test_bd_copy_transcode(
 
     ExpectedOutput = common.getExpectedVideoTranscodedPath(
         DefaultCopyConfig,
-        DefaultBD,
+        BD,
         Archiver,
         ArchiveTranscoder,
         Transcoder,
     )
 
     TranscodedPath = CopyTranscoder.transcode(
-        DefaultBD, ArchivedPath, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Archiver, ArchiveTranscoder
     )
 
     assert TranscodedPath.exists()

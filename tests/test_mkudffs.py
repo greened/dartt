@@ -33,27 +33,30 @@ import dartt.utils as utils
 from . import  common
 
 
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
 def test_create(
         fs,
+        BDType,
         DefaultConfig,
-        DefaultBDTree,
+        TVBDTree,
+        MovieBDTree,
         PatchedUDisksCtlFactory,
         PatchedDefaultBDPyUdev,
         PatchedDefaultMkudffsSubprocess,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
 
     with TemporaryDirectory() as TempDir:
         BDDir = Path(TempDir) / 'backup'
-        DefaultBDTree.make(BDDir)
+        BDTree.make(BDDir)
 
         MkUDFFS = Mkudffs(DefaultConfig, '/usr/bin/mkudffs', Path(TempDir))
 
         UDFFile = MkUDFFS.createFrom(BDDir)
 
-        Expected = common.getExpectedUDFOutput(DefaultBDTree)
+        Expected = common.getExpectedUDFOutput(BDTree)
         Output = common.getFileContents(UDFFile)
 
         assert Output == Expected
