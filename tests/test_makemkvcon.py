@@ -42,6 +42,8 @@ def test_backup(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedUDisksCtlFactory,
@@ -52,8 +54,9 @@ def test_backup(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedMakeMKVConSubprocessFactory(BDTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree, BDTracks)
 
     with TemporaryDirectory() as TempDir:
         ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
@@ -82,22 +85,31 @@ def test_info(
         BDType,
         DefaultConfig,
         DefaultBDDrive,
-        TVBD,
-        MovieBD,
+        TVBDWithTracks,
+        MovieBDWithTracks,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedUDisksCtlFactory,
         PatchedDefaultBDPyUdev,
         PatchedMakeMKVConSubprocessFactory,
 ):
-    BD = TVBD if BDType == 'tv' else MovieBD
+    BD = TVBDWithTracks if BDType == 'tv' else MovieBDWithTracks
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    VideoDir = (
+        DefaultConfig.getTVTranscodeDir() if BDType == 'tv'
+        else DefaultConfig.getMovieTranscodeDir()
+    )
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedMakeMKVConSubprocessFactory(BDTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree, BDTracks)
+
+    Name, Season = BD.getNameAndSeason()
 
     with TemporaryDirectory() as TempDir:
         ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
@@ -107,11 +119,98 @@ def test_info(
             DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
         )
 
+        OutputDir = Path(VideoDir) / Name
+        if Season:
+            OutputDir = OutputDir / Season
+
+        Tracks = MakeMKVConCmd.getTrackInfo(
+            DefaultBDDrive, BD, OutputDir
+        )
+        Expected = BDTracks
+        print(f'Expected: {Expected}')
+        assert Tracks == Expected
+
+
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
+def test_rip_disc(
+        fs,
+        DefaultConfig,
+        DefaultBDDrive,
+        BDType,
+        TVBDWithTracks,
+        MovieBDWithTracks,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        PatchedUDisksCtlFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedMakeMKVConSubprocessFactory,
+):
+    BD = TVBDWithTracks if BDType == 'tv' else MovieBDWithTracks
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree, BDTracks)
+
+    with TemporaryDirectory() as TempDir:
+        MakeMKVConCmd = MakeMKVCon(
+            DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
+        )
+
         Tracks = MakeMKVConCmd.getTrackInfo(
             DefaultBDDrive, BD, Path(TempDir)
         )
-        Expected = common.getExpectedTVTracks(
-            DefaultConfig, BD, Path(TempDir)
+        RippedTracks = MakeMKVConCmd.ripFromDisc(
+            DefaultBDDrive, BD, Tracks
         )
-        print(f'Expected: {Expected}')
-        assert Tracks == Expected
+        for Track, (RippedTrack, RippedPath) in zip(Tracks, RippedTracks):
+            print(f'RippedPath: {RippedPath}')
+            assert RippedPath.exists()
+            assert RippedPath.is_file()
+            assert Track.RippedPath.name == RippedTrack.RippedPath.name
+
+
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
+def test_rip_directory(
+        fs,
+        DefaultConfig,
+        DefaultBDDrive,
+        BDType,
+        TVBDWithTracks,
+        MovieBDWithTracks,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        PatchedUDisksCtlFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedMakeMKVConSubprocessFactory,
+):
+    BD = TVBDWithTracks if BDType == 'tv' else MovieBDWithTracks
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedMakeMKVConSubprocessFactory(BDTree, BDTracks)
+
+    with TemporaryDirectory() as TempDir:
+        ExpectedDir = Path(TempDir) / 'FakeMakeMKVFS'
+        BDTree.make(ExpectedDir)
+
+        MakeMKVConCmd = MakeMKVCon(
+            DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
+        )
+
+        Tracks = MakeMKVConCmd.getTrackInfo(
+            DefaultBDDrive, BD, Path(TempDir)
+        )
+        RippedTracks = MakeMKVConCmd.ripFromDirectory(
+            ExpectedDir, BD, Tracks
+        )
+        for Track, (RippedTrack, RippedPath) in zip(Tracks, RippedTracks):
+            print(f'RippedPath: {RippedPath}')
+            assert RippedPath.exists()
+            assert RippedPath.is_file()
+            assert Track.RippedPath.name == RippedTrack.RippedPath.name

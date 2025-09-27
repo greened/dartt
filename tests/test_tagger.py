@@ -279,6 +279,8 @@ def test_bd_tag(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedBDMakeMKVConArchiveSubprocessFactory,
@@ -289,8 +291,9 @@ def test_bd_tag(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {

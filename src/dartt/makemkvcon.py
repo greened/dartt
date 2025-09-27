@@ -316,7 +316,6 @@ class MakeMKVCon:
     ) -> Path:
         with chdir(self._TempDir):
             OutputDir = self._TempDir / 'backup'
-
             Cmd = [
                 self._MakeMKVCon,
                 f'backup',
@@ -330,3 +329,49 @@ class MakeMKVCon:
             assert OutputDir.is_dir()
 
             return OutputDir
+
+    def _rip(
+            self,
+            Source: str,
+            Disc: disc.VideoDisc,
+            Tracks: list[disc.VideoTrack],
+    ):
+        with chdir(self._TempDir):
+            OutputDir = self._TempDir / 'rip'
+
+            Cmd = [
+                self._MakeMKVCon,
+                '--messages=-stdout',
+                '--progress=-same',
+                f'mkv',
+                Source,
+                f'all',
+                str(OutputDir),
+            ]
+            subprocess.run(Cmd)
+
+            assert OutputDir.exists()
+            assert OutputDir.is_dir()
+
+            RippedTracks = list()
+            for Track in Tracks:
+                OutputFile = OutputDir / Track.RippedPath.name
+                RippedTracks.append((Track, OutputFile))
+
+            return RippedTracks
+
+    def ripFromDisc(
+            self,
+            Device: optical.OpticalDrive,
+            Disc: disc.VideoDisc,
+            Tracks: list[disc.VideoTrack],
+    ) -> Path:
+        return self._rip(f'disc:{Device.path}', Disc, Tracks)
+
+    def ripFromDirectory(
+            self,
+            SourceDir: Path,
+            Disc: disc.VideoDisc,
+            Tracks: list[disc.VideoTrack],
+    ) -> Path:
+        return self._rip(f'disc:{Path}', Disc, Tracks)

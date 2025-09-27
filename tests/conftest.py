@@ -758,15 +758,15 @@ def MakeMKVConSubprocessFactory(fs) -> Callable[
 
     """
     def makeSubprocess(
-            BD: common.MockMakeMKVConSubprocessConstructorArg
+            BDTreeAndTracks: common.MockMakeMKVConSubprocessConstructorArg
     ) -> common.MockMakeMKVConSubprocess:
         """Generate MockMakeMKVConSubprocesss.
 
-        :param BD: A MockBDTree
+        :param BDTreeAndTracks: A tuple[MockBDTree, list[VideoTrack]].
         :returns: A MockMakeMKVConSubprocess to generate files based on BD.
 
         """
-        return common.MockMakeMKVConSubprocess(BD)
+        return common.MockMakeMKVConSubprocess(BDTreeAndTracks)
 
     return makeSubprocess
 
@@ -1809,6 +1809,7 @@ def PatchedTVBDMakeMKVConArchiveSubprocess(
         PatchedBDMakeMKVConArchiveSubprocessFactory,
         TVBDTree,
         TVMakeMKVTree,
+        TVTracks,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
     """Patch subprocess.run for archiver tests using defaults.
@@ -1816,12 +1817,13 @@ def PatchedTVBDMakeMKVConArchiveSubprocess(
     :param PatchBDMakemKVConArchiveSubprocessFactory: Patcher.
     :param TVBDTree: TV BD object for archiver tests.
     :param TVMakeMKVTree: TV decrypted BD object for archiver tests.
+    :param TVTracks: TV tracks for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConArchiveSubprocessFactory(
-        MakeMKVConFactoryArg=TVBDTree,
+        MakeMKVConFactoryArg=(TVBDTree, TVTracks),
         XorrisofsFactoryArg=TVMakeMKVTree,
     )
 
@@ -1831,6 +1833,7 @@ def PatchedMovieBDMakeMKVConArchiveSubprocess(
         PatchedBDMakeMKVConArchiveSubprocessFactory,
         MovieBDTree,
         MovieMakeMKVTree,
+        MovieTracks,
         DefaultConfig,
 ) -> Dict[str, common.MockSubprocess]:
     """Patch subprocess.run for archiver tests using defaults.
@@ -1838,12 +1841,13 @@ def PatchedMovieBDMakeMKVConArchiveSubprocess(
     :param PatchBDMakemKVConArchiveSubprocessFactory: Patcher.
     :param MovieBDTree: Movie BD object for archiver tests.
     :param MovieMakeMKVTree: Movie decrypted BD object for archiver tests.
+    :param MovieTracks: Movie tracks for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConArchiveSubprocessFactory(
-        MakeMKVConFactoryArg=MovieBDTree,
+        MakeMKVConFactoryArg=(MovieBDTree, MovieTracks),
         XorrisofsFactoryArg=MovieMakeMKVTree,
     )
 
@@ -2086,6 +2090,7 @@ def PatchedTVBDMakeMKVConRipSubprocess(
         PatchedBDMakeMKVConRipSubprocessFactory,
         TVBDTree,
         TVMakeMKVTree,
+        TVTracks,
         DefaultConfig,
 ) -> None:
     """Patch subprocess.run for ripper tests using tv data.
@@ -2093,12 +2098,13 @@ def PatchedTVBDMakeMKVConRipSubprocess(
     :param PatchBDMakeMKVConRipSubprocessFactory: Patcher.
     :param TVBDTree: TV BD object for archiver tests.
     :param TVMakeMKVTree: TV decrypted BD object for archiver tests.
+    :param TVTracks: TV tracks for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConRipSubprocessFactory(
-        MakeMKVConFactoryArg=TVBDTree,
+        MakeMKVConFactoryArg=(TVBDTree, TVTracks),
         XorrisofsFactoryArg=TVMakeMKVTree,
     )
 
@@ -2108,6 +2114,7 @@ def PatchedMovieBDMakeMKVConRipSubprocess(
         PatchedBDMakeMKVConRipSubprocessFactory,
         MovieBDTree,
         MovieMakeMKVTree,
+        MovieTracks,
         DefaultConfig,
 ) -> None:
     """Patch subprocess.run for ripper tests using movie data.
@@ -2115,12 +2122,13 @@ def PatchedMovieBDMakeMKVConRipSubprocess(
     :param PatchBDMakeMKVConRipSubprocessFactory: Patcher.
     :param MovieBDTree: Movie BD object for archiver tests.
     :param MovieMakeMKVTree: Movie decrypted BD object for archiver tests.
+    :param MovieTracks: Movie tracks for archiver tests.
     :param DefaultConfig: Default Config for archiver tests.
     :returns: The command map.
 
     """
     return PatchedBDMakeMKVConRipSubprocessFactory(
-        MakeMKVConFactoryArg=MovieBDTree,
+        MakeMKVConFactoryArg=(MovieBDTree, MovieTracks),
         XorrisofsFactoryArg=MovieMakeMKVTree,
     )
 
@@ -3007,16 +3015,18 @@ def MakeMKVConSubprocessMapFactory(
 
     """
     def makeMakeMKVConSubprocessMap(
-            BD: common.MockBDTree,
+            BDTreeAndTracks: common.MockMakeMKVConSubprocessConstructorArg,
     ) -> Dict[str, common.MockMakeMKVConSubprocess]:
         """Create a command map for makemkvcon.
 
-        :param BD: MockBDTree to use with makemkvcon
+        :param BDTreeAndTracks: tuple[MockBDTree, list[VideoTracks]].
         :returns: Dictionary mapping dd command to a MockSubprocess.
 
         """
-        assert BD
-        Subprocess = MakeMKVConSubprocessFactory(BD)
+        assert BDTreeAndTracks
+        assert BDTreeAndTracks[0]
+        assert BDTreeAndTracks[1]
+        Subprocess = MakeMKVConSubprocessFactory(BDTreeAndTracks)
         return {
             '/usr/bin/makemkvcon': Subprocess,
         }
@@ -3028,7 +3038,7 @@ def MakeMKVConSubprocessMapFactory(
 def PatchedMakeMKVConSubprocessFactory(
         PatchedSubprocessFactory,
         MakeMKVConSubprocessMapFactory,
-) -> Callable[[common.MockMakeMKVConSubprocessConstructorArg], None]:
+) -> Callable[[common.MockBDTree, list[VideoTrack]], None]:
     """Return a factory to patch subprocess.run for makemkvcon.
 
     :param PatchedSubprocessFactory: Factory to patch subprocess.run
@@ -3038,7 +3048,8 @@ def PatchedMakeMKVConSubprocessFactory(
 
     """
     def makePatchedMakeMKVConSubprocess(
-            BD: common.MockBDTree,
+            BDTree: common.MockBDTree,
+            Tracks: list[VideoTrack],
     ) -> None:
         """Factory to patch subprocess.sh for makemkvcon.
 
@@ -3046,7 +3057,9 @@ def PatchedMakeMKVConSubprocessFactory(
         :returns: Patches subprocess.sh for makemkvcon.
 
         """
-        PatchedSubprocessFactory(MakeMKVConSubprocessMapFactory(BD))
+        PatchedSubprocessFactory(
+            MakeMKVConSubprocessMapFactory((BDTree, Tracks))
+        )
     return makePatchedMakeMKVConSubprocess
 
 
@@ -3054,30 +3067,34 @@ def PatchedMakeMKVConSubprocessFactory(
 def PatchedTVMakeMKVConSubprocess(
         PatchedMakeMKVConSubprocessFactory,
         TVBDTree,
+        TVTracks,
 ) -> None:
     """Patch subprocess.run for makemkvcon with test defaults.
 
     :param PatchedMakeMKVConSubprocessFactory: Patcher.
     :param TVBDTree: Default MockBDTree to use as input to makemkvcon.
+    :param TVTracks: Default tracks to use as input to makemkvcon.
 
     :returns: Patches subprocess.run for makemkvcon.
     """
-    PatchedMakeMKVConSubprocessFactory(TVBDTree)
+    PatchedMakeMKVConSubprocessFactory(TVBDTree, TVTracks)
 
 
 @pytest.fixture
 def PatchedMovieMakeMKVConSubprocess(
         PatchedMakeMKVConSubprocessFactory,
         MovieBDTree,
+        MovieTracks,
 ) -> None:
     """Patch subprocess.run for makemkvcon with test defaults.
 
     :param PatchedMakeMKVConSubprocessFactory: Patcher.
     :param MovieBDTree: Default MockBDTree to use as input to makemkvcon.
+    :param MovieTracks: Default tracks to use as input to makemkvcon.
 
     :returns: Patches subprocess.run for makemkvcon.
     """
-    PatchedMakeMKVConSubprocessFactory(MovieBDTree)
+    PatchedMakeMKVConSubprocessFactory(MovieBDTree, MovieTracks)
 
 
 @pytest.fixture

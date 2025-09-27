@@ -495,6 +495,8 @@ def test_main_bd_makemkvcon_transcode_missing(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedBDMakeMKVConArchiveSubprocessFactory,
@@ -526,8 +528,9 @@ def test_main_bd_makemkvcon_transcode_missing(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -754,6 +757,8 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         DefaultMusicBrainz,
@@ -786,8 +791,9 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1191,6 +1197,8 @@ def test_main_bd_makemkvcon_archive_missing(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedDefaultMainCommand,
@@ -1221,8 +1229,9 @@ def test_main_bd_makemkvcon_archive_missing(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
@@ -1493,6 +1502,8 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         DefaultMusicBrainz,
@@ -1524,8 +1535,9 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
     ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)

@@ -754,6 +754,8 @@ def test_bd_makemkvcon_archive(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
@@ -766,8 +768,9 @@ def test_bd_makemkvcon_archive(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -840,6 +843,8 @@ def test_bd_makemkvcon_rearchive(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         InputSequenceFactory,
         PatchedBDMakeMKVConArchiveSubprocessFactory,
         PatchedDefaultBDPyUdev,
@@ -855,8 +860,9 @@ def test_bd_makemkvcon_rearchive(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -949,6 +955,8 @@ def test_bd_makemkvcon_rearchive_no(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         InputSequenceFactory,
@@ -959,7 +967,8 @@ def test_bd_makemkvcon_rearchive_no(
     BD = TVBD if BDType == 'tv' else MovieBD
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, MakeMKVTree)
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {

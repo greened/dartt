@@ -353,7 +353,7 @@ class MockUDFTree(MockFSTree):
 
 type MockCDParanoiaSubprocessConstructorArg = Sequence[MockDiscIDTrack]
 type MockDDSubprocessConstructorArg = MockBDTree
-type MockMakeMKVConSubprocessConstructorArg = MockBDTree
+type MockMakeMKVConSubprocessConstructorArg = Tuple[MockBDTree, list[VideoTrack]]
 type MockFlacSubprocessConstructorArg = Any
 type MockMetaFlacSubprocessConstructorArg = Sequence[Dict[str, str]]
 type MockXorrisofsSubprocessConstructorArg = MockBDTree
@@ -494,9 +494,12 @@ class MockDDSubprocess(MockSubprocess):
 
 
 class MockMakeMKVConSubprocess(MockSubprocess):
-    def __init__(self, BD: MockBDTree):
+    def __init__(
+            self, BDTreeAndTracks: tuple[MockBDTree, list[VideoTrack]]
+    ):
         super().__init__()
-        self._BD = BD
+        self._BDTree = BDTreeAndTracks[0]
+        self._Tracks = BDTreeAndTracks[1]
 
     def run(self, Args: Sequence[str]):
         Mode = None
@@ -506,11 +509,12 @@ class MockMakeMKVConSubprocess(MockSubprocess):
         Decrypt =  False
         Robot = False
         Messages = None
+        Progress = None
 
         assert Args[0] == '/usr/bin/makemkvcon'
 
         for Arg in Args[1:]:
-            if Arg == 'backup' or Arg == 'info':
+            if Arg == 'backup' or Arg == 'info' or Arg == 'mkv':
                 Mode = Arg
             elif Arg.startswith('disc:'):
                 Type, Device = Arg.split(':')
@@ -522,6 +526,11 @@ class MockMakeMKVConSubprocess(MockSubprocess):
                 Robot = True
             elif Arg == '--messages=-stdout':
                 Messages = 'stdout'
+            elif Arg == '--progress=-stdout':
+                Progress = 'stdout'
+            elif Arg == '--progress=-same':
+                assert Messages
+                Progress = Messages
             elif Arg == 'mkv' or Arg == 'f' or Arg == 'reg':
                 raise RuntimeError(f'makemkvcon command {Arg} not tested')
             elif Arg.startswith('-'):
@@ -547,11 +556,22 @@ class MockMakeMKVConSubprocess(MockSubprocess):
                         Usage += (Root / File).stat().st_blocks * BlockSize
                 print(f'Created fake MakeMKV tree {Output} Usage: {Usage}')
                 return ''
+            case 'mkv':
+                assert Type == 'disc'
+                assert Output
+                Path(Output).mkdir(parents=True)
+                for Track in self._Tracks:
+                    OutFile = Path(Output) / Track.RippedPath.name
+                    print(f'touch {OutFile}')
+                    OutFile.touch()
+                    assert OutFile.exists()
+                    assert OutFile.is_file()
             case 'info':
                 assert Robot
                 assert Messages == 'stdout'
 
-                InfoOutput = """MSG:1005,0,1,"MakeMKV v1.18.1 linux(x64-release) started","%1 started","MakeMKV v1.18.1 linux(x64-release)"
+                DiscName, _ = self._Tracks[0].Title.split('_')
+                InfoOutput = f"""MSG:1005,0,1,"MakeMKV v1.18.1 linux(x64-release) started","%1 started","MakeMKV v1.18.1 linux(x64-release)"
 DRV:0,0,999,0,"BD-RE HL-DT-ST BD-RE  WH16NS60 1.02 KL9N52A3942","","/dev/sr0"
 DRV:1,256,999,0,"","",""
 DRV:2,256,999,0,"","",""
@@ -586,14 +606,14 @@ MSG:3025,0,3,"Title #00502.m2ts has length of 340 seconds which is less than min
 MSG:5011,0,0,"Operation successfully completed","Operation successfully completed"
 TCOUNT:6
 CINFO:1,6209,"Blu-ray disc"
-CINFO:2,0,"FakeBD - Season 1"
+CINFO:2,0,"{DiscName}"
 CINFO:28,0,"eng"
 CINFO:29,0,"English"
-CINFO:30,0,"FakeBD - Season 1"
+CINFO:30,0,"{DiscName}"
 CINFO:31,6119,"<b>Source information</b><br>"
 CINFO:32,0,"BABYLON5_S1D2"
 CINFO:33,0,"0"
-TINFO:0,2,0,"FakeBD - Season 1"
+TINFO:0,2,0,"{DiscName}"
 TINFO:0,8,0,"8"
 TINFO:0,9,0,"0:44:12"
 TINFO:0,10,0,"7.4 GB"
@@ -601,10 +621,10 @@ TINFO:0,11,0,"7950747648"
 TINFO:0,16,0,"00007.mpls"
 TINFO:0,25,0,"1"
 TINFO:0,26,0,"105"
-TINFO:0,27,0,"FakeBD - Season 1_t00.mkv"
+TINFO:0,27,0,"{DiscName}_t00.mkv"
 TINFO:0,28,0,"eng"
 TINFO:0,29,0,"English"
-TINFO:0,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.4 GB"
+TINFO:0,30,0,"{DiscName} - 8 chapter(s) , 7.4 GB"
 TINFO:0,31,6120,"<b>Title information</b><br>"
 TINFO:0,33,0,"0"
 SINFO:0,0,1,6201,"Video"
@@ -690,7 +710,7 @@ SINFO:0,4,33,0,"90"
 SINFO:0,4,38,0,"d"
 SINFO:0,4,39,0,"Default"
 SINFO:0,4,42,5088,"( Lossless conversion )"
-TINFO:1,2,0,"FakeBD - Season 1"
+TINFO:1,2,0,"{DiscName}"
 TINFO:1,8,0,"8"
 TINFO:1,9,0,"0:44:10"
 TINFO:1,10,0,"7.3 GB"
@@ -698,10 +718,10 @@ TINFO:1,11,0,"7938729984"
 TINFO:1,16,0,"00003.mpls"
 TINFO:1,25,0,"1"
 TINFO:1,26,0,"103"
-TINFO:1,27,0,"FakeBD - Season 1_t01.mkv"
+TINFO:1,27,0,"{DiscName}_t01.mkv"
 TINFO:1,28,0,"eng"
 TINFO:1,29,0,"English"
-TINFO:1,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.3 GB"
+TINFO:1,30,0,"{DiscName} - 8 chapter(s) , 7.3 GB"
 TINFO:1,31,6120,"<b>Title information</b><br>"
 TINFO:1,33,0,"0"
 SINFO:1,0,1,6201,"Video"
@@ -787,7 +807,7 @@ SINFO:1,4,33,0,"90"
 SINFO:1,4,38,0,"d"
 SINFO:1,4,39,0,"Default"
 SINFO:1,4,42,5088,"( Lossless conversion )"
-TINFO:2,2,0,"FakeBD - Season 1"
+TINFO:2,2,0,"{DiscName}"
 TINFO:2,8,0,"8"
 TINFO:2,9,0,"0:44:05"
 TINFO:2,10,0,"7.3 GB"
@@ -795,10 +815,10 @@ TINFO:2,11,0,"7916378112"
 TINFO:2,16,0,"00002.mpls"
 TINFO:2,25,0,"1"
 TINFO:2,26,0,"102"
-TINFO:2,27,0,"FakeBD - Season 1_t02.mkv"
+TINFO:2,27,0,"{DiscName}_t02.mkv"
 TINFO:2,28,0,"eng"
 TINFO:2,29,0,"English"
-TINFO:2,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.3 GB"
+TINFO:2,30,0,"{DiscName} - 8 chapter(s) , 7.3 GB"
 TINFO:2,31,6120,"<b>Title information</b><br>"
 TINFO:2,33,0,"0"
 SINFO:2,0,1,6201,"Video"
@@ -884,7 +904,7 @@ SINFO:2,4,33,0,"90"
 SINFO:2,4,38,0,"d"
 SINFO:2,4,39,0,"Default"
 SINFO:2,4,42,5088,"( Lossless conversion )"
-TINFO:3,2,0,"FakeBD - Season 1"
+TINFO:3,2,0,"{DiscName}"
 TINFO:3,8,0,"8"
 TINFO:3,9,0,"0:44:03"
 TINFO:3,10,0,"7.3 GB"
@@ -892,10 +912,10 @@ TINFO:3,11,0,"7922995200"
 TINFO:3,16,0,"00001.mpls"
 TINFO:3,25,0,"1"
 TINFO:3,26,0,"101"
-TINFO:3,27,0,"FakeBD - Season 1_t03.mkv"
+TINFO:3,27,0,"{DiscName}_t03.mkv"
 TINFO:3,28,0,"eng"
 TINFO:3,29,0,"English"
-TINFO:3,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.3 GB"
+TINFO:3,30,0,"{DiscName} - 8 chapter(s) , 7.3 GB"
 TINFO:3,31,6120,"<b>Title information</b><br>"
 TINFO:3,33,0,"0"
 SINFO:3,0,1,6201,"Video"
@@ -981,7 +1001,7 @@ SINFO:3,4,33,0,"90"
 SINFO:3,4,38,0,"d"
 SINFO:3,4,39,0,"Default"
 SINFO:3,4,42,5088,"( Lossless conversion )"
-TINFO:4,2,0,"FakeBD - Season 1"
+TINFO:4,2,0,"{DiscName}"
 TINFO:4,8,0,"8"
 TINFO:4,9,0,"0:44:03"
 TINFO:4,10,0,"7.3 GB"
@@ -989,10 +1009,10 @@ TINFO:4,11,0,"7906301952"
 TINFO:4,16,0,"00008.mpls"
 TINFO:4,25,0,"1"
 TINFO:4,26,0,"106"
-TINFO:4,27,0,"FakeBD - Season 1_t04.mkv"
+TINFO:4,27,0,"{DiscName}_t04.mkv"
 TINFO:4,28,0,"eng"
 TINFO:4,29,0,"English"
-TINFO:4,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.3 GB"
+TINFO:4,30,0,"{DiscName} - 8 chapter(s) , 7.3 GB"
 TINFO:4,31,6120,"<b>Title information</b><br>"
 TINFO:4,33,0,"0"
 SINFO:4,0,1,6201,"Video"
@@ -1078,7 +1098,7 @@ SINFO:4,4,33,0,"90"
 SINFO:4,4,38,0,"d"
 SINFO:4,4,39,0,"Default"
 SINFO:4,4,42,5088,"( Lossless conversion )"
-TINFO:5,2,0,"FakeBD - Season 1"
+TINFO:5,2,0,"{DiscName}"
 TINFO:5,8,0,"8"
 TINFO:5,9,0,"0:44:03"
 TINFO:5,10,0,"7.3 GB"
@@ -1086,10 +1106,10 @@ TINFO:5,11,0,"7927099392"
 TINFO:5,16,0,"00004.mpls"
 TINFO:5,25,0,"1"
 TINFO:5,26,0,"104"
-TINFO:5,27,0,"FakeBD - Season 1_t05.mkv"
+TINFO:5,27,0,"{DiscName}_t05.mkv"
 TINFO:5,28,0,"eng"
 TINFO:5,29,0,"English"
-TINFO:5,30,0,"FakeBD - Season 1 - 8 chapter(s) , 7.3 GB"
+TINFO:5,30,0,"{DiscName} - 8 chapter(s) , 7.3 GB"
 TINFO:5,31,6120,"<b>Title information</b><br>"
 TINFO:5,33,0,"0"
 SINFO:5,0,1,6201,"Video"

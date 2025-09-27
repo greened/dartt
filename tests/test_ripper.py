@@ -576,17 +576,24 @@ def test_bd_dd_rerip(
 
 
 @pytest.mark.parametrize(
-    'Separator, Tag, ExpectedName, ExpectedSeason, RipMode',
+    'Separator, Tag, ExpectedName, ExpectedSeason, RipMode, BDType',
     [
-        ('-', 'Season 1', 'Fake BD', 'Season 1', 'iso'),
-        ('-', 'Season 1', 'Fake BD', 'Season 1', 'udf'),
-        (';', 'season 1', 'Fake BD', 'season 1', 'directory'),
-        (':', 'Season 1', 'Fake BD', 'Season 1', 'iso'),
-        (':', 'Season 1', 'Fake BD', 'Season 1', 'udf'),
-        (':', 'The Beginning', 'Fake BD : The Beginning', None, 'directory'),
-        ('%', 'Season 1', 'Fake BD % Season 1', None, 'iso'),
-        ('%', 'Season 1', 'Fake BD % Season 1', None, 'udf'),
-        ('%', 'Season 1', 'Fake BD % Season 1', None, 'directory'),
+        ('-', 'Season 1', 'Fake BD', 'Season 1', 'iso', 'tv'),
+        ('-', 'Season 1', 'Fake BD', 'Season 1', 'udf', 'tv'),
+        (';', 'season 1', 'Fake BD', 'season 1', 'directory', 'tv'),
+        (':', 'Season 1', 'Fake BD', 'Season 1', 'iso', 'tv'),
+        (':', 'Season 1', 'Fake BD', 'Season 1', 'udf', 'tv'),
+        (
+            ':',
+            'The Beginning',
+            'Fake BD : The Beginning',
+            None,
+            'directory',
+            'movie'
+        ),
+        ('%', 'Season 1', 'Fake BD % Season 1', None, 'iso', 'movie'),
+        ('%', 'Season 1', 'Fake BD % Season 1', None, 'udf', 'movie'),
+        ('%', 'Season 1', 'Fake BD % Season 1', None, 'directory', 'movie'),
     ]
 )
 def test_bd_makemkvcon_rip(
@@ -595,19 +602,25 @@ def test_bd_makemkvcon_rip(
         ExpectedName,
         ExpectedSeason,
         RipMode,
+        BDType,
         fs,
         ToolConfig,
         DefaultBDDrive,
         BDTreeFactory,
         BDFactory,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
         MakeMKVTreeFactory,
         PatchedBDMakeMKVConRipSubprocessFactory,
         PatchedDefaultBDPyUdev,
         PatchedUDisksCtlFactory,
 ):
-    BD = common.MockBDTree()
-    UDF = common.MockUDFTree()
-    PatchedUDisksCtlFactory(BD, UDF)
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -626,7 +639,7 @@ def test_bd_makemkvcon_rip(
     BDTree = BDTreeFactory(NoXML=False, SepChar=Separator, Suffix=Tag)
     MakeMKVTree = MakeMKVTreeFactory(NoXML=False, SepChar=Separator, Suffix=Tag)
 
-    PatchedBDMakeMKVConRipSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
     ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
@@ -690,6 +703,8 @@ def test_bd_makemkvcon_rerip(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedDefaultBDPyUdev,
@@ -701,8 +716,9 @@ def test_bd_makemkvcon_rerip(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConRipSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
@@ -718,7 +734,7 @@ def test_bd_makemkvcon_rerip(
         }
     )
 
-    PatchedBDMakeMKVConRipSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
     ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
@@ -868,6 +884,8 @@ def test_bd_makemkvcon_link_rip(
         MovieBD,
         TVBDTree,
         MovieBDTree,
+        TVTracks,
+        MovieTracks,
         TVMakeMKVTree,
         MovieMakeMKVTree,
         PatchedBDMakeMKVConArchiveSubprocessFactory,
@@ -880,9 +898,10 @@ def test_bd_makemkvcon_link_rip(
     BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
     UDFTree = common.MockUDFTree()
     MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
     PatchedUDisksCtlFactory(BDTree, UDFTree)
-    PatchedBDMakeMKVConArchiveSubprocessFactory(BDTree, BDTree)
-    PatchedBDMakeMKVConRipSubprocessFactory(BDTree, MakeMKVTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), BDTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
 
     DefaultMakeMKVConConfig = ToolConfig(
         {
