@@ -469,7 +469,7 @@ def test_main_bd_dd_transcode_missing(
         main()
 
         for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedPath(
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
                 ArchivedDisc, Archiver, ArchiveTranscoder
             )
             assert TranscodedPath.exists()
@@ -565,7 +565,7 @@ def test_main_bd_makemkvcon_transcode_missing(
         main()
 
         for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedPath(
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
                 ArchivedDisc, Archiver, ArchiveTranscoder
             )
             assert TranscodedPath.exists()
@@ -712,7 +712,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
     assert NotArchivedPath.exists()
     NotArchivedPath.unlink()
 
-    NotTranscodedPath = Transcoder.getTranscodedPath(
+    NotTranscodedPath = Transcoder.getTranscodedDiscPath(
         NotArchivedDisc, Archiver, ArchiveTranscoder
     )
     assert not NotTranscodedPath.exists()
@@ -729,7 +729,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
         main()
 
         for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedPath(
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
                 ArchivedDisc, Archiver, ArchiveTranscoder
             )
             assert TranscodedPath.exists()
@@ -820,7 +820,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         assert NotArchivedPath.is_dir()
         shutil.rmtree(NotArchivedPath)
 
-    NotTranscodedPath = Transcoder.getTranscodedPath(
+    NotTranscodedPath = Transcoder.getTranscodedDiscPath(
         NotArchivedDisc, Archiver, ArchiveTranscoder
     )
     assert not NotTranscodedPath.exists()
@@ -837,7 +837,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         main()
 
         for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedPath(
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
                 ArchivedDisc, Archiver, ArchiveTranscoder
             )
             assert TranscodedPath.exists()
@@ -1157,7 +1157,7 @@ def test_main_bd_dd_archive_missing(
 
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
-    TranscodedPath = Transcoder.getTranscodedPath(
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
     assert not ArchivedPath.exists()
@@ -1240,7 +1240,7 @@ def test_main_bd_makemkvcon_archive_missing(
 
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
-    TranscodedPath = Transcoder.getTranscodedPath(
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
     assert not ArchivedPath.exists()
@@ -1459,7 +1459,7 @@ def test_main_bd_dd_archive_missing_no_disc(
 
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
-    TranscodedPath = Transcoder.getTranscodedPath(
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
     assert not ArchivedPath.exists()
@@ -1546,7 +1546,7 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
 
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
-    TranscodedPath = Transcoder.getTranscodedPath(
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
     assert not ArchivedPath.exists()

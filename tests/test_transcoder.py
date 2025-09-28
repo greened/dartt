@@ -439,7 +439,7 @@ def test_bd_link_transcode(
         Transcoder,
     )
 
-    TranscodedPath = Transcoder.transcode(
+    TranscodedPath = Transcoder.transcodeDisc(
         BD, ArchivedPath, Archiver, ArchiveTranscoder
     )
 
@@ -516,7 +516,7 @@ def test_bd_copy_transcode(
         Transcoder,
     )
 
-    TranscodedPath = CopyTranscoder.transcode(
+    TranscodedPath = CopyTranscoder.transcodeDisc(
         BD, ArchivedPath, Archiver, ArchiveTranscoder
     )
 

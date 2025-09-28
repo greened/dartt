@@ -30,7 +30,7 @@ from tempfile import  TemporaryDirectory
 from typing import Dict, List
 
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc, VideoTrack
 import dartt.utils as utils
 
 class Tagger(ABC):
@@ -78,6 +78,15 @@ class VideoTagger(Tagger):
     @abstractmethod
     def getTagPath(
             self,
+            Track: VideoTrack,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def getTagDiscPath(
+            self,
             Disc: VideoDisc,
             Archiver,
             ArchiveTranscoder,
@@ -86,6 +95,15 @@ class VideoTagger(Tagger):
 
     @abstractmethod
     def tag(self,
+            Track: VideoTrack,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def tagDisc(self,
             Disc: VideoDisc,
             Archiver,
             ArchiveTranscoder,
@@ -235,6 +253,14 @@ class NullVideoTagger(VideoTagger):
 
     def getTagPath(
             self,
+            Track: VideoTrack,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def getTagDiscPath(
+            self,
             Disc: VideoDisc,
             Archiver,
             ArchiveTranscoder,
@@ -245,12 +271,20 @@ class NullVideoTagger(VideoTagger):
                 f'{utils.sanitizeFilename(DiscName)}.tags')
 
     def tag(self,
+            Track: VideoTrack,
+            Archiver,
+            ArchiveTranscoder,
+            Transcoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def tagDisc(self,
             Disc: VideoDisc,
             Archiver,
             ArchiveTranscoder,
             Transcoder,
     ) -> Path:
-        TagPath = self.getTagPath(Disc, Archiver, ArchiveTranscoder)
+        TagPath = self.getTagDiscPath(Disc, Archiver, ArchiveTranscoder)
         return TagPath
 
 def createAudioTaggerFromType(Config: config.Config, TaggerType: str):

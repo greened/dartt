@@ -30,7 +30,7 @@ import subprocess
 from typing import List
 
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc, VideoTrack
 import dartt.utils as utils
 
 class Transcoder(ABC):
@@ -95,12 +95,45 @@ class AudioTranscoder(Transcoder):
     ) -> Path:
         pass
 
+
 class VideoTranscoder(Transcoder):
     def __init__(
             self,
             Config: config.Config
     ):
         super().__init__(Config)
+
+    @abstractmethod
+    def getTranscodedPath(
+            self, Track: VideoTrack, Archiver, ArchiveTranscoder
+    ):
+        pass
+
+    @abstractmethod
+    def getTranscodedDiscPath(
+            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
+    ):
+        pass
+
+    @abstractmethod
+    def transcode(
+        self,
+        Tracks: VideoTrack,
+        RippedPath: Path,
+        Archiver,
+        ArchiveTranscoder,
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def transcodeDisc(
+        self,
+        Disc: VideoDisc,
+        RippedPath: Path,
+        Archiver,
+        ArchiveTranscoder,
+    ) -> Path:
+        pass
 
 
 class FlacTranscoder(AudioTranscoder):
@@ -427,6 +460,11 @@ class LinkVideoTranscoder(VideoTranscoder):
         super().__init__(Config)
 
     def getTranscodedPath(
+            self, Track: VideoTrack, Archiver, ArchiveTranscoder
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def getTranscodedDiscPath(
             self, Disc: VideoDisc, Archiver, ArchiveTranscoder
     ) -> Path:
         Base = (
@@ -464,6 +502,15 @@ class LinkVideoTranscoder(VideoTranscoder):
 
     def transcode(
             self,
+            Track: VideoTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def transcodeDisc(
+            self,
             Disc: VideoDisc,
             RippedPath: Path,
             Archiver,
@@ -476,7 +523,7 @@ class LinkVideoTranscoder(VideoTranscoder):
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
-        TranscodedPath = self.getTranscodedPath(
+        TranscodedPath = self.getTranscodedDiscPath(
             Disc, Archiver, ArchiveTranscoder
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
@@ -499,7 +546,12 @@ class CopyVideoTranscoder(VideoTranscoder):
     ):
         super().__init__(Config)
 
-    def getTranscodedPath(self, Disc: VideoDisc, Archiver, ArchiveTranscoder):
+    def getTranscodedPath(self, Track: VideoTrack, Archiver, ArchiveTranscoder):
+        raise RuntimeError('Unimplemented')
+
+    def getTranscodedDiscPath(
+            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
+    ):
         Base = (
             (
                 Path(self._Config.getTVArchiveDir()) if Disc.isTV()
@@ -532,6 +584,15 @@ class CopyVideoTranscoder(VideoTranscoder):
 
     def transcode(
             self,
+            Track: VideoTrack,
+            RippedPath: Path,
+            Archiver,
+            ArchiveTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def transcodeDisc(
+            self,
             Disc: VideoDisc,
             RippedPath: Path,
             Archiver,
@@ -544,7 +605,7 @@ class CopyVideoTranscoder(VideoTranscoder):
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
-        TranscodedPath = self.getTranscodedPath(
+        TranscodedPath = self.getTranscodedDiscPath(
             Disc, Archiver, ArchiveTranscoder
         )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)

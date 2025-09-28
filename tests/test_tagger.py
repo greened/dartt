@@ -319,10 +319,10 @@ def test_bd_tag(
         )
 
     for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-        TranscodedPath = Transcoder.transcode(
+        TranscodedPath = Transcoder.transcodeDisc(
             ArchivedDisc, ArchivedPath, Archiver, ArchiveTranscoder
         )
-        TagPath = Tagger.tag(
+        TagPath = Tagger.tagDisc(
             ArchivedDisc, Archiver, ArchiveTranscoder, Transcoder
         )
 

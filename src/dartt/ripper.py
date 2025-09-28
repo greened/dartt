@@ -33,7 +33,7 @@ from typing import List, Optional, Tuple
 from dartt.archiver import AudioArchiver, VideoArchiver
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc, VideoTrack
 from dartt.makemkvcon import MakeMKVCon
 from dartt.mkudffs import Mkudffs
 from dartt.optical import OpticalDrive
@@ -237,6 +237,14 @@ class MakeMKVConRipper(VideoRipper):
 
     def getRippedPath(
             self,
+            Track: VideoTrack,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def getRippedDiscPath(
+            self,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
@@ -259,12 +267,21 @@ class MakeMKVConRipper(VideoRipper):
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder
-    ) -> List[Tuple[VideoDisc, Path]]:
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def ripDisc(
+            self,
+            Device: OpticalDrive,
+            Disc: VideoDisc,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder
+    ) -> Path:
         with chdir(self._TempDir):
             ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
             if ArchivedPath.exists():
                 if not utils.yesno('Disc already ripped, rip again'):
-                    return []
+                    return ArchivedPath
 
                 if ArchivedPath.is_dir():
                     shutil.rmtree(ArchivedPath)
@@ -285,7 +302,7 @@ class MakeMKVConRipper(VideoRipper):
             assert (MakeMKVOutput / 'MAKEMKV').exists()
             assert (MakeMKVOutput / 'MAKEMKV').is_dir()
 
-            RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
+            RippedPath = self.getRippedDiscPath(Disc, Archiver, ArchiveTranscoder)
 
             match self._RipMode:
                 case 'directory':
@@ -298,8 +315,6 @@ class MakeMKVConRipper(VideoRipper):
                     assert (RippedPath / 'CERTIFICATE').is_dir()
                     assert (RippedPath / 'MAKEMKV').exists()
                     assert (RippedPath / 'MAKEMKV').is_dir()
-
-                    return [(Disc, RippedPath)]
 
                 case 'iso':
                     assert str(RippedPath) != str(MakeMKVOutput)
@@ -320,8 +335,6 @@ class MakeMKVConRipper(VideoRipper):
                     assert RippedPath.exists()
                     assert RippedPath.is_file()
 
-                    return [(Disc, RippedPath)]
-
                 case 'udf':
                     assert str(RippedPath) != str(MakeMKVOutput)
 
@@ -339,10 +352,10 @@ class MakeMKVConRipper(VideoRipper):
                     assert RippedPath.exists()
                     assert RippedPath.is_file()
 
-                    return [(Disc, RippedPath)]
-
                 case _:
                     raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
+
+            return RippedPath
 
 class DDRipper(VideoRipper):
     def __init__(
@@ -355,6 +368,14 @@ class DDRipper(VideoRipper):
         self._TempDir = TempDir
 
     def getRippedPath(
+            self,
+            Track: VideoTrack,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def getRippedDiscPath(
             self,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
@@ -395,7 +416,7 @@ class DDRipper(VideoRipper):
         Device.umount()
 
         # Copy the created image to the rip location.
-        RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
+        RippedPath = self.getRippedDiscPath(Disc, Archiver, ArchiveTranscoder)
         RippedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(ISOPath, RippedPath)
@@ -443,7 +464,7 @@ class DDRipper(VideoRipper):
         ]
         subprocess.run(Cmd)
 
-        RippedPath = self.getRippedPath(Disc, Archiver, ArchiveTranscoder)
+        RippedPath = self.getRippedDiscPath(Disc, Archiver, ArchiveTranscoder)
         RippedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(UDFPath, RippedPath)
@@ -458,11 +479,20 @@ class DDRipper(VideoRipper):
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
     ) -> List[Tuple[VideoDisc, Path]]:
+        raise RuntimeError('Cannot rip tracks using dd ripper')
+
+    def ripDisc(
+            self,
+            Device: OpticalDrive,
+            Disc: VideoDisc,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
         with chdir(self._TempDir):
             ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
             if (ArchivedPath.exists() and not
                 utils.yesno('Disc already ripped, rip again')):
-                return []
+                return ArchivedPath
 
             match self._RipMode:
                 case 'iso':
@@ -487,7 +517,7 @@ class DDRipper(VideoRipper):
                         f'{self._RipMode}'
                     )
 
-            return [(Disc, RippedPath)]
+            return RippedPath
 
 
 class LinkVideoRipper(VideoRipper):
@@ -499,6 +529,14 @@ class LinkVideoRipper(VideoRipper):
         self._TempDir = TempDir
 
     def getRippedPath(
+            self,
+            Track: VideoTrack,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
+        raise RuntimeError('Unimplemented')
+
+    def getRippedDiscPath(
             self,
             Disc: VideoDisc,
             Archiver: VideoArchiver,
@@ -515,16 +553,25 @@ class LinkVideoRipper(VideoRipper):
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
     ) -> List[Tuple[VideoDisc, Path]]:
+        raise RuntimeError('Unimplemented')
+
+    def ripDisc(
+            self,
+            Device: OpticalDrive,
+            Disc: VideoDisc,
+            Archiver: VideoArchiver,
+            ArchiveTranscoder: VideoTranscoder,
+    ) -> Path:
         ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
-        RippedPath = self.getRippedPath(
+        RippedPath = self.getRippedDiscPath(
             Disc, Archiver, ArchiveTranscoder
         )
 
         RippedPath.symlink_to(ArchivedPath)
 
-        return [(Disc, RippedPath)]
+        return RippedPath
 
 
 def createAudioRipperFromType(

@@ -486,16 +486,12 @@ def test_bd_dd_rip(
 
         Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert RippedDiscs
-        assert len(RippedDiscs) == 1
-
-        for RippedDisc, RippedPath in RippedDiscs:
-            assert str(RippedPath) == str(ExpectedPath)
-            assert RippedPath.exists()
+        assert str(RippedPath) == str(ExpectedPath)
+        assert RippedPath.exists()
 
 
 @pytest.mark.parametrize(
@@ -568,11 +564,11 @@ def test_bd_dd_rerip(
         BDTree.make(Path(TempDir) / 'FakeBD')
         Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert not RippedDiscs
+        assert RippedPath == ArchivedPath
 
 
 @pytest.mark.parametrize(
@@ -651,42 +647,38 @@ def test_bd_makemkvcon_rip(
 
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
-
-        assert RippedDiscs
-        assert len(RippedDiscs) == 1
 
         ExpectedPath = common.getExpectedVideoMakeMKVConRippedPath(
             DefaultMakeMKVConConfig, Path(TempDir)
         )
-        for RippedDisc, RippedPath in RippedDiscs:
-            print(f'RippedDisc: {RippedDisc} RippedPath: {RippedPath} {RippedPath.exists()}')
-            assert str(ExpectedPath) == str(RippedPath)
-            assert RippedPath.exists()
+        print(f'RippedPath: {RippedPath} {RippedPath.exists()}')
+        assert str(ExpectedPath) == str(RippedPath)
+        assert RippedPath.exists()
 
-            match RipMode:
-                case 'directory':
-                    assert RippedPath.is_dir()
-                    assert (RippedPath / 'BDMV').exists()
-                    assert (RippedPath / 'BDMV').is_dir()
-                    assert (RippedPath / 'CERTIFICATE').exists()
-                    assert (RippedPath / 'CERTIFICATE').is_dir()
-                    assert (RippedPath / 'MAKEMKV').exists()
-                    assert (RippedPath / 'MAKEMKV').is_dir()
-                case 'iso':
-                    assert RippedPath.is_file()
-                    Expected = common.getExpectedISOOutput(MakeMKVTree)
-                    Output = common.getFileContents(RippedPath)
-                    assert Output == Expected
-                case 'udf':
-                    assert RippedPath.is_file()
-                    Expected = common.getExpectedUDFOutput(MakeMKVTree)
-                    Output = common.getFileContents(RippedPath)
-                    assert Output == Expected
-                case _:
-                    raise RuntimeError(f'Unsupported rip mode {RipMode}')
+        match RipMode:
+            case 'directory':
+                assert RippedPath.is_dir()
+                assert (RippedPath / 'BDMV').exists()
+                assert (RippedPath / 'BDMV').is_dir()
+                assert (RippedPath / 'CERTIFICATE').exists()
+                assert (RippedPath / 'CERTIFICATE').is_dir()
+                assert (RippedPath / 'MAKEMKV').exists()
+                assert (RippedPath / 'MAKEMKV').is_dir()
+            case 'iso':
+                assert RippedPath.is_file()
+                Expected = common.getExpectedISOOutput(MakeMKVTree)
+                Output = common.getFileContents(RippedPath)
+                assert Output == Expected
+            case 'udf':
+                assert RippedPath.is_file()
+                Expected = common.getExpectedUDFOutput(MakeMKVTree)
+                Output = common.getFileContents(RippedPath)
+                assert Output == Expected
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
 
 @pytest.mark.parametrize(
@@ -769,11 +761,11 @@ def test_bd_makemkvcon_rerip(
     with TemporaryDirectory() as TempDir:
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert not RippedDiscs
+        assert RippedPath == ArchivedPath
 
 
 def test_audio_link_rip(
@@ -853,20 +845,16 @@ def test_bd_link_rip(
     with TemporaryDirectory() as TempDir:
         Ripper = LinkVideoRipper(DefaultLinkConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert RippedDiscs
-        assert len(RippedDiscs) == 1
-
         ExpectedRippedPath = Path(TempDir) / ArchivedPath.name
 
-        for RippedDisc, RippedPath in RippedDiscs:
-            assert RippedPath.exists()
-            assert str(RippedPath) == str(ExpectedRippedPath)
-            assert RippedPath.is_symlink()
-            assert str(RippedPath.readlink()) == str(ArchivedPath)
+        assert RippedPath.exists()
+        assert str(RippedPath) == str(ExpectedRippedPath)
+        assert RippedPath.is_symlink()
+        assert str(RippedPath.readlink()) == str(ArchivedPath)
 
 
 @pytest.mark.parametrize(
@@ -942,17 +930,13 @@ def test_bd_makemkvcon_link_rip(
 
         Ripper = LinkVideoRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
-        RippedDiscs = Ripper.rip(
+        RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert RippedDiscs
-        assert len(RippedDiscs) == 1
-
         ExpectedRippedPath = Path(TempDir) / ArchivedPath.name
 
-        for RippedDisc, RippedPath in RippedDiscs:
-            assert RippedPath.exists()
-            assert str(RippedPath) == str(ExpectedRippedPath)
-            assert RippedPath.is_symlink()
-            assert str(RippedPath.readlink()) == str(ArchivedPath)
+        assert RippedPath.exists()
+        assert str(RippedPath) == str(ExpectedRippedPath)
+        assert RippedPath.is_symlink()
+        assert str(RippedPath.readlink()) == str(ArchivedPath)

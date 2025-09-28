@@ -129,7 +129,7 @@ def populateArchiveFromTranscode(
         ArchivedPath = Archiver.getArchivedPath(
             Media, ArchiveTranscoder
         )
-        TranscodedPath = Transcoder.getTranscodedPath(
+        TranscodedPath = Transcoder.getTranscodedDiscPath(
             Media, Archiver, ArchiveTranscoder
         )
 
@@ -312,7 +312,7 @@ def processCollection(
             ArchivedPath = Archiver.getArchivedPath(
                 VideoDisc, ArchiveTranscoder
             )
-            TranscodedPath = Transcoder.getTranscodedPath(
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
                 VideoDisc, Archiver, ArchiveTranscoder
             )
 
@@ -450,19 +450,29 @@ def processDevice(
         print('Media rip')
         with TemporaryDirectory(dir=TempDir) as TempDir:
             Ripper = Media.getRipper(Config, Path(TempDir))
-            RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
-            print(f'Ripped items: {RippedItems}')
-            if RippedItems:
-                logging.debug(f'Ripped items: {RippedItems}')
-                TracksToProcess = RippedItems
+            if isinstance(Media, disc.VideoDisc):
+                RippedPath = Ripper.ripDisc(Device, Media, Archiver, ArchiveTranscoder)
+                print(f'Ripped path: {RippedPath}')
+                TranscodedPath = Transcoder.transcodeDisc(
+                    Media, RippedPath, Archiver, ArchiveTranscoder
+                )
+                Tagger.tagDisc(
+                    Media, Archiver, ArchiveTranscoder, Transcoder
+                )
+            else:
+                RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
+                print(f'Ripped items: {RippedItems}')
+                if RippedItems:
+                    logging.debug(f'Ripped items: {RippedItems}')
+                    TracksToProcess = RippedItems
 
-                for Track, TrackPath in RippedItems:
-                    TranscodedPath = Transcoder.transcode(
-                        Track, TrackPath, Archiver, ArchiveTranscoder
-                    )
-                    Tagger.tag(
-                        Track, Archiver, ArchiveTranscoder, Transcoder
-                    )
+                    for Track, TrackPath in RippedItems:
+                        TranscodedPath = Transcoder.transcode(
+                            Track, TrackPath, Archiver, ArchiveTranscoder
+                        )
+                        Tagger.tag(
+                            Track, Archiver, ArchiveTranscoder, Transcoder
+                        )
 
         Coll.addDisc(Media)
 
