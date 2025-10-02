@@ -248,7 +248,7 @@ def test_tag_disc(
         DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
     )
     TagPath = Tagger.tagDisc(
-        TranscodedPath, CueFile
+        DefaultCD, Archiver, ArchiveTranscoder, Transcoder
     )
 
     ExpectedCue = common.getExpectedCue(DefaultCD, TranscodedPath)
@@ -314,23 +314,22 @@ def test_bd_tag_disc(
 
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-        TranscodedPath = Transcoder.transcodeDisc(
-            ArchivedDisc, ArchivedPath, Archiver, ArchiveTranscoder
-        )
-        TagPath = Tagger.tagDisc(
-            ArchivedDisc, Archiver, ArchiveTranscoder, Transcoder
-        )
+    TranscodedPath = Transcoder.transcodeDisc(
+        BD, ArchivedPath, Archiver, ArchiveTranscoder
+    )
+    TagPath = Tagger.tagDisc(
+        BD, Archiver, ArchiveTranscoder, Transcoder
+    )
 
-        ExpectedInput = TranscodedPath
-        ExpectedTagfile = common.getExpectedVideoTagPath(
-            DefaultMakeMKVConConfig, BD, Archiver, ArchiveTranscoder
-        )
+    ExpectedInput = TranscodedPath
+    ExpectedTagfile = common.getExpectedVideoTagDiscPath(
+        DefaultMakeMKVConConfig, BD, Archiver, ArchiveTranscoder
+    )
 
-        assert ExpectedInput.exists()
-        assert TagPath == ExpectedTagfile
-        assert not TagPath.exists()
+    assert ExpectedInput.exists()
+    assert TagPath == ExpectedTagfile
+    assert not TagPath.exists()

@@ -603,7 +603,7 @@ def test_bd_dd_rerip(
             raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
     # Make the archive exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     ArchivedPath.parent.mkdir(parents=True)
     ArchivedPath.touch()
 
@@ -770,9 +770,9 @@ def test_bd_makemkvcon_rip_tracks(
 
         # Make the archive available.  In directory mode, it will be used for
         # ripping.
-        ArchivedPath = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path(TempDir), ArchiveTranscoder, Tagger
-        )[0][1]
+        )
 
         MakeMKVConCmd = MakeMKVCon(
             DefaultMakeMKVConConfig, '/usr/bin/makemkvcon', Path(TempDir)
@@ -997,7 +997,7 @@ def test_bd_makemkvcon_rerip(
             raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
     # Make the archive exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     ArchivedPath.parent.mkdir(parents=True)
     ArchivedPath.touch()
 
@@ -1086,13 +1086,12 @@ def test_bd_link_rip(
     ArchiveTranscoder = LinkVideoTranscoder(DefaultLinkConfig)
     Tagger = NullVideoTagger(DefaultLinkConfig)
 
-    ArchivedDiscs = Archiver.archive(
+    ArchivedPath = Archiver.archiveDisc(
         DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
-    for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-        assert ArchivedPath.exists()
-        assert ArchivedPath.is_file()
+    assert ArchivedPath.exists()
+    assert ArchivedPath.is_file()
 
     with TemporaryDirectory() as TempDir:
         Ripper = LinkVideoRipper(DefaultLinkConfig, Path(TempDir))
@@ -1164,21 +1163,20 @@ def test_bd_makemkvcon_link_rip(
 
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-        for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            assert ArchivedPath.exists()
+        assert ArchivedPath.exists()
 
-            match RipMode:
-                case 'iso' | 'udf':
-                    assert ArchivedPath.is_file()
-                case 'directory':
-                    assert RipMode == 'directory'
-                    assert ArchivedPath.is_dir()
-                case _:
-                    raise RuntimeError(f'Unsupported rip mode {RipMode}')
+        match RipMode:
+            case 'iso' | 'udf':
+                assert ArchivedPath.is_file()
+            case 'directory':
+                assert RipMode == 'directory'
+                assert ArchivedPath.is_dir()
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
         Ripper = LinkVideoRipper(DefaultMakeMKVConConfig, Path(TempDir))
 

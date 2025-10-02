@@ -171,6 +171,7 @@ def test_archive(
 def test_archive_disc(
         fs,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedPassCommand,
@@ -187,7 +188,7 @@ def test_archive_disc(
         DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
     )
     ArchivedFile = Archiver.archiveDisc(
-        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
@@ -250,6 +251,7 @@ def test_archive_disc_lossy(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         PatchedDefaultArchiveSubprocess,
         PatchedPassCommand,
@@ -282,7 +284,7 @@ def test_archive_disc_lossy(
     )
 
     ArchivedFile = Archiver.archiveDisc(
-        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
@@ -352,6 +354,7 @@ def test_rearchive_disc(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
@@ -389,7 +392,7 @@ def test_rearchive_disc(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedFile = Archiver.archiveDisc(
-        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
@@ -449,6 +452,7 @@ def test_rearchive_disc_no(
         fs,
         monkeypatch,
         DefaultConfig,
+        DefaultCDDrive,
         DefaultCD,
         InputSequenceFactory,
         PatchedDefaultArchiveSubprocess,
@@ -482,7 +486,7 @@ def test_rearchive_disc_no(
     monkeypatch.setattr('builtins.input', genInput)
 
     ArchivedFile = Archiver.archiveDisc(
-        DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
+        DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
     assert not ArchivedFile
     assert ExpectedArchivedFile.exists()
@@ -576,14 +580,12 @@ def test_bd_dd_archive(
     with TemporaryDirectory() as TempDir:
         BDTree.make(Path(TempDir) / 'FakeBD')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-        assert len(ArchivedDiscs) == 1
-        for ArchivedDisc, ArchivedFile in ArchivedDiscs:
-            assert str(ArchivedFile) == str(ExpectedArchivedFile)
-            assert ArchivedFile.exists()
+        assert str(ArchivedPath) == str(ExpectedArchivedFile)
+        assert ArchivedPath.exists()
 
 
 @pytest.mark.parametrize(
@@ -657,14 +659,12 @@ def test_bd_dd_rearchive(
 
     with TemporaryDirectory() as TempDir:
         BDTree.make(Path(TempDir) / 'FakeBD')
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-        assert len(ArchivedDiscs) == 1
-        for ArchivedDisc, ArchivedFile in ArchivedDiscs:
-            assert ArchivedFile == ExpectedArchivedFile
-            assert ArchivedFile.exists()
+        assert ArchivedPath == ExpectedArchivedFile
+        assert ArchivedPath.exists()
 
 
 @pytest.mark.parametrize(
@@ -734,10 +734,11 @@ def test_bd_dd_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(
+    ArchivedPath = Archiver.archiveDisc(
         DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
-    assert not ArchivedDiscs
+    assert ArchivedPath == ExpectedArchivedFile
+    assert ArchivedPath.exists()
 
 
 @pytest.mark.parametrize(
@@ -798,13 +799,10 @@ def test_bd_makemkvcon_archive(
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-        assert len(ArchivedDiscs) == 1
-
-        ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
         assert ArchivedPath == ExpectedArchivedFile
         assert ArchivedPath.exists()
 
@@ -909,15 +907,12 @@ def test_bd_makemkvcon_rearchive(
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-        assert len(ArchivedDiscs) == 1
-
-        ArchivedDisc, ArchivedFile = ArchivedDiscs[0]
-        assert ArchivedFile == ExpectedArchivedFile
-        assert ArchivedFile.exists()
+        assert ArchivedPath == ExpectedArchivedFile
+        assert ArchivedPath.exists()
 
         match ArchiveMode:
             case 'iso':
@@ -1012,12 +1007,11 @@ def test_bd_makemkvcon_rearchive_no(
 
     monkeypatch.setattr('builtins.input', genInput)
 
-    ArchivedDiscs = Archiver.archive(
+    ArchivedPath = Archiver.archiveDisc(
         DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
-    assert not ArchivedDiscs
-
-    assert ExpectedArchivedFile.exists()
+    assert ArchivedPath == ExpectedArchivedFile
+    assert ArchivedPath.exists()
 
     with TemporaryDirectory() as TempDir:
         match ArchiveMode:

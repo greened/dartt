@@ -2318,13 +2318,13 @@ def getExpectedAudioTagDiscPath(
     return (ArchivedPath.parent / f'{Name}.tags')
 
 
-def getExpectedVideoTagPath(
+def getExpectedVideoTagDiscPath(
         Config: config.Config,
         Disc: VideoDisc,
         Archiver: VideoArchiver,
         ArchiveTranscoder: VideoTranscoder,
 ) -> Path:
-    ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
     DiscName = f'Disc {Disc.getNum()}'
     return (ArchivedPath.parent / f'{utils.sanitizeFilename(DiscName)}.tags')
 

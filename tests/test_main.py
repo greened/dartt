@@ -448,14 +448,12 @@ def test_main_bd_dd_transcode_missing(
     with TemporaryDirectory() as TempDir:
         BDTree.make(Path(TempDir) / 'FakeBD')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
     # Say that we want to skip archiving existing tracks.
-    Input = InputSequenceFactory(
-        [response for response in itertools.repeat('n', len(ArchivedDiscs))]
-    )
+    Input = InputSequenceFactory(['n'])
 
     def genInput(Prompt: str):
         print(Prompt)
@@ -468,17 +466,16 @@ def test_main_bd_dd_transcode_missing(
 
         main()
 
-        for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedDiscPath(
-                ArchivedDisc, Archiver, ArchiveTranscoder
-            )
-            assert TranscodedPath.exists()
-            if TranscoderType == 'cp':
-                assert not TranscodedPath.is_symlink()
-                assert TranscodedPath.is_file()
-            else:
-                assert TranscodedPath.is_symlink()
-                assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+        TranscodedPath = Transcoder.getTranscodedDiscPath(
+            BD, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        if TranscoderType == 'cp':
+            assert not TranscodedPath.is_symlink()
+            assert TranscodedPath.is_file()
+        else:
+            assert TranscodedPath.is_symlink()
+            assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
 @pytest.mark.parametrize(
@@ -544,14 +541,12 @@ def test_main_bd_makemkvcon_transcode_missing(
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
     # Say that we want to skip archiving existing tracks.
-    Input = InputSequenceFactory(
-        [response for response in itertools.repeat('n', len(ArchivedDiscs))]
-    )
+    Input = InputSequenceFactory(['n'])
 
     def genInput(Prompt: str):
         print(Prompt)
@@ -564,25 +559,24 @@ def test_main_bd_makemkvcon_transcode_missing(
 
         main()
 
-        for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedDiscPath(
-                ArchivedDisc, Archiver, ArchiveTranscoder
-            )
-            assert TranscodedPath.exists()
-            if TranscoderType == 'cp':
-                assert not TranscodedPath.is_symlink()
-                match ArchiveMode:
-                    case 'iso' | 'udf':
-                        assert TranscodedPath.is_file()
-                    case 'directory':
-                        assert TranscodedPath.is_dir()
-                    case _:
-                        raise RuntimeError(
-                            f'Unknown archive mode {ArchiveMode}'
-                        )
-            else:
-                assert TranscodedPath.is_symlink()
-                assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+        TranscodedPath = Transcoder.getTranscodedDiscPath(
+            BD, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        if TranscoderType == 'cp':
+            assert not TranscodedPath.is_symlink()
+            match ArchiveMode:
+                case 'iso' | 'udf':
+                    assert TranscodedPath.is_file()
+                case 'directory':
+                    assert TranscodedPath.is_dir()
+                case _:
+                    raise RuntimeError(
+                        f'Unknown archive mode {ArchiveMode}'
+                    )
+        else:
+            assert TranscodedPath.is_symlink()
+            assert str(TranscodedPath.readlink()) == str(ArchivedPath)
 
 
 def test_main_transcode_missing_no_archive(
@@ -703,21 +697,17 @@ def test_main_bd_dd_transcode_missing_no_archive(
     with TemporaryDirectory() as TempDir:
         BDTree.make(Path(TempDir) / 'FakeBD')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-    AllArchivedDiscs = ArchivedDiscs
-    NotArchivedDisc, NotArchivedPath = AllArchivedDiscs[-1]
-    assert NotArchivedPath.exists()
-    NotArchivedPath.unlink()
+    assert ArchivedPath.exists()
+    ArchivedPath.unlink()
 
-    NotTranscodedPath = Transcoder.getTranscodedDiscPath(
-        NotArchivedDisc, Archiver, ArchiveTranscoder
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
+        BD, Archiver, ArchiveTranscoder
     )
-    assert not NotTranscodedPath.exists()
-
-    ArchivedDiscs.pop()
+    assert not TranscodedPath.exists()
 
     Coll = collection.Collection(DefaultConfig, DefaultMusicBrainz)
     Coll.addDisc(BD)
@@ -728,17 +718,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
 
         main()
 
-        for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedDiscPath(
-                ArchivedDisc, Archiver, ArchiveTranscoder
-            )
-            assert TranscodedPath.exists()
-            if TranscoderType == 'cp':
-                assert not TranscodedPath.is_symlink()
-                assert TranscodedPath.is_file()
-            else:
-                assert TranscodedPath.is_symlink()
-                assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+        assert not TranscodedPath.exists()
 
 
 @pytest.mark.parametrize(
@@ -807,25 +787,21 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
 
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-    AllArchivedDiscs = ArchivedDiscs
-    NotArchivedDisc, NotArchivedPath = AllArchivedDiscs[-1]
-    assert NotArchivedPath.exists()
-    if NotArchivedPath.is_file():
-        NotArchivedPath.unlink()
+    assert ArchivedPath.exists()
+    if ArchivedPath.is_file():
+        ArchivedPath.unlink()
     else:
-        assert NotArchivedPath.is_dir()
-        shutil.rmtree(NotArchivedPath)
+        assert ArchivedPath.is_dir()
+        shutil.rmtree(ArchivedPath)
 
-    NotTranscodedPath = Transcoder.getTranscodedDiscPath(
-        NotArchivedDisc, Archiver, ArchiveTranscoder
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
+        BD, Archiver, ArchiveTranscoder
     )
-    assert not NotTranscodedPath.exists()
-
-    ArchivedDiscs.pop()
+    assert not TranscodedPath.exists()
 
     Coll = collection.Collection(DefaultConfig, DefaultMusicBrainz)
     Coll.addDisc(BD)
@@ -836,25 +812,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
 
         main()
 
-        for ArchivedDisc, ArchivedPath in ArchivedDiscs:
-            TranscodedPath = Transcoder.getTranscodedDiscPath(
-                ArchivedDisc, Archiver, ArchiveTranscoder
-            )
-            assert TranscodedPath.exists()
-            if TranscoderType == 'cp':
-                assert not TranscodedPath.is_symlink()
-                match ArchiveMode:
-                    case 'iso' | 'udf':
-                        assert TranscodedPath.is_file()
-                    case 'directory':
-                        assert TranscodedPath.is_dir()
-                    case _:
-                        raise RuntimeError(
-                            f'Unsupported archive mode {ArchiveMode}'
-                        )
-            else:
-                assert TranscodedPath.is_symlink()
-                assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+        assert not TranscodedPath.exists()
 
 
 def test_main_transcode_missing_copy(
@@ -1156,7 +1114,7 @@ def test_main_bd_dd_archive_missing(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
@@ -1239,7 +1197,7 @@ def test_main_bd_makemkvcon_archive_missing(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
@@ -1458,7 +1416,7 @@ def test_main_bd_dd_archive_missing_no_disc(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )
@@ -1545,7 +1503,7 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, Archiver, ArchiveTranscoder
     )

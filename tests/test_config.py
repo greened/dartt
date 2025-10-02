@@ -1341,3 +1341,61 @@ def test_reconfig_extra_item(
         NewConfig.reconfig()
 
     assert NewConfig._items == NewConfigDict
+
+
+@pytest.mark.parametrize(
+    'DiscType, ArchiveMode, RipMode',
+    [['cd', 'tracks', 'tracks']] +
+    [
+        Combo for Combo in itertools.product(
+            ['bd'],
+            ['iso', 'udf', 'directory'],
+            ['iso', 'udf', 'directory', 'tracks']
+        )
+    ]
+)
+def test_rip_archive_mode(
+        DiscType, ArchiveMode, RipMode, ToolConfig, DefaultCD, TVBD
+):
+    TestConfig = ToolConfig(
+        {
+            'audio': {
+                'ripper': f'/usr/bin/cdparanoia',
+                'archive_mode': 'tracks',
+                'rip_mode': 'tracks',
+            },
+            'video': {
+                'ripper': f'/usr/bin/makemkvcon',
+                'archive_mode': ArchiveMode,
+                'rip_mode': RipMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+
+    Disc = DefaultCD if DiscType == 'cd' else TVBD
+
+    if DiscType == 'cd':
+        ExpectedShouldArchiveDisc = False
+        ExpectedShouldRipDisc = False
+    else:
+        match ArchiveMode:
+            case 'iso' | 'udf' | 'directory':
+                ExpectedShouldArchiveDisc = True
+            case 'tracks':
+                raise RuntimeError(
+                    f'Unexpected tracks video archive mode {ArchiveMode}'
+                )
+            case _:
+                raise RuntimeError(f'Unknown video archive mode {ArchiveMode}')
+
+        match RipMode:
+            case 'iso' | 'udf' | 'directory':
+                ExpectedShouldRipDisc = True
+            case 'tracks':
+                ExpectedShouldRipDisc = False
+            case _:
+                raise RuntimeError(f'Unknown video archive mode {ArchiveMode}')
+
+    assert TestConfig.shouldArchiveDisc(Disc) == ExpectedShouldArchiveDisc
+    assert TestConfig.shouldRipDisc(Disc) == ExpectedShouldRipDisc

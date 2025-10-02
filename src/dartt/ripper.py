@@ -275,7 +275,7 @@ class MakeMKVConRipper(VideoRipper):
 
             Tracks = MakeMKVConCmd.getTrackInfo(Device, Disc, self._TempDir)
 
-            ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
             if ArchivedPath.exists() and ArchivedPath.is_dir():
                 return MakeMKVConCmd.ripFromDirectory(
                     ArchivedPath, Disc, Tracks
@@ -291,7 +291,7 @@ class MakeMKVConRipper(VideoRipper):
             ArchiveTranscoder: VideoTranscoder
     ) -> Path:
         with chdir(self._TempDir):
-            ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
             if ArchivedPath.exists():
                 if not utils.yesno('Disc already ripped, rip again'):
                     return ArchivedPath
@@ -502,7 +502,7 @@ class DDRipper(VideoRipper):
             ArchiveTranscoder: VideoTranscoder,
     ) -> Path:
         with chdir(self._TempDir):
-            ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
             if (ArchivedPath.exists() and not
                 utils.yesno('Disc already ripped, rip again')):
                 return ArchivedPath
@@ -555,7 +555,7 @@ class LinkVideoRipper(VideoRipper):
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
     ) -> Path:
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         RippedPath = self._TempDir / ArchivedPath.name
         return RippedPath
 
@@ -575,7 +575,7 @@ class LinkVideoRipper(VideoRipper):
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder,
     ) -> Path:
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
         RippedPath = self.getRippedDiscPath(

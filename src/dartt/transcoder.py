@@ -479,7 +479,7 @@ class LinkVideoTranscoder(VideoTranscoder):
             )
         )
 
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
 
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -520,7 +520,7 @@ class LinkVideoTranscoder(VideoTranscoder):
 
         print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
 
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
         TranscodedPath = self.getTranscodedDiscPath(
@@ -564,7 +564,7 @@ class CopyVideoTranscoder(VideoTranscoder):
             )
         )
 
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
 
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -602,7 +602,7 @@ class CopyVideoTranscoder(VideoTranscoder):
 
         print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
 
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
         TranscodedPath = self.getTranscodedDiscPath(

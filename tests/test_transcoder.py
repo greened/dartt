@@ -424,12 +424,9 @@ def test_bd_link_transcode(
 
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), Transcoder, Tagger
         )
-
-    assert len(ArchivedDiscs) == 1
-    ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
 
     ExpectedOutput = common.getExpectedVideoTranscodedPath(
         DefaultLinkConfig,
@@ -499,12 +496,9 @@ def test_bd_copy_transcode(
 
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
-        ArchivedDiscs = Archiver.archive(
+        ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
-
-    assert len(ArchivedDiscs) == 1
-    ArchivedDisc, ArchivedPath = ArchivedDiscs[0]
 
     CopyTranscoder = CopyVideoTranscoder(DefaultCopyConfig)
 

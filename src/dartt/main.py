@@ -38,6 +38,7 @@ import dartt.device as device
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
+import dartt.ripper as ripper
 import dartt.tagger as tagger
 import dartt.transcoder as transcoder
 
@@ -126,7 +127,7 @@ def populateArchiveFromTranscode(
     else:
         # See if we have transcoded discs available and populate the
         # archive discs if we can.
-        ArchivedPath = Archiver.getArchivedPath(
+        ArchivedPath = Archiver.getArchivedDiscPath(
             Media, ArchiveTranscoder
         )
         TranscodedPath = Transcoder.getTranscodedDiscPath(
@@ -206,8 +207,8 @@ def processVideoDisc(
         Transcoder: transcoder.VideoTranscoder,
         Tagger: tagger.VideoTagger,
 ):
-    ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
-    TranscodedPath = Transcoder.getTranscodedPath(
+    ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
+    TranscodedPath = Transcoder.getTranscodedDiscPath(
         Disc, Archiver, ArchiveTranscoder
     )
 
@@ -240,11 +241,11 @@ def processVideoDisc(
                 Config, 'cp', '/usr/bin/cp'
             )
 
-    TranscodedPath = DiscTranscoder.transcode(
+    TranscodedPath = DiscTranscoder.transcodeDisc(
         Disc, ArchivedPath, Archiver, ArchiveTranscoder
     )
     assert TranscodedPath.exists()
-    Tagger.tag(Disc, Archiver, ArchiveTranscoder, DiscTranscoder)
+    Tagger.tagDisc(Disc, Archiver, ArchiveTranscoder, DiscTranscoder)
 
 
 def processCollection(
@@ -309,7 +310,7 @@ def processCollection(
                 # All archived and transcoded tracks exist.  Exit.
                 print('Updated complete archive')
 
-            ArchivedPath = Archiver.getArchivedPath(
+            ArchivedPath = Archiver.getArchivedDiscPath(
                 VideoDisc, ArchiveTranscoder
             )
             TranscodedPath = Transcoder.getTranscodedDiscPath(
@@ -386,6 +387,135 @@ def processCollection(
     CollectionPool.join()
 
 
+def archiveDisc(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        Archiver: archiver.Archiver,
+        ArchiveTranscoder: transcoder.Transcoder,
+        Tagger: tagger.Tagger,
+):
+    print('Media archive')
+    ArchivedPath = Archiver.archiveDisc(
+        Device, Media, TempDir, ArchiveTranscoder, Tagger
+    )
+
+
+def ripDisc(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        Archiver: archiver.Archiver,
+        ArchiveTranscoder: transcoder.Transcoder,
+        Ripper: ripper.Ripper,
+        Transcoder: transcoder.Transcoder,
+        Tagger: tagger.Tagger,
+):
+    print('Media rip')
+    RippedPath = Ripper.ripDisc(Device, Media, Archiver, ArchiveTranscoder)
+
+    print(f'Ripped path: {RippedPath}')
+
+    TranscodedPath = Transcoder.transcodeDisc(
+        Media, RippedPath, Archiver, ArchiveTranscoder
+    )
+    Tagger.tagDisc(
+        Media, Archiver, ArchiveTranscoder, Transcoder
+    )
+
+
+def archiveTracks(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        Archiver: archiver.Archiver,
+        ArchiveTranscoder: transcoder.Transcoder,
+        Tagger: tagger.Tagger,
+):
+    print('Media archive')
+    ArchivedTracks = Archiver.archive(
+        Device, Media, TempDir, ArchiveTranscoder, Tagger
+    )
+
+
+def ripTracks(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        Archiver: archiver.Archiver,
+        ArchiveTranscoder: transcoder.Transcoder,
+        Ripper: ripper.Ripper,
+        Transcoder: transcoder.Transcoder,
+        Tagger: tagger.Tagger,
+):
+    print('Media rip')
+    RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
+
+    print(f'Ripped items: {RippedItems}')
+
+    if RippedItems:
+        logging.debug(f'Ripped items: {RippedItems}')
+        TracksToProcess = RippedItems
+
+        for Track, TrackPath in RippedItems:
+            TranscodedPath = Transcoder.transcode(
+                Track, TrackPath, Archiver, ArchiveTranscoder
+            )
+            Tagger.tag(
+                Track, Archiver, ArchiveTranscoder, Transcoder
+            )
+
+
+def processDisc(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        Archiver: archiver.Archiver,
+        ArchiveTranscoder: transcoder.Transcoder,
+        Ripper: ripper.Ripper,
+        Transcoder: transcoder.Transcoder,
+        Tagger: tagger.Tagger,
+):
+    if Config.shouldArchiveDisc(Media):
+        archiveDisc(
+            Config, Device, Media, TempDir, Archiver, ArchiveTranscoder, Tagger
+        )
+    else:
+        archiveTracks(
+            Config, Device, Media, TempDir, Archiver, ArchiveTranscoder, Tagger
+        )
+
+    if Config.shouldRipDisc(Media):
+        ripDisc(
+            Config,
+            Device,
+            Media,
+            TempDir,
+            Archiver,
+            ArchiveTranscoder,
+            Ripper,
+            Transcoder,
+            Tagger,
+        )
+    else:
+        ripTracks(
+            Config,
+            Device,
+            Media,
+            TempDir,
+            Archiver,
+            ArchiveTranscoder,
+            Ripper,
+            Transcoder,
+            Tagger,
+        )
+
+
 def processDevice(
     Config: config.Config,
     Device: optical.OpticalDrive,
@@ -442,37 +572,19 @@ def processDevice(
         if not TempDir.exists():
             TempDir.mkdir(parents=True)
 
-        print('Media archive')
-        ArchivedTracks = Archiver.archive(
-            Device, Media, TempDir, ArchiveTranscoder, Tagger
-        )
-
-        print('Media rip')
         with TemporaryDirectory(dir=TempDir) as TempDir:
             Ripper = Media.getRipper(Config, Path(TempDir))
-            if isinstance(Media, disc.VideoDisc):
-                RippedPath = Ripper.ripDisc(Device, Media, Archiver, ArchiveTranscoder)
-                print(f'Ripped path: {RippedPath}')
-                TranscodedPath = Transcoder.transcodeDisc(
-                    Media, RippedPath, Archiver, ArchiveTranscoder
-                )
-                Tagger.tagDisc(
-                    Media, Archiver, ArchiveTranscoder, Transcoder
-                )
-            else:
-                RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
-                print(f'Ripped items: {RippedItems}')
-                if RippedItems:
-                    logging.debug(f'Ripped items: {RippedItems}')
-                    TracksToProcess = RippedItems
-
-                    for Track, TrackPath in RippedItems:
-                        TranscodedPath = Transcoder.transcode(
-                            Track, TrackPath, Archiver, ArchiveTranscoder
-                        )
-                        Tagger.tag(
-                            Track, Archiver, ArchiveTranscoder, Transcoder
-                        )
+            processDisc(
+                Config,
+                Device,
+                Media,
+                TempDir,
+                Archiver,
+                ArchiveTranscoder,
+                Ripper,
+                Transcoder,
+                Tagger,
+            )
 
         Coll.addDisc(Media)
 

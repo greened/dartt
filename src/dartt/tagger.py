@@ -41,7 +41,11 @@ class Tagger(ABC):
         self._Config = Config
 
     @abstractmethod
-    def tag(self, Track):
+    def tag(self, Track, Archiver, ArchiveTranscoder, Transcoder):
+        pass
+
+    @abstractmethod
+    def tagDisc(self, Disc, Archiver, ArchiveTranscoder, Transcoder):
         pass
 
 class AudioTagger(Tagger):
@@ -61,11 +65,15 @@ class AudioTagger(Tagger):
         pass
 
     @abstractmethod
-    def tag(self, Track: AudioTrack) -> Path:
+    def tag(
+            self, Track: AudioTrack, Archiver, ArchiveTranscoder, Transcoder
+    ) -> Path:
         pass
 
     @abstractmethod
-    def tagDisc(self, AudioFile: Path, CueFile: Path):
+    def tagDisc(
+            self, Disc: AudioDisc, Archiver, ArchiveTranscoder, Transcoder,
+    ) -> Path:
         pass
 
 class VideoTagger(Tagger):
@@ -230,10 +238,20 @@ class MetaFlacTagger(AudioTagger):
 
     def tagDisc(
         self,
-        AudioFile: Path,
-        CueFile: Path
+        Disc: AudioDisc,
+        Archiver,
+        ArchiveTranscoder,
+        Transcoder,
     ) -> Path:
-        TagPath = AudioFile.with_suffix('.tags')
+        TagPath = self.getTagDiscPath(Disc, Archiver, ArchiveTranscoder)
+
+        AudioFile = Transcoder.getTranscodedDiscPath(
+            Disc, Archiver, ArchiveTranscoder
+        )
+        assert AudioFile.exists()
+
+        CueFile = AudioFile.with_suffix('.cue')
+        assert CueFile.exists()
 
         with open(CueFile, 'r') as Cue:
             Tags = {
@@ -265,7 +283,7 @@ class NullVideoTagger(VideoTagger):
             Archiver,
             ArchiveTranscoder,
     ) -> Path:
-        ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         DiscName = f'Disc {Disc.getNum()}'
         return (ArchivedPath.parent /
                 f'{utils.sanitizeFilename(DiscName)}.tags')

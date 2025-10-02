@@ -595,6 +595,38 @@ class Config:
             return None
         return Movie.get('transcode_output_dir')
 
+    def shouldArchiveDisc(self, Media: "disc.Disc") -> bool:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            # TODO: Support audio archive mode.
+            return False
+
+        match self.getVideoArchiveMode():
+            case 'iso' | 'udf' | 'directory':
+                return True
+            case 'tracks':
+                raise RuntimeError('Unexpected tracks video archive mode')
+            case _:
+                raise RuntimeError(
+                    f'Unknown video archive mode {self.getVideoArchiveMode()}'
+                )
+
+    def shouldRipDisc(self, Media: "disc.Disc") -> bool:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            # TODO: Support audio rip mode.
+            return False
+
+        match self.getVideoRipMode():
+            case 'iso' | 'udf' | 'directory':
+                return True
+            case 'tracks':
+                return False
+            case _:
+                raise RuntimeError(
+                    f'Unknown video rip mode {self.getVideoArchiveMode()}'
+                )
+
     def _update(self, ConfigPath):
         """Update the config file in the user's home directory.
 

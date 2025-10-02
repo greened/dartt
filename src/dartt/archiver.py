@@ -32,7 +32,7 @@ from typing import List, Optional, Tuple
 
 from dartt.cdparanoia import CDParanoia
 import dartt.config as config
-from dartt.disc import AudioDisc, AudioTrack, VideoDisc
+from dartt.disc import AudioDisc, AudioTrack, VideoDisc, VideoTrack
 from dartt.makemkvcon import MakeMKVCon
 from dartt.mkudffs import Mkudffs
 import dartt.optical as optical
@@ -47,7 +47,25 @@ class Archiver(ABC):
         self._Config = Config
 
     @abstractmethod
-    def archive(self, Disc):
+    def archive(
+            self,
+            Device: optical.OpticalDrive,
+            Disc: AudioDisc,
+            TempPath: Path,
+            ArchiveTranscoder,
+            Tagger,
+    ):
+        pass
+
+    @abstractmethod
+    def archiveDisc(
+            self,
+            Device: optical.OpticalDrive,
+            Disc: AudioDisc,
+            TempPath: Path,
+            ArchiveTranscoder,
+            Tagger,
+    ):
         pass
 
 
@@ -155,7 +173,7 @@ class VideoArchiver(Archiver):
         self._MovieArchivePath = Path(Config.getMovieArchiveDir())
 
     @abstractmethod
-    def getArchivedPath(
+    def getArchivedDiscPath(
             self, Disc: AudioDisc, ArchiveTranscoder
     ) -> Path:
         """Return the path to the archive.
@@ -179,7 +197,6 @@ class VideoArchiver(Archiver):
         """
         pass
 
-    @abstractmethod
     def archive(
             self,
             Device: optical.OpticalDrive,
@@ -187,7 +204,7 @@ class VideoArchiver(Archiver):
             TempPath: Path,
             ArchiveTranscoder,
             Tagger,
-    ) -> List[Tuple[VideoDisc, Path]]:
+    ) -> List[Tuple[VideoTrack, Path]]:
         """Archive a disc.
 
         :param Disc: The video disc to archive.
@@ -196,7 +213,7 @@ class VideoArchiver(Archiver):
         :returns: A path to the archive.
 
         """
-        pass
+        raise RuntimeError('Video archiving does not support tracks')
 
 
 class CDParanoiaArchiver(AudioArchiver):
@@ -331,6 +348,7 @@ class CDParanoiaArchiver(AudioArchiver):
 
     def archiveDisc(
             self,
+            Device: optical.OpticalDrive,
             Disc: AudioDisc,
             TempPath: Path,
             ArchiveTranscoder,
@@ -369,7 +387,7 @@ class CDParanoiaArchiver(AudioArchiver):
             Disc.writeCue(CuePath, ArchivedPath)
 
             if ArchiveTranscoder.isLossless():
-                Tagger.tagDisc(ArchivedPath, CuePath)
+                Tagger.tagDisc(Disc, self, ArchiveTranscoder, ArchiveTranscoder)
 
             return ArchivedPath
 
@@ -396,7 +414,7 @@ class DDArchiver(VideoArchiver):
                     f'{self._Config.getVideoArchiveMode()}'
                 )
 
-    def getArchivedPath(
+    def getArchivedDiscPath(
             self, Disc: AudioDisc, ArchiveTranscoder
     ) -> Path:
         # TODO: Make configurable.
@@ -440,7 +458,7 @@ class DDArchiver(VideoArchiver):
         Device.umount()
 
         # Copy the created image to the archive location.
-        ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(ISOPath, ArchivedPath)
@@ -488,7 +506,7 @@ class DDArchiver(VideoArchiver):
         ]
         subprocess.run(Cmd)
 
-        ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+        ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(UDFPath, ArchivedPath)
@@ -496,20 +514,20 @@ class DDArchiver(VideoArchiver):
         assert ArchivedPath.exists()
         return ArchivedPath
 
-    def archive(
+    def archiveDisc(
             self,
             Device: optical.OpticalDrive,
             Disc: VideoDisc,
             TempPath: Path,
             ArchiveTranscoder,
             Tagger,
-    ) -> List[Tuple[VideoDisc, Path]]:
+    ) -> Path:
         with TemporaryDirectory(dir=TempPath) as TempDir:
             with chdir(TempDir):
-                ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+                ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
                 if (ArchivedPath.exists() and not
                     utils.yesno('Disc already archived, rip again')):
-                    return []
+                    return ArchivedPath
 
                 match self._Config.getVideoArchiveMode():
                     case 'iso':
@@ -534,7 +552,7 @@ class DDArchiver(VideoArchiver):
                             f'{self._Config.getVideoArchiveMode()}'
                         )
 
-                return [(Disc, ArchivedPath)]
+        return ArchivedPath
 
 
 class MakeMKVConArchiver(VideoArchiver):
@@ -573,7 +591,7 @@ class MakeMKVConArchiver(VideoArchiver):
                     f'Unsupported archive mode {self._ArchiveMode}'
                 )
 
-    def getArchivedPath(
+    def getArchivedDiscPath(
             self, Disc: VideoDisc, ArchiveTranscoder
     ) -> Path:
         # TODO: Make configurable.
@@ -592,19 +610,19 @@ class MakeMKVConArchiver(VideoArchiver):
 
         return Result
 
-    def archive(
+    def archiveDisc(
             self,
             Device: optical.OpticalDrive,
             Disc: VideoDisc,
             TempPath: Path,
             ArchiveTranscoder,
             Tagger,
-    ) -> List[Tuple[VideoDisc, Path]]:
+    ) -> Path:
         with TemporaryDirectory(dir=TempPath) as TempDir:
-            ArchivedPath = self.getArchivedPath(Disc, ArchiveTranscoder)
+            ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
             if ArchivedPath.exists():
                 if not utils.yesno('Disc already archived, archive again'):
-                    return []
+                    return ArchivedPath
 
                 if ArchivedPath.is_dir():
                     shutil.rmtree(ArchivedPath)
@@ -670,7 +688,7 @@ class MakeMKVConArchiver(VideoArchiver):
                         f'Unsupported archive mode {self._ArchiveMode}'
                     )
 
-            return [(Disc, ArchivedPath)]
+        return ArchivedPath
 
 
 def createAudioArchiverFromType(Config: config.Config, ArchiverType: str):
