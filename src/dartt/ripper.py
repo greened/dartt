@@ -230,7 +230,7 @@ class MakeMKVConRipper(VideoRipper):
                 self._Xorrisofs = Config.getXorrisofsCommand()
             case 'udf':
                 self._Mkudffs = Config.getMkudffsCommand()
-            case 'directory':
+            case 'directory' | 'tracks':
                 pass
             case _:
                 raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
@@ -259,7 +259,7 @@ class MakeMKVConRipper(VideoRipper):
             case 'directory':
                 return RippedPath
             case _:
-                raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
+                raise RuntimeError(f'Unsupported disc rip mode {self._RipMode}')
 
     def rip(
             self,
@@ -267,8 +267,21 @@ class MakeMKVConRipper(VideoRipper):
             Disc: VideoDisc,
             Archiver: VideoArchiver,
             ArchiveTranscoder: VideoTranscoder
-    ) -> Path:
-        raise RuntimeError('Unimplemented')
+    ) -> list[Tuple[VideoTrack, Path]]:
+        with chdir(self._TempDir):
+            MakeMKVConCmd = MakeMKVCon(
+                self._Config, self._MakeMKVCon, self._TempDir
+            )
+
+            Tracks = MakeMKVConCmd.getTrackInfo(Device, Disc, self._TempDir)
+
+            ArchivedPath = Archiver.getArchivedPath(Disc, ArchiveTranscoder)
+            if ArchivedPath.exists() and ArchivedPath.is_dir():
+                return MakeMKVConCmd.ripFromDirectory(
+                    ArchivedPath, Disc, Tracks
+                )
+
+            return MakeMKVConCmd.ripFromDisc(Device, Disc, Tracks)
 
     def ripDisc(
             self,
@@ -353,7 +366,7 @@ class MakeMKVConRipper(VideoRipper):
                     assert RippedPath.is_file()
 
                 case _:
-                    raise RuntimeError(f'Unsupported rip mode {self._RipMode}')
+                    raise RuntimeError(f'Unsupported disc rip mode {self._RipMode}')
 
             return RippedPath
 

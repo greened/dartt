@@ -335,7 +335,7 @@ class MakeMKVCon:
             Source: str,
             Disc: disc.VideoDisc,
             Tracks: list[disc.VideoTrack],
-    ):
+    ) -> list[disc.VideoTrack]:
         with chdir(self._TempDir):
             OutputDir = self._TempDir / 'rip'
 
@@ -365,7 +365,7 @@ class MakeMKVCon:
             Device: optical.OpticalDrive,
             Disc: disc.VideoDisc,
             Tracks: list[disc.VideoTrack],
-    ) -> Path:
+    ) -> list[disc.VideoTrack]:
         return self._rip(f'disc:{Device.path}', Disc, Tracks)
 
     def ripFromDirectory(
@@ -373,5 +373,18 @@ class MakeMKVCon:
             SourceDir: Path,
             Disc: disc.VideoDisc,
             Tracks: list[disc.VideoTrack],
-    ) -> Path:
-        return self._rip(f'disc:{Path}', Disc, Tracks)
+    ) -> list[disc.VideoTrack]:
+        RippedTracks = self._rip(f'disc:{SourceDir}', Disc, Tracks)
+        RippedSourceDir = SourceDir / 'BDMV' / 'PLAYLIST'
+
+        # TODO: Update when DVD is supported.
+        import dartt.bluray as bluray
+        assert isinstance(Disc, bluray.BluRay)
+
+        # Update source to point to directory from which we ripped.
+        for RippedTrack, Path in RippedTracks:
+            RippedTrack.SourceFile = str(
+                RippedSourceDir / RippedTrack.SourceFile
+            )
+
+        return RippedTracks

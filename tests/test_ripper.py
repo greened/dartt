@@ -31,6 +31,7 @@ from typing import Any, Callable, Dict, Iterable, Sequence
 from dartt.archiver import CDParanoiaArchiver, DDArchiver, MakeMKVConArchiver
 import dartt.audiocd as audiocd
 import dartt.disc as disc
+from dartt.makemkvcon import MakeMKVCon
 import dartt.musicbrainz as mb
 import dartt.optical as optical
 from dartt.ripper import (
@@ -423,6 +424,61 @@ def test_rip_disc(
 
 
 @pytest.mark.parametrize(
+    'RipMode,BDType', itertools.product(['iso', 'udf'], ['tv', 'movie'])
+)
+def test_bd_dd_rip_disc(
+        fs,
+        ToolConfig,
+        RipMode,
+        BDType,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        PatchedBDDDRipSubprocessFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDDDRipSubprocessFactory(BDTree, BDTree)
+
+    DefaultDDConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': RipMode,
+                'ripper': '/usr/bin/dd',
+                'rip_mode': RipMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+            }
+        }
+    )
+
+    Archiver = DDArchiver(DefaultDDConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultDDConfig)
+
+    with TemporaryDirectory() as TempDir:
+        BDTree.make(Path(TempDir) / 'FakeBD')
+        ExpectedPath = common.getExpectedVideoDDRippedPath(
+            DefaultDDConfig, Path(TempDir)
+        )
+
+        Ripper = DDRipper(DefaultDDConfig, Path(TempDir))
+
+        RippedPath = Ripper.ripDisc(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
+
+        assert str(RippedPath) == str(ExpectedPath)
+        assert RippedPath.exists()
+
+
+@pytest.mark.parametrize(
     'Separator, Tag, ExpectedName, ExpectedSeason, RipMode',
     [
         ('-', 'Season 1', 'Fake BD', 'Season 1', 'udf'),
@@ -437,7 +493,7 @@ def test_rip_disc(
         ('%', 'Season 1', 'Fake BD % Season 1', None, 'iso'),
     ]
 )
-def test_bd_dd_rip(
+def test_bd_dd_rip_titles(
         Separator,
         Tag,
         ExpectedName,
@@ -572,6 +628,202 @@ def test_bd_dd_rerip(
 
 
 @pytest.mark.parametrize(
+    'RipMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
+def test_bd_makemkvcon_rip_disc(
+        RipMode,
+        BDType,
+        fs,
+        ToolConfig,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConRipSubprocessFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': RipMode,
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': RipMode,
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+
+    with TemporaryDirectory() as TempDir:
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
+
+        RippedPath = Ripper.ripDisc(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
+
+        ExpectedPath = common.getExpectedVideoMakeMKVConRippedPath(
+            DefaultMakeMKVConConfig, Path(TempDir)
+        )
+        print(f'RippedPath: {RippedPath} {RippedPath.exists()}')
+        assert str(ExpectedPath) == str(RippedPath)
+        assert RippedPath.exists()
+
+        match RipMode:
+            case 'directory':
+                assert RippedPath.is_dir()
+                assert (RippedPath / 'BDMV').exists()
+                assert (RippedPath / 'BDMV').is_dir()
+                assert (RippedPath / 'CERTIFICATE').exists()
+                assert (RippedPath / 'CERTIFICATE').is_dir()
+                assert (RippedPath / 'MAKEMKV').exists()
+                assert (RippedPath / 'MAKEMKV').is_dir()
+            case 'iso':
+                assert RippedPath.is_file()
+                Expected = common.getExpectedISOOutput(MakeMKVTree)
+                Output = common.getFileContents(RippedPath)
+                assert Output == Expected
+            case 'udf':
+                assert RippedPath.is_file()
+                Expected = common.getExpectedUDFOutput(MakeMKVTree)
+                Output = common.getFileContents(RippedPath)
+                assert Output == Expected
+            case _:
+                raise RuntimeError(f'Unsupported rip mode {RipMode}')
+
+
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
+def test_bd_makemkvcon_rip_tracks(
+        ArchiveMode,
+        BDType,
+        fs,
+        ToolConfig,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConRipSubprocessFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_transcoder': '/usr/bin/ln',
+                'archive_mode': ArchiveMode,
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': 'tracks',
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    PatchedBDMakeMKVConRipSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
+
+    with TemporaryDirectory() as TempDir:
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        # Make the archive available.  In directory mode, it will be used for
+        # ripping.
+        ArchivedPath = Archiver.archive(
+            DefaultBDDrive, BD, Path(TempDir), ArchiveTranscoder, Tagger
+        )[0][1]
+
+        MakeMKVConCmd = MakeMKVCon(
+            DefaultMakeMKVConConfig, '/usr/bin/makemkvcon', Path(TempDir)
+        )
+
+        ExpectedTracks = common.getExpectedBDTracks(
+            DefaultMakeMKVConConfig, BD, Path(TempDir)
+        )
+        if ArchiveMode == 'directory':
+            for ExpectedTrack in ExpectedTracks:
+                ExpectedTrack.SourceFile = str(
+                    ArchivedPath /
+                    'BDMV' /
+                    'PLAYLIST' /
+                    Path(ExpectedTrack.SourceFile).name
+                )
+
+
+        Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
+
+        RippedTracks = Ripper.rip(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
+
+        # Rip directory does not have a suffix.
+        ExpectedPath = common.getExpectedVideoMakeMKVConRippedPath(
+            DefaultMakeMKVConConfig, Path(TempDir)
+        ).with_suffix('')
+
+        assert ExpectedPath.exists()
+        assert ExpectedPath.is_dir()
+
+        assert len(RippedTracks) == len(ExpectedTracks)
+
+        for ExpectedTrack, (RippedTrack, RippedPath) in zip(
+                ExpectedTracks, RippedTracks
+        ):
+            print(f'RippedPath: {RippedPath} {RippedPath.exists()}')
+            assert RippedPath.exists()
+            assert RippedPath.is_file()
+            assert RippedTrack == ExpectedTrack
+            if ArchiveMode == 'directory':
+                assert RippedTrack.SourceFile == str(
+                    ArchivedPath /
+                    'BDMV' /
+                    'PLAYLIST' /
+                    Path(ExpectedTrack.SourceFile).name
+                )
+
+
+@pytest.mark.parametrize(
     'Separator, Tag, ExpectedName, ExpectedSeason, RipMode, BDType',
     [
         ('-', 'Season 1', 'Fake BD', 'Season 1', 'iso', 'tv'),
@@ -592,7 +844,7 @@ def test_bd_dd_rerip(
         ('%', 'Season 1', 'Fake BD % Season 1', None, 'directory', 'movie'),
     ]
 )
-def test_bd_makemkvcon_rip(
+def test_bd_makemkvcon_rip_titles(
         Separator,
         Tag,
         ExpectedName,

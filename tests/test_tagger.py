@@ -269,7 +269,7 @@ def test_tag_disc(
     'ArchiveMode,BDType',
     itertools.product(['iso', 'directory'], ['tv', 'movie'])
 )
-def test_bd_tag(
+def test_bd_tag_disc(
         fs,
         ArchiveMode,
         BDType,

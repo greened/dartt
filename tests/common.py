@@ -256,6 +256,45 @@ class MockBDTree(MockFSTree):
         MetaDir = BDRoot / 'BDMV' / 'META' / 'DL'
         MetaDir.mkdir(parents=True)
 
+        PlaylistDir = BDRoot / 'BDMV' / 'PLAYLIST'
+        PlaylistDir.mkdir(parents=True)
+        for Playlist in [
+                '00000.mpls',
+                '00001.mpls',
+                '00002.mpls',
+                '00003.mpls',
+                '00004.mpls',
+                '00005.mpls',
+                '00006.mpls',
+                '00007.mpls',
+                '00008.mpls',
+                '00010.mpls'
+        ]:
+            PlaylistPath = PlaylistDir / Playlist
+            with open(PlaylistPath, 'w') as PlaylistFile:
+                PlaylistFile.write(Playlist)
+
+        StreamDir = BDRoot / 'BDMV' / 'STREAM'
+        StreamDir.mkdir(parents=True)
+        for Stream in [
+                '00000.m2ts',
+                '00001.m2ts',
+                '00002.m2ts',
+                '00003.m2ts',
+                '00004.m2ts',
+                '00101.m2ts',
+                '00102.m2ts',
+                '00103.m2ts',
+                '00104.m2ts',
+                '00105.m2ts'
+                '00106.m2ts'
+                '00501.m2ts'
+                '00502.m2ts'
+        ]:
+            StreamPath = StreamDir / Stream
+            with open(StreamPath, 'w') as StreamFile:
+                StreamFile.write(Stream)
+
         AACSDir = BDRoot / 'AACS'
         AACSDir.mkdir(parents=True, exist_ok=True)
         with open(AACSDir / 'Content000.cer', 'w') as Cert:
@@ -2148,7 +2187,7 @@ def getExpectedVideoMakeMKVConRippedPath(
             Suffix = '.iso'
         case 'udf':
             Suffix = '.udf'
-        case 'directory':
+        case 'directory' | 'tracks':
             Suffix = ''
         case _:
             raise RuntimeError(f'Unsupported rip mode {RipMode}')
@@ -2156,7 +2195,7 @@ def getExpectedVideoMakeMKVConRippedPath(
     if Suffix:
         return RippedPath.with_suffix(Suffix)
 
-    assert RipMode == 'directory'
+    assert RipMode == 'directory' or RipMode == 'tracks'
     return RippedPath
 
 
@@ -2554,6 +2593,15 @@ def getExpectedMovieTracks(
     ]
 
     return Tracks
+
+
+def getExpectedBDTracks(
+        Config: config.Config, BD: VideoDisc, Dir: Path
+) -> list[VideoTrack]:
+    return (
+        getExpectedTVTracks(Config, BD, Dir) if BD.isTV()
+        else getExpectedMovieTracks(Config, BD, Dir)
+    )
 
 
 def getFileContents(File: Path):

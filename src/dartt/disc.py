@@ -139,12 +139,18 @@ class VideoTrack(Track):
     def SourceFile(self) -> str:
         return self._DiscSourceFile
 
+    @SourceFile.setter
+    def SourceFile(self, Value: str):
+        self._DiscSourceFile = Value
+
     @property
     def RippedPath(self) -> Path:
         return self._RippedPath
 
     def __repr__(self) -> str:
-        return f'{self.Number}. {self.Title} ({self.RippedPath})'
+        return (
+            f'{self.Number}. {self.Title} ({self.RippedPath} {self.SourceFile})'
+        )
 
     def __eq__(self, Other) -> bool:
         return (
