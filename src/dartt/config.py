@@ -962,23 +962,21 @@ class Config:
             else:
                 assert self.getVideoRipperType() == 'makemkvcon'
 
-                RipModeChoices = ['directory']
-                DefaultMode = 'directory'
+                RipModeChoices = ['directory', 'tracks']
+                DefaultMode = 'tracks'
 
                 if self._items['video'].get('xorrisofs'):
                     RipModeChoices.append('iso')
-                    DefaultMode = 'iso'
                 if self._items['video'].get('mkudffs'):
                     RipModeChoices.append('udf')
-                    # Prefer UDF over ISO because some players don't recognize
-                    # ISO.
-                    DefaultMode = 'udf'
 
                 if ExistingRipMode:
                     DefaultMode = ExistingRipMode
 
                 RipModeIndex, RipModeValue = utils.menu(
-                    'Video rip mode', Choices=RipModeChoices, Default=DefaultMode
+                    'Video rip mode',
+                    Choices=RipModeChoices,
+                    Default=DefaultMode,
                 )
 
             self._items['video']['rip_mode'] = RipModeValue

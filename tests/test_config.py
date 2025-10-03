@@ -299,9 +299,13 @@ def ConfigInputSequence(
             'video_archive_mode': [
                 ('', '', '', ''),
                 ('', '', 'directory', 'directory'),
+                ('', '', 'directory', 'tracks'),
                 ('xorrisofs', '', 'directory', 'directory'),
+                ('xorrisofs', '', 'directory', 'tracks'),
                 ('', 'mkudffs', 'directory', 'directory'),
+                ('', 'mkudffs', 'directory', 'tracks'),
                 ('xorrisofs', 'mkudffs', 'directory', 'directory'),
+                ('xorrisofs', 'mkudffs', 'directory', 'tracks'),
                 ('xorrisofs', '', 'iso', 'iso'),
                 ('xorrisofs', 'mkudffs', 'iso', 'iso'),
                 ('xorrisofs', 'mkudffs', 'udf', 'udf'),
@@ -503,20 +507,17 @@ def test_config_gen(
                 match VideoRipMode:
                     case 'directory':
                         VideoRipModeInput.append('0')
+                    case 'tracks':
+                        VideoRipModeInput.append('1')
                     case 'iso':
                         assert Xorrisofs
-                        VideoRipModeInput.append('1')
+                        VideoRipModeInput.append('2')
                     case 'udf':
                         assert Mkudffs
-                        VideoRipModeInput.append('2' if Xorrisofs else '1')
+                        VideoRipModeInput.append('3' if Xorrisofs else '2')
                     case '':
                         VideoRipModeInput.append('')
-                        if Xorrisofs:
-                            ExpectedVideoRipMode = 'iso'
-                        elif Mkudffs:
-                            ExpectedVideoRipMode = 'udf'
-                        else:
-                            ExpectedVideoRipMode = 'directory'
+                        ExpectedVideoRipMode = 'tracks'
                     case _:
                         raise RuntimeError(
                             f'Unsupported video rip mode {VideoRipMode}'
@@ -852,7 +853,7 @@ def test_reconfig(
 
         NewConfig.write(ConfigPath)
 
-        ConfigInputSequence[19] = '1'  # iso video rip mode
+        ConfigInputSequence[19] = '2'  # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -1020,7 +1021,7 @@ def test_reconfig_bad_default(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
-        ConfigInputSequence[19] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '2'    # iso video rip mode
         Input = InputSequenceFactory(ConfigInputSequence)
 
         def genInput(Prompt: str):
@@ -1094,7 +1095,7 @@ def test_reconfig_bad_input(
                 '',  # Default video archive movie path
                 '',  # Default video archive mode
                 '',  # Default video ripper
-                '1', # iso video rip mode
+                '2', # iso video rip mode
                 '',  # Default video transcoder
                 getValueKey('High', Config.qualities()), # Video quality
                 '',  # Default video transcode tv path
@@ -1148,7 +1149,7 @@ def test_reconfig_missing_item(
         ConfigInputSequence[6] = '0'     # Default audio ripper
         ConfigInputSequence[7] = '6'     # Audio ripper delay
         ConfigInputSequence[8] = '-o 10' # Audio ripper args
-        ConfigInputSequence[19] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '2'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -1252,7 +1253,7 @@ def test_reconfig_deleted_item(
 
         NewConfig.write(ConfigPath)
 
-        ConfigInputSequence[19] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '2'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
@@ -1328,7 +1329,7 @@ def test_reconfig_extra_item(
 
         NewConfig.write(ConfigPath)
 
-        ConfigInputSequence[19] = '1'    # iso video rip mode
+        ConfigInputSequence[19] = '2'    # iso video rip mode
 
         Input = InputSequenceFactory(ConfigInputSequence)
 
