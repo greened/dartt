@@ -934,7 +934,8 @@ def test_bd_makemkvcon_rip_titles(
 
 
 @pytest.mark.parametrize(
-    'RipMode,BDType', itertools.product(['iso', 'directory'], ['tv', 'movie'])
+    'RipMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
 )
 def test_bd_makemkvcon_rerip(
         fs,
@@ -1011,13 +1012,18 @@ def test_bd_makemkvcon_rerip(
     monkeypatch.setattr('builtins.input', genInput)
 
     with TemporaryDirectory() as TempDir:
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
         Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
 
         RippedPath = Ripper.ripDisc(
             DefaultBDDrive, BD, Archiver, ArchiveTranscoder
         )
 
-        assert RippedPath == ArchivedPath
+        ExpectedPath = Path(TempDir) / f'rip{Ext}'
+
+        assert RippedPath == ExpectedPath
+        assert RippedPath.exists()
 
 
 def test_audio_link_rip(

@@ -274,8 +274,26 @@ class NullVideoTagger(VideoTagger):
             Track: VideoTrack,
             Archiver,
             ArchiveTranscoder,
+            Transcoder,
     ) -> Path:
-        raise RuntimeError('Unimplemented')
+        Base = (
+            Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
+            else Path(self._Config.getMovieArchiveDir())
+        )
+
+        Name, Season = Track.Disc.getNameAndSeason()
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = Result / f'Disc {Track.Disc.getNum()}' / f'{Track.Title}.tags'
+
+        return Result
 
     def getTagDiscPath(
             self,
@@ -294,7 +312,10 @@ class NullVideoTagger(VideoTagger):
             ArchiveTranscoder,
             Transcoder,
     ) -> Path:
-        raise RuntimeError('Unimplemented')
+        TagPath = self.getTagPath(
+            Track, Archiver, ArchiveTranscoder, Transcoder
+        )
+        return TagPath
 
     def tagDisc(self,
             Disc: VideoDisc,

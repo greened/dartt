@@ -32,7 +32,7 @@ import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.ripper import CDParanoiaRipper
+from dartt.ripper import CDParanoiaRipper, MakeMKVConRipper
 from dartt.transcoder import (
     FlacTranscoder, CopyAudioTranscoder, LinkVideoTranscoder
 )
@@ -333,3 +333,83 @@ def test_bd_tag_disc(
     assert ExpectedInput.exists()
     assert TagPath == ExpectedTagfile
     assert not TagPath.exists()
+
+
+@pytest.mark.parametrize('BDType', ['tv', 'movie'])
+def test_bd_tag_tracks(
+        fs,
+        BDType,
+        ToolConfig,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    DefaultMakeMKVConConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_mode': 'directory',
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': 'tracks',
+                'archive_transcoder': '/usr/bin/cp',
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    Archiver = MakeMKVConArchiver(DefaultMakeMKVConConfig)
+    ArchiveTranscoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Transcoder = LinkVideoTranscoder(DefaultMakeMKVConConfig)
+    Tagger = NullVideoTagger(DefaultMakeMKVConConfig)
+
+    with TemporaryDirectory() as TempDir:
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        Ripper = MakeMKVConRipper(DefaultMakeMKVConConfig, Path(TempDir))
+
+        ArchivedPath = Archiver.archiveDisc(
+            DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
+        )
+
+        RippedTracks = Ripper.rip(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
+
+        for RippedTrack, RippedPath in RippedTracks:
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+            )
+
+            TagPath = Tagger.tag(
+                RippedTrack, Archiver, ArchiveTranscoder, Transcoder
+            )
+
+            ExpectedInput = TranscodedPath
+            ExpectedTagfile = common.getExpectedVideoTagPath(
+                DefaultMakeMKVConConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+            )
+
+            assert ExpectedInput.exists()
+            assert TagPath == ExpectedTagfile
+            assert not TagPath.exists()

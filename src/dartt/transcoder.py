@@ -27,6 +27,7 @@ from pathlib import Path
 import sh
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 from typing import List
 
 import dartt.config as config
@@ -290,12 +291,12 @@ class LinkAudioTranscoder(AudioTranscoder):
         # TODO: Make this configurable.
         Result = (
             Base /
-            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+            f'{utils.sanitizeFilename(Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Disc.Title)}'
         )
 
         if Track.Disc.DiscNum:
-            Result = Result / f'Disc {Track.Disc.DiscNum}'
+            Result = Result / f'Disc {Disc.DiscNum}'
 
         ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
 
@@ -325,6 +326,7 @@ class LinkAudioTranscoder(AudioTranscoder):
 
     def transcodeDisc(
         self,
+        Disc: VideoDisc,
         RippedPath: Path,
         Archiver,
     ) -> Path:
@@ -393,12 +395,12 @@ class CopyAudioTranscoder(AudioTranscoder):
         # TODO: Make this configurable.
         Result = (
             Base /
-            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
-            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+            f'{utils.sanitizeFilename(Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Disc.Title)}'
         )
 
         if Track.Disc.DiscNum:
-            Result = Result / f'Disc {Track.Disc.DiscNum}'
+            Result = Result / f'Disc {Disc.DiscNum}'
 
         ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
 
@@ -428,6 +430,7 @@ class CopyAudioTranscoder(AudioTranscoder):
 
     def transcodeDisc(
         self,
+        Disc: VideoDisc,
         RippedPath: Path,
         Archiver,
         ArchiveTranscoder,
@@ -462,7 +465,33 @@ class LinkVideoTranscoder(VideoTranscoder):
     def getTranscodedPath(
             self, Track: VideoTrack, Archiver, ArchiveTranscoder
     ) -> Path:
-        raise RuntimeError('Unimplemented')
+        Base = (
+            (
+                Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
+                else Path(self._Config.getMovieArchiveDir())
+            ) if Transcoder == ArchiveTranscoder
+            else
+            (
+                Path(self._Config.getTVTranscodeDir()) if Track.Disc.isTV()
+                else Path(self._Config.getMovieTranscodeDir())
+            )
+        )
+
+        # TODO: Make configurable.
+        Name, Season = Track.Disc.getNameAndSeason()
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        # TODO: Get file extension from ripper.
+        Result = Result / f'{Track.Title}.mkv'
+
+        return Result
 
     def getTranscodedDiscPath(
             self, Disc: VideoDisc, Archiver, ArchiveTranscoder
@@ -471,15 +500,13 @@ class LinkVideoTranscoder(VideoTranscoder):
             (
                 Path(self._Config.getTVArchiveDir()) if Disc.isTV()
                 else Path(self._Config.getMovieArchiveDir())
-            ) if Transcoder == ArchiveTranscoder
+            ) if self == ArchiveTranscoder
             else
             (
                 Path(self._Config.getTVTranscodeDir()) if Disc.isTV()
                 else Path(self._Config.getMovieTranscodeDir())
             )
         )
-
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
 
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -507,7 +534,26 @@ class LinkVideoTranscoder(VideoTranscoder):
             Archiver,
             ArchiveTranscoder,
     ) -> Path:
-        raise RuntimeError('Unimplemented')
+        Name, Season = Track.Disc.getNameAndSeason()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+
+        print(
+            f'Transcoding video file {Name}: {Season}, Track {Track.Title} '
+            f'<- {TranscodedPath}'
+        )
+
+        assert RippedPath.exists()
+        assert RippedPath.is_file()
+
+        # Archive doesn't produce tracks, so copy from the ripped version.
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy2(RippedPath, TranscodedPath)
+
+        return TranscodedPath
 
     def transcodeDisc(
             self,
@@ -518,14 +564,18 @@ class LinkVideoTranscoder(VideoTranscoder):
     ) -> Path:
         Name, Season = Disc.getNameAndSeason()
 
-        print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
+        TranscodedPath = self.getTranscodedDiscPath(
+            Disc, Archiver, ArchiveTranscoder
+        )
+
+        print(
+            f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()} '
+            f'{RippedPath} <- {TranscodedPath}'
+        )
 
         ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
         assert ArchivedPath.exists()
 
-        TranscodedPath = self.getTranscodedDiscPath(
-            Disc, Archiver, ArchiveTranscoder
-        )
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
         print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
         TranscodedPath.symlink_to(ArchivedPath)
@@ -547,7 +597,33 @@ class CopyVideoTranscoder(VideoTranscoder):
         super().__init__(Config)
 
     def getTranscodedPath(self, Track: VideoTrack, Archiver, ArchiveTranscoder):
-        raise RuntimeError('Unimplemented')
+        Base = (
+            (
+                Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
+                else Path(self._Config.getMovieArchiveDir())
+            ) if self == ArchiveTranscoder
+            else
+            (
+                Path(self._Config.getTVTranscodeDir()) if Track.Disc.isTV()
+                else Path(self._Config.getMovieTranscodeDir())
+            )
+        )
+
+        # TODO: Make configurable.
+        Name, Season = Track.Disc.getNameAndSeason()
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        # TODO: Get file extension from ripper.
+        Result = Result / f'{Track.Title}.mkv'
+
+        return Result
 
     def getTranscodedDiscPath(
             self, Disc: VideoDisc, Archiver, ArchiveTranscoder
@@ -574,11 +650,17 @@ class CopyVideoTranscoder(VideoTranscoder):
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-        Result = (
-            Result /
-            f'Disc {Disc.getNum()}'
-            f'{Archiver.getFileExtension(ArchiveTranscoder)}'
-        )
+        # FIXME: Huge hack to work around lack of a ripper during archive time.
+        import dartt.ripper as ripper
+        with TemporaryDirectory() as TempDir:
+            Ripper = ripper.createVideoRipper(self._Config, Path(TempDir))
+            RippedPath = Ripper.getRippedDiscPath(
+                Disc, Archiver, ArchiveTranscoder
+            )
+
+        Suffix = RippedPath.suffix
+
+        Result = Result / f'Disc {Disc.getNum()}{Suffix}'
 
         return Result
 
@@ -589,7 +671,25 @@ class CopyVideoTranscoder(VideoTranscoder):
             Archiver,
             ArchiveTranscoder,
     ) -> Path:
-        raise RuntimeError('Unimplemented')
+        Name, Season = Track.Disc.getNameAndSeason()
+
+        TranscodedPath = self.getTranscodedPath(
+            Track, Archiver, ArchiveTranscoder
+        )
+
+        print(
+            f'Transcoding video file {Name}: {Season}, Track {Track.Title} '
+            f'{RippedPath} -> {TranscodedPath}'
+        )
+
+        assert RippedPath.exists()
+        assert RippedPath.is_file()
+
+        TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
+
+        shutil.copy2(RippedPath, TranscodedPath)
+
+        return TranscodedPath
 
     def transcodeDisc(
             self,
@@ -600,22 +700,23 @@ class CopyVideoTranscoder(VideoTranscoder):
     ) -> Path:
         Name, Season = Disc.getNameAndSeason()
 
-        print(f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()}')
-
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
-        assert ArchivedPath.exists()
-
         TranscodedPath = self.getTranscodedDiscPath(
             Disc, Archiver, ArchiveTranscoder
         )
+
+        print(
+            f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()} '
+            f'-> {TranscodedPath}'
+        )
+
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
 
-        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
-        if ArchivedPath.is_file():
-            shutil.copy2(ArchivedPath, TranscodedPath)
+        print(f'  Copying {RippedPath} -> {TranscodedPath}')
+        if RippedPath.is_file():
+            shutil.copy2(RippedPath, TranscodedPath)
         else:
             assert not TranscodedPath.exists()
-            shutil.copytree(ArchivedPath, TranscodedPath)
+            shutil.copytree(RippedPath, TranscodedPath)
 
         return TranscodedPath
 

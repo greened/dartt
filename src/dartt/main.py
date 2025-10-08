@@ -125,6 +125,14 @@ def populateArchiveFromTranscode(
 
         return len(CreatedArchivedTracks) == len(Media.getTrackInfo())
     else:
+        RipMode = Config.getVideoRipMode()
+        ArchiveMode = Config.getVideoArchiveMode()
+
+        if not Config.shouldRipDisc(Media) or RipMode != ArchiveMode:
+            # We can't create the archive from the transcoded rip if we
+            # didn't archive the same thing we ripped.
+            return False
+
         # See if we have transcoded discs available and populate the
         # archive discs if we can.
         ArchivedPath = Archiver.getArchivedDiscPath(
@@ -303,19 +311,50 @@ def processCollection(
         Transcoder = transcoder.createVideoTranscoder(Config)
         Tagger = tagger.createVideoTagger(Config)
 
+        RipMode = Config.getVideoRipMode()
+        ArchiveMode = Config.getVideoArchiveMode()
+        TranscoderType = Config.getVideoTranscoderType()
+
         for VideoDisc in Coll.getVideoDiscs():
+            # Try to create a missing archive from the transcoded file.
             if populateArchiveFromTranscode(
                     Config, VideoDisc, Archiver, ArchiveTranscoder, Transcoder
             ):
                 # All archived and transcoded tracks exist.  Exit.
                 print('Updated complete archive')
 
-            ArchivedPath = Archiver.getArchivedDiscPath(
-                VideoDisc, ArchiveTranscoder
-            )
+            # Try to create the transcoded file from the archive.
+
+            if not Config.shouldRipDisc(VideoDisc):
+                # Transcode isn't a disc image, can't create it directly from
+                # the archive.
+                print('Rip is not a disc image, cannot create transcode from archive')
+                continue
+
             TranscodedPath = Transcoder.getTranscodedDiscPath(
                 VideoDisc, Archiver, ArchiveTranscoder
             )
+            if TranscodedPath.exists():
+                print(f'Transcoded path {TranscodedPath} already exists')
+                continue
+
+            ArchivedPath = Archiver.getArchivedDiscPath(
+                VideoDisc, ArchiveTranscoder
+            )
+            print(
+                f'Trying to create transcode {TranscodedPath} from archive '
+                f'{ArchivedPath}'
+            )
+
+            if not ArchivedPath.exists():
+                print(f'WARNING: Archive {ArchivedPath} does not exist')
+                continue
+
+            if RipMode != ArchiveMode:
+                # We archived a different format from the rip, so can't create
+                # the transcode from the archive.
+                print('Transcode is a different format that archive')
+                continue
 
             Name, Season = VideoDisc.getNameAndSeason()
             DiscNum = VideoDisc.getNum()
@@ -325,15 +364,6 @@ def processCollection(
                 else f'{Name} - {DiscNum}'
             )
 
-            if not ArchivedPath.exists():
-                print(
-                    f'WARNING: Archive of {ArchivedPath} from {Title} does not '
-                    'exist'
-                )
-                continue
-
-            if TranscodedPath.exists():
-                continue
 
             VideosToProcess.append(
                 (VideoDisc, Archiver, ArchiveTranscoder, Transcoder, Tagger)

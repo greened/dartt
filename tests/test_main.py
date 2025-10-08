@@ -25,6 +25,7 @@ import dartt.collection as collection
 import dartt.config as config
 import dartt.disc as disc
 from dartt.main import main
+from dartt.makemkvcon import MakeMKVCon
 import dartt.musicbrainz as mb
 import dartt.ripper as ripper
 import dartt.tagger as tagger
@@ -389,6 +390,228 @@ def test_main_transcode_missing(
             assert TranscodedPath.exists()
             assert not TranscodedPath.is_symlink()
             assert TranscodedPath.is_file()
+
+
+@pytest.mark.parametrize(
+    "ArchiveMode,RipMode,BDType,TranscoderType",
+    itertools.product(
+        ['iso', 'udf'], ['iso', 'udf'], ['tv', 'movie'], ['cp']
+    )
+)
+def test_main_bd_dd(
+        fs,
+        MockMultiprocessingPool,
+        monkeypatch,
+        ToolConfig,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        PatchedBDDDArchiveSubprocessFactory,
+        PatchedDefaultMainCommand,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+        ArchiveMode,
+        RipMode,
+        BDType,
+        TranscoderType,
+):
+    DefaultConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/dd',
+                'archive_mode': ArchiveMode,
+                'archive_transcoder': f'/usr/bin/cp',
+                'ripper': '/usr/bin/ln',
+                'rip_mode': RipMode,
+                'transcoder': f'/usr/bin/{TranscoderType}',
+                'tagger': '',
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDDDArchiveSubprocessFactory(BDTree, BDTree)
+
+    Archiver = archiver.DDArchiver(DefaultConfig)
+    ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
+    Transcoder = (
+        transcoder.CopyVideoTranscoder(DefaultConfig)
+        if TranscoderType == 'cp'
+        else transcoder.LinkVideoTranscoder(DefaultConfig)
+    )
+    Tagger = tagger.NullVideoTagger(DefaultConfig)
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(['n'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        if RipMode == ArchiveMode:
+            M.setattr('builtins.input', genInput)
+
+        main()
+
+        ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+        assert ArchivedPath.exists()
+
+        TranscodedPath = Transcoder.getTranscodedDiscPath(
+            BD, Archiver, ArchiveTranscoder
+        )
+        assert TranscodedPath.exists()
+        if TranscoderType == 'cp':
+            assert not TranscodedPath.is_symlink()
+            assert TranscodedPath.is_file()
+        else:
+            assert TranscodedPath.is_symlink()
+            assert str(TranscodedPath.readlink()) == str(ArchivedPath)
+
+
+@pytest.mark.parametrize(
+    "ArchiveMode,RipMode,BDType,TranscoderType",
+    itertools.product(
+        ['directory', 'iso', 'udf'],
+        ['directory', 'tracks', 'iso', 'udf'],
+        ['tv', 'movie'],
+        ['cp'],
+    )
+)
+def test_main_bd_makemkvcon(
+        fs,
+        MockMultiprocessingPool,
+        monkeypatch,
+        ToolConfig,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        TVTracks,
+        MovieTracks,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        PatchedDefaultMainCommand,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+        InputSequenceFactory,
+        ArchiveMode,
+        RipMode,
+        BDType,
+        TranscoderType,
+):
+    DefaultConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_mode': ArchiveMode,
+                'archive_transcoder': f'/usr/bin/cp',
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': RipMode,
+                'transcoder': f'/usr/bin/{TranscoderType}',
+                'tagger': '',
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    Archiver = archiver.MakeMKVConArchiver(DefaultConfig)
+    ArchiveTranscoder = transcoder.CopyVideoTranscoder(DefaultConfig)
+    Transcoder = (
+        transcoder.CopyVideoTranscoder(DefaultConfig)
+        if TranscoderType == 'cp'
+        else transcoder.LinkVideoTranscoder(DefaultConfig)
+    )
+    Tagger = tagger.NullVideoTagger(DefaultConfig)
+
+    # Say that we want to skip archiving existing tracks.
+    Input = InputSequenceFactory(['n'])
+
+    def genInput(Prompt: str):
+        print(Prompt)
+        return Input.generateInput()
+
+    with monkeypatch.context() as M:
+        M.setattr('dartt.config.readConfig', lambda: DefaultConfig)
+        M.setattr('sys.argv', [ sys.argv[0] ])
+        if RipMode == ArchiveMode:
+            M.setattr('builtins.input', genInput)
+
+        with TemporaryDirectory() as TempDir:
+            MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+            main()
+
+            ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+            assert ArchivedPath.exists()
+
+            Ripper = ripper.createVideoRipper(DefaultConfig, Path(TempDir))
+            TranscodedDiscPath = common.getExpectedVideoTranscodedDiscPath(
+                DefaultConfig,
+                BD,
+                Archiver,
+                ArchiveTranscoder,
+                Ripper,
+                Transcoder
+            )
+            match RipMode:
+                case 'directory':
+                    assert TranscodedDiscPath.exists()
+                    if TranscoderType == 'cp':
+                        assert not TranscodedDiscPath.is_symlink()
+                        assert TranscodedDiscPath.is_dir()
+                    else:
+                        assert TranscodedDiscPath.is_symlink()
+                        assert (
+                            str(TranscodedDiscPath.readlink()) ==
+                            str(ArchivedPath)
+                        )
+                case 'iso' | 'udf':
+                    assert TranscodedDiscPath.exists()
+                    if TranscoderType == 'cp':
+                        assert not TranscodedDiscPath.is_symlink()
+                        assert TranscodedDiscPath.is_file()
+                    else:
+                        assert TranscodedDiscPath.is_symlink()
+                        assert (
+                            str(TranscodedDiscPath.readlink()) ==
+                            str(ArchivedPath)
+                        )
+                case 'tracks':
+                    MakeMKVConCmd = MakeMKVCon(
+                        DefaultConfig, '/usr/bin/makemkvcon', Path(TempDir)
+                    )
+                    for Track in MakeMKVConCmd.getTrackInfo(
+                            DefaultBDDrive,
+                            BD,
+                            # Do not include 'Disc 1'.
+                            TranscodedDiscPath.parent
+                    ):
+                        assert Track.RippedPath.exists()
+                        assert Track.RippedPath.is_file()
+                case _:
+                    raise RuntimeError(f'Unknown video rip mode {RipMod}')
 
 
 @pytest.mark.parametrize(

@@ -258,8 +258,12 @@ class MakeMKVConRipper(VideoRipper):
                 return RippedPath.with_suffix('.udf')
             case 'directory':
                 return RippedPath
+            case 'tracks':
+                raise RuntimeError(f'Unexpected tracks video disc rip mode')
             case _:
-                raise RuntimeError(f'Unsupported disc rip mode {self._RipMode}')
+                raise RuntimeError(
+                    f'Unsupported video disc rip mode {self._RipMode}'
+                )
 
     def rip(
             self,
@@ -292,7 +296,12 @@ class MakeMKVConRipper(VideoRipper):
     ) -> Path:
         with chdir(self._TempDir):
             ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
-            if ArchivedPath.exists():
+            RippedPath = self.getRippedDiscPath(
+                Disc, Archiver, ArchiveTranscoder
+            )
+
+            # Assume if the names aren't the same, they are different formats.
+            if ArchivedPath.exists() and ArchivedPath.name == RippedPath.name:
                 if not utils.yesno('Disc already ripped, rip again'):
                     return ArchivedPath
 
@@ -314,8 +323,6 @@ class MakeMKVConRipper(VideoRipper):
             assert (MakeMKVOutput / 'CERTIFICATE').is_dir()
             assert (MakeMKVOutput / 'MAKEMKV').exists()
             assert (MakeMKVOutput / 'MAKEMKV').is_dir()
-
-            RippedPath = self.getRippedDiscPath(Disc, Archiver, ArchiveTranscoder)
 
             match self._RipMode:
                 case 'directory':

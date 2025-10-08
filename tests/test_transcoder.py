@@ -33,7 +33,7 @@ import dartt.audiocd as audiocd
 import dartt.disc as disc
 import dartt.musicbrainz as mb
 import dartt.optical as optical
-from dartt.ripper import CDParanoiaRipper
+from dartt.ripper import CDParanoiaRipper, MakeMKVConRipper, createVideoRipper
 from dartt.tagger import MetaFlacTagger, NullVideoTagger
 from dartt.transcoder import (
     FlacTranscoder,
@@ -410,6 +410,8 @@ def test_bd_link_transcode(
                 'archiver': '/usr/bin/makemkvcon',
                 'archive_transcoder': '/usr/bin/ln',
                 'archive_mode': ArchiveMode,
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': ArchiveMode,
                 'transcoder': '/usr/bin/ln',
                 'xorrisofs': '/usr/bin/xorrisofs',
                 'mkudffs': '/usr/bin/mkudffs',
@@ -428,13 +430,16 @@ def test_bd_link_transcode(
             DefaultBDDrive, BD, Path('/tmp'), Transcoder, Tagger
         )
 
-    ExpectedOutput = common.getExpectedVideoTranscodedPath(
-        DefaultLinkConfig,
-        BD,
-        Archiver,
-        ArchiveTranscoder,
-        Transcoder,
-    )
+        Ripper = createVideoRipper(DefaultLinkConfig, Path(TempDir))
+
+        ExpectedOutput = common.getExpectedVideoTranscodedDiscPath(
+            DefaultLinkConfig,
+            BD,
+            Archiver,
+            ArchiveTranscoder,
+            Ripper,
+            Transcoder,
+        )
 
     TranscodedPath = Transcoder.transcodeDisc(
         BD, ArchivedPath, Archiver, ArchiveTranscoder
@@ -482,6 +487,8 @@ def test_bd_copy_transcode(
                 'archiver': '/usr/bin/makemkvcon',
                 'archive_transcoder': '/usr/bin/cp',
                 'archive_mode': ArchiveMode,
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': ArchiveMode,
                 'transcoder': '/usr/bin/cp',
                 'xorrisofs': '/usr/bin/xorrisofs',
                 'mkudffs': '/usr/bin/mkudffs',
@@ -494,21 +501,24 @@ def test_bd_copy_transcode(
     Transcoder = LinkVideoTranscoder(DefaultCopyConfig)
     Tagger = NullVideoTagger(DefaultCopyConfig)
 
+    CopyTranscoder = CopyVideoTranscoder(DefaultCopyConfig)
+
     with TemporaryDirectory() as TempDir:
         MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
         ArchivedPath = Archiver.archiveDisc(
             DefaultBDDrive, BD, Path('/tmp'), ArchiveTranscoder, Tagger
         )
 
-    CopyTranscoder = CopyVideoTranscoder(DefaultCopyConfig)
+        Ripper = createVideoRipper(DefaultCopyConfig, Path(TempDir))
 
-    ExpectedOutput = common.getExpectedVideoTranscodedPath(
-        DefaultCopyConfig,
-        BD,
-        Archiver,
-        ArchiveTranscoder,
-        Transcoder,
-    )
+        ExpectedOutput = common.getExpectedVideoTranscodedDiscPath(
+            DefaultCopyConfig,
+            BD,
+            Archiver,
+            ArchiveTranscoder,
+            Ripper,
+            Transcoder,
+        )
 
     TranscodedPath = CopyTranscoder.transcodeDisc(
         BD, ArchivedPath, Archiver, ArchiveTranscoder
@@ -525,6 +535,87 @@ def test_bd_copy_transcode(
             assert TranscodedPath.is_dir()
         case _:
             raise RuntimeError(f'Unsupported archive mode {ArchiveMode}')
+
+
+@pytest.mark.parametrize(
+    'ArchiveMode,BDType',
+    itertools.product(['iso', 'udf', 'directory'], ['tv', 'movie'])
+)
+def test_bd_copy_transcode_tracks(
+        fs,
+        ToolConfig,
+        ArchiveMode,
+        BDType,
+        DefaultBDDrive,
+        TVBD,
+        MovieBD,
+        TVBDTree,
+        MovieBDTree,
+        TVTracks,
+        MovieTracks,
+        TVMakeMKVTree,
+        MovieMakeMKVTree,
+        PatchedBDMakeMKVConArchiveSubprocessFactory,
+        PatchedDefaultBDPyUdev,
+        PatchedUDisksCtlFactory,
+):
+    BD = TVBD if BDType == 'tv' else MovieBD
+    BDTree = TVBDTree if BDType == 'tv' else MovieBDTree
+    UDFTree = common.MockUDFTree()
+    MakeMKVTree = TVMakeMKVTree if BDType == 'tv' else MovieMakeMKVTree
+    BDTracks = TVTracks if BDType == 'tv' else MovieTracks
+    PatchedUDisksCtlFactory(BDTree, UDFTree)
+    PatchedBDMakeMKVConArchiveSubprocessFactory((BDTree, BDTracks), MakeMKVTree)
+
+    DefaultCopyConfig = ToolConfig(
+        {
+            'video': {
+                'archiver': '/usr/bin/makemkvcon',
+                'archive_transcoder': '/usr/bin/cp',
+                'archive_mode': ArchiveMode,
+                'ripper': '/usr/bin/makemkvcon',
+                'rip_mode': 'tracks',
+                'transcoder': '/usr/bin/cp',
+                'xorrisofs': '/usr/bin/xorrisofs',
+                'mkudffs': '/usr/bin/mkudffs',
+            }
+        }
+    )
+
+    Archiver = MakeMKVConArchiver(DefaultCopyConfig)
+    ArchiveTranscoder = CopyVideoTranscoder(DefaultCopyConfig)
+    Transcoder = CopyVideoTranscoder(DefaultCopyConfig)
+    Tagger = NullVideoTagger(DefaultCopyConfig)
+
+    with TemporaryDirectory() as TempDir:
+        MakeMKVTree.make(Path(TempDir) / 'FakeMakeMKVFS')
+
+        Ripper = MakeMKVConRipper(DefaultCopyConfig, Path(TempDir))
+
+        ArchivedPath = Archiver.archiveDisc(
+            DefaultBDDrive, BD, Path('/tmp'), Transcoder, Tagger
+        )
+
+        RippedTracks = Ripper.rip(
+            DefaultBDDrive, BD, Archiver, ArchiveTranscoder
+        )
+
+        for RippedTrack, RippedPath in RippedTracks:
+            ExpectedOutput = common.getExpectedVideoTranscodedPath(
+                DefaultCopyConfig,
+                RippedTrack,
+                Archiver,
+                ArchiveTranscoder,
+                Transcoder,
+            )
+
+            TranscodedPath = Transcoder.transcode(
+                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+            )
+
+            assert TranscodedPath.exists()
+            assert TranscodedPath == ExpectedOutput
+            assert TranscodedPath.is_file()
 
 
 @pytest.mark.parametrize("ArchiverExtension,TranscoderType", [

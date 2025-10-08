@@ -39,6 +39,7 @@ import dartt.browser as browser
 from dartt.bluray import BluRay
 import dartt.config as config
 from dartt.disc import AudioDisc, AudioTrack, VideoDisc, VideoTrack
+from dartt.ripper import VideoRipper
 from dartt.transcoder import AudioTranscoder, VideoTranscoder
 import dartt.utils as utils
 
@@ -2252,11 +2253,12 @@ def getExpectedAudioTranscodedDiscPath(
     return Result.with_suffix('.flac')
 
 
-def getExpectedVideoTranscodedPath(
+def getExpectedVideoTranscodedDiscPath(
         Config: config.Config,
         Disc: VideoDisc,
         Archiver: VideoArchiver,
         ArchiveTranscoder: VideoTranscoder,
+        Ripper: VideoRipper,
         Transcoder: VideoTranscoder,
 ) -> Path:
     Base = (
@@ -2278,11 +2280,52 @@ def getExpectedVideoTranscodedPath(
     if Season:
         Result = Result / f'{utils.sanitizeFilename(Season)}'
 
-    Result = (
-        Result /
-        f'Disc {Disc.getNum()}'
-        f'{Archiver.getFileExtension(ArchiveTranscoder)}'
+    RipMode = Config.getVideoRipMode()
+    RipperIsDD = Config.getVideoRipperType() == 'dd'
+
+    match RipMode:
+        case 'iso':
+            Suffix = '.isx' if RipperIsDD else '.iso'
+        case 'udf':
+            Suffix = '.udx' if RipperIsDD else '.udf'
+        case 'directory' | 'tracks':
+            # track mode is nonsensical but this is only called during testing.
+            Suffix = ''
+        case _:
+            raise RuntimeError(f'Unknown video disc rip mode {RipMode}')
+
+    Result = Result / f'Disc {Disc.getNum()}{Suffix}'
+
+    return Result
+
+
+def getExpectedVideoTranscodedPath(
+        Config: config.Config,
+        Track: VideoTrack,
+        Archiver: VideoArchiver,
+        ArchiveTranscoder: VideoTranscoder,
+        Transcoder: VideoTranscoder,
+) -> Path:
+    Base = (
+        (
+            Path(Config.getTVArchiveDir()) if Track.Disc.isTV()
+            else Path(Config.getMovieArchiveDir())
+        ) if Transcoder == ArchiveTranscoder
+        else
+        (
+            Path(Config.getTVTranscodeDir()) if Track.Disc.isTV()
+            else Path(Config.getMovieTranscodeDir())
+        )
     )
+
+    Name, Season = Track.Disc.getNameAndSeason()
+
+    Result = Base / f'{utils.sanitizeFilename(Name)}'
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = Result / f'{Track.Title}.mkv'
 
     return Result
 
@@ -2327,6 +2370,32 @@ def getExpectedVideoTagDiscPath(
     ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
     DiscName = f'Disc {Disc.getNum()}'
     return (ArchivedPath.parent / f'{utils.sanitizeFilename(DiscName)}.tags')
+
+
+def getExpectedVideoTagPath(
+        Config: config.Config,
+        Track: VideoTrack,
+        Archiver: VideoArchiver,
+        ArchiveTranscoder: VideoTranscoder,
+) -> Path:
+    Base = (
+        Path(Config.getTVArchiveDir()) if Track.Disc.isTV()
+        else Path(Config.getMovieArchiveDir())
+    )
+
+    Name, Season = Track.Disc.getNameAndSeason()
+
+    Result = (
+        Base /
+        f'{utils.sanitizeFilename(Name)}'
+    )
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = Result / f'Disc {Track.Disc.getNum()}' / f'{Track.Title}.tags'
+
+    return Result
 
 
 def getExpectedBDInfoDict(
