@@ -146,6 +146,14 @@ class CDParanoiaRipper(AudioRipper):
     ):
         return self._CDParanoia.getRippedPath(Track)
 
+    def getRippedDiscPath(
+            self,
+            Disc: AudioDisc,
+            Archiver: AudioArchiver,
+            ArchiveTranscoder: AudioTranscoder,
+    ):
+        return self._CDParanoia.getRippedDiscPath(Disc)
+
     def rip(
             self,
             Device: OpticalDrive,

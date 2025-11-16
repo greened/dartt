@@ -595,6 +595,48 @@ class Config:
             return None
         return Movie.get('transcode_output_dir')
 
+    def getArchiveDir(self, Media: "disc.Disc") -> Path:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return self.getAudioArchiveDir()
+        return (
+            self.getTVArchiveDir() if Media.isTV()
+            else self.getMovieArchiveDir()
+        )
+
+    def getTranscodeDir(self, Media: "disc.Disc") -> Path:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return self.getAudioTranscodeDir()
+        return (
+            self.getTVTranscodeDir() if Media.isTV()
+            else self.getMovieTranscodeDir()
+        )
+
+    def getTranscoderType(self, Media: "disc.Disc") -> str:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return self.getAudioTranscoderType()
+        return self.getVideoTranscoderType()
+
+    def getArchiveTranscoderType(self, Media: "disc.Disc") -> str:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return self.getAudioArchiveTranscoderType()
+        return self.getVideoArchiveTranscoderType()
+
+    def getArchiveMode(self, Media: "disc.Disc") -> str:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return 'tracks'
+        return self.getVideoArchiveMode()
+
+    def getRipMode(self, Media: "disc.Disc") -> str:
+        import dartt.disc as disc
+        if isinstance(Media, disc.AudioDisc):
+            return 'tracks'
+        return self.getVideoRipMode()
+
     def shouldArchiveDisc(self, Media: "disc.Disc") -> bool:
         import dartt.disc as disc
         if isinstance(Media, disc.AudioDisc):

@@ -262,10 +262,12 @@ class CDParanoiaArchiver(AudioArchiver):
 
         Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 
-        return (
+        Result = (
             Result /
             f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}{Ext}'
         )
+
+        return Result
 
     def getArchivedDiscPath(
             self, Disc: AudioDisc, ArchiveTranscoder
@@ -289,7 +291,9 @@ class CDParanoiaArchiver(AudioArchiver):
 
         Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
 
-        return Result.with_suffix(Ext)
+        Result = Result.with_suffix(Ext)
+
+        return Result
 
     def archive(
             self,
@@ -325,13 +329,13 @@ class CDParanoiaArchiver(AudioArchiver):
                 for RippedTrack, RippedPath in RippedTracks:
                     assert RippedPath.exists()
                     ArchivedPath = ArchiveTranscoder.transcode(
-                        RippedTrack, RippedPath, self, ArchiveTranscoder
+                        RippedTrack,
+                        RippedPath,
+                        Path(self._Config.getAudioArchiveDir()),
                     )
                     assert ArchivedPath.exists()
                     ArchivedTracks.append((RippedTrack, ArchivedPath))
-                    Tagger.tag(
-                        RippedTrack, self, ArchiveTranscoder, ArchiveTranscoder
-                    )
+                    Tagger.tag(RippedTrack, ArchivedPath)
             else:
                 for RippedTrack, RippedPath in RippedTracks:
                     assert RippedPath.exists()
@@ -372,13 +376,13 @@ class CDParanoiaArchiver(AudioArchiver):
 
             assert RippedPath.exists()
 
+            ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             if ArchiveTranscoder.isLossless():
-                ArchivedPath = ArchiveTranscoder.transcodeDisc(
-                    Disc, RippedPath, self, ArchiveTranscoder
+                TranscodedPath = ArchiveTranscoder.transcodeDisc(
+                    Disc, RippedPath, Path(TempDir)
                 )
+                shutil.copy2(TranscodedPath, ArchivedPath)
             else:
-                ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
-                ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(RippedPath, ArchivedPath)
 
             assert ArchivedPath.exists()
@@ -387,7 +391,7 @@ class CDParanoiaArchiver(AudioArchiver):
             Disc.writeCue(CuePath, ArchivedPath)
 
             if ArchiveTranscoder.isLossless():
-                Tagger.tagDisc(Disc, self, ArchiveTranscoder, ArchiveTranscoder)
+                Tagger.tagDisc(Disc, ArchivedPath)
 
             return ArchivedPath
 

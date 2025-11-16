@@ -126,15 +126,15 @@ def test_tag(
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         TranscodedPath = Transcoder.transcode(
-            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+            ArchivedTrack,
+            ArchivedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
-        TagPath = Tagger.tag(
-            ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder
-        )
+        TagPath = Tagger.tag(ArchivedTrack, TranscodedPath)
 
         ExpectedInput = TranscodedPath
         ExpectedTagfile = common.getExpectedAudioTagPath(
-            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+            DefaultConfig, ArchivedTrack
         )
 
         ExpectedTags = {
@@ -173,11 +173,11 @@ def test_no_dup_tags(
     TagPaths = []
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         TranscodedPath = Transcoder.transcode(
-            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+            ArchivedTrack,
+            ArchivedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
-        TagPaths.append(
-            Tagger.tag(ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder)
-        )
+        TagPaths.append(Tagger.tag(ArchivedTrack, TranscodedPath))
         for Name, Command in PatchedDefaultTagSubprocess.items():
             Command.cycle()
 
@@ -188,12 +188,12 @@ def test_no_dup_tags(
     NewTagPaths = []
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         TranscodedPath = Transcoder.getTranscodedPath(
-            ArchivedTrack, Archiver, ArchiveTranscoder
+            ArchivedTrack,
+            ArchivedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
         assert TranscodedPath.exists()
-        NewTagPaths.append(
-            Tagger.tag(ArchivedTrack, Archiver, ArchiveTranscoder, Transcoder)
-        )
+        NewTagPaths.append(Tagger.tag(ArchivedTrack, TranscodedPath))
         for Name, Command in PatchedDefaultTagSubprocess.items():
             Command.cycle()
 
@@ -225,18 +225,29 @@ def test_tag_disc(
     Transcoder = FlacTranscoder(DefaultConfig, '/usr/bin/flac')
     Tagger = MetaFlacTagger(DefaultConfig)
 
-    TranscodedPath = Transcoder.getTranscodedDiscPath(
-            DefaultCD, Archiver, ArchiveTranscoder
-    )
-    PatchedDefaultTagDiscSubprocessFactory(TranscodedPath)
 
     with TemporaryDirectory() as TempDir:
         Ripper = CDParanoiaRipper(DefaultConfig, Path(TempDir))
+
+        RippedPath = Ripper.getRippedDiscPath(
+            DefaultCD, Archiver, ArchiveTranscoder
+        )
+        TranscodedPath = Transcoder.getTranscodedDiscPath(
+            DefaultCD,
+            RippedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
+        )
+
+        PatchedDefaultTagDiscSubprocessFactory(TranscodedPath)
+
         RippedPath = Ripper.ripDisc(
             DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
         )
+
         TranscodedPath = Transcoder.transcodeDisc(
-            DefaultCD, RippedPath, Archiver, ArchiveTranscoder
+            DefaultCD,
+            RippedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
 
 
@@ -245,11 +256,9 @@ def test_tag_disc(
     assert CueFile.exists()
 
     ExpectedTagPath = common.getExpectedAudioTagDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
-    TagPath = Tagger.tagDisc(
-        DefaultCD, Archiver, ArchiveTranscoder, Transcoder
-    )
+    TagPath = Tagger.tagDisc(DefaultCD, TranscodedPath)
 
     ExpectedCue = common.getExpectedCue(DefaultCD, TranscodedPath)
     with open(CueFile, 'r') as Cue:
@@ -319,15 +328,13 @@ def test_bd_tag_disc(
         )
 
     TranscodedPath = Transcoder.transcodeDisc(
-        BD, ArchivedPath, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultMakeMKVConConfig.getTranscodeDir(BD))
     )
-    TagPath = Tagger.tagDisc(
-        BD, Archiver, ArchiveTranscoder, Transcoder
-    )
+    TagPath = Tagger.tagDisc(BD, TranscodedPath)
 
     ExpectedInput = TranscodedPath
     ExpectedTagfile = common.getExpectedVideoTagDiscPath(
-        DefaultMakeMKVConConfig, BD, Archiver, ArchiveTranscoder
+        DefaultMakeMKVConConfig, BD
     )
 
     assert ExpectedInput.exists()
@@ -395,19 +402,16 @@ def test_bd_tag_tracks(
 
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultMakeMKVConConfig.getTranscodeDir(BD)),
             )
 
-            TagPath = Tagger.tag(
-                RippedTrack, Archiver, ArchiveTranscoder, Transcoder
-            )
+            TagPath = Tagger.tag(RippedTrack, TranscodedPath)
 
             ExpectedInput = TranscodedPath
             ExpectedTagfile = common.getExpectedVideoTagPath(
-                DefaultMakeMKVConConfig,
-                RippedTrack,
-                Archiver,
-                ArchiveTranscoder,
+                DefaultMakeMKVConConfig, RippedTrack
             )
 
             assert ExpectedInput.exists()

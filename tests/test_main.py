@@ -131,15 +131,17 @@ def test_main_no_args(
         assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:
-            TagPath = Tagger.getTagPath(Track, Archiver, ArchiveTranscoder)
+            TagPath = Tagger.getTagPath(Track)
             ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             ExpectedOutput = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ExpectedInput,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
 
-            print(f'ExIn: {ExpectedInput} {ExpectedInput.exists()} '
-                  f'ExOut: {ExpectedOutput} {ExpectedOutput.exists()} '
-                  f'ExTag: {TagPath} {TagPath.exists()}')
+            print(f'ExIn: {ExpectedInput} {ExpectedInput.exists()}')
+            print(f'ExOut: {ExpectedOutput} {ExpectedOutput.exists()}')
+            print(f'ExTag: {TagPath} {TagPath.exists()}')
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
             assert TagPath.exists()
@@ -306,7 +308,9 @@ def test_main_monitor(
         for Track in AudioTracks:
             ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             ExpectedOutput = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ExpectedInput,
+                Path(DefaltConfig.getTranscodeDir(DefaultCD)),
             )
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()
@@ -385,7 +389,9 @@ def test_main_transcode_missing(
 
         for ArchivedTrack, ArchivedPath in ArchivedTracks:
             TranscodedPath = Transcoder.getTranscodedPath(
-                ArchivedTrack, Archiver, ArchiveTranscoder
+                ArchivedTrack,
+                ArchivedPath,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
             assert TranscodedPath.exists()
             assert not TranscodedPath.is_symlink()
@@ -468,7 +474,7 @@ def test_main_bd_dd(
         assert ArchivedPath.exists()
 
         TranscodedPath = Transcoder.getTranscodedDiscPath(
-            BD, Archiver, ArchiveTranscoder
+            BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
         )
         assert TranscodedPath.exists()
         if TranscoderType == 'cp':
@@ -570,7 +576,6 @@ def test_main_bd_makemkvcon(
             TranscodedDiscPath = common.getExpectedVideoTranscodedDiscPath(
                 DefaultConfig,
                 BD,
-                Archiver,
                 ArchiveTranscoder,
                 Ripper,
                 Transcoder
@@ -690,7 +695,7 @@ def test_main_bd_dd_transcode_missing(
         main()
 
         TranscodedPath = Transcoder.getTranscodedDiscPath(
-            BD, Archiver, ArchiveTranscoder
+            BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
         )
         assert TranscodedPath.exists()
         if TranscoderType == 'cp':
@@ -783,7 +788,7 @@ def test_main_bd_makemkvcon_transcode_missing(
         main()
 
         TranscodedPath = Transcoder.getTranscodedDiscPath(
-            BD, Archiver, ArchiveTranscoder
+            BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
         )
         assert TranscodedPath.exists()
         if TranscoderType == 'cp':
@@ -836,7 +841,9 @@ def test_main_transcode_missing_no_archive(
     NotArchivedPath.unlink()
 
     NotTranscodedPath = Transcoder.getTranscodedPath(
-        NotArchivedTrack, Archiver, ArchiveTranscoder
+        NotArchivedTrack,
+        NotArchivedPath,
+        Path(DefaultConfig.getTranscodeDir(DefaultCD)),
     )
     assert not NotTranscodedPath.exists()
 
@@ -853,7 +860,9 @@ def test_main_transcode_missing_no_archive(
 
         for ArchivedTrack, ArchivedPath in ArchivedTracks:
             TranscodedPath = Transcoder.getTranscodedPath(
-                ArchivedTrack, Archiver, ArchiveTranscoder
+                ArchivedTrack,
+                ArchivedPath,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
             assert TranscodedPath.exists()
             assert not TranscodedPath.is_symlink()
@@ -928,7 +937,7 @@ def test_main_bd_dd_transcode_missing_no_archive(
     ArchivedPath.unlink()
 
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not TranscodedPath.exists()
 
@@ -1022,7 +1031,7 @@ def test_main_bd_makemkvcon_transcode_missing_no_archive(
         shutil.rmtree(ArchivedPath)
 
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not TranscodedPath.exists()
 
@@ -1090,7 +1099,9 @@ def test_main_transcode_missing_copy(
 
         for ArchivedTrack, ArchivedPath in ArchivedTracks:
             TranscodedPath = Transcoder.getTranscodedPath(
-                ArchivedTrack, Archiver, ArchiveTranscoder
+                ArchivedTrack,
+                ArchivedPath,
+                Path(DefaultCopyConfig.getTranscodeDir(DefaultCD)),
             )
             assert TranscodedPath.exists()
             assert not TranscodedPath.is_symlink()
@@ -1149,7 +1160,9 @@ def test_main_transcode_missing_link(
 
         for ArchivedTrack, ArchivedPath in ArchivedTracks:
             TranscodedPath = Transcoder.getTranscodedPath(
-                ArchivedTrack, Archiver, ArchiveTranscoder
+                ArchivedTrack,
+                ArchivedPath,
+                Path(DefaultLinkConfig.getTranscodeDir(DefaultCD)),
             )
             assert TranscodedPath.exists()
             assert TranscodedPath.is_symlink()
@@ -1190,7 +1203,9 @@ def test_main_archive_missing_copy(
         Track = disc.AudioTrack(TrackInfo)
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
         TranscodedPath = Transcoder.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
+            Track,
+            ArchivedPath,
+            Path(DefaultCopyConfig.getTranscodeDir(DefaultCD)),
         )
         assert not ArchivedPath.exists()
         assert not TranscodedPath.exists()
@@ -1214,7 +1229,9 @@ def test_main_archive_missing_copy(
             Track = disc.AudioTrack(TrackInfo)
             ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ArchivedPath,
+                Path(DefaultCopyConfig.getTranscodeDir(DefaultCD)),
             )
             assert ArchivedPath.exists()
             assert ArchivedPath.is_file()
@@ -1256,7 +1273,9 @@ def test_main_archive_missing_link(
         Track = disc.AudioTrack(TrackInfo)
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
         TranscodedPath = Transcoder.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
+            Track,
+            ArchivedPath,
+            Path(DefaultLinkConfig.getTranscodeDir(DefaultCD)),
         )
         assert not ArchivedPath.exists()
         assert not TranscodedPath.exists()
@@ -1280,7 +1299,9 @@ def test_main_archive_missing_link(
             Track = disc.AudioTrack(TrackInfo)
             ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ArchivedPath,
+                Path(DefaultLinkConfig.getTranscodeDir(DefaultCD)),
             )
             assert ArchivedPath.exists()
             assert ArchivedPath.is_file()
@@ -1339,7 +1360,7 @@ def test_main_bd_dd_archive_missing(
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not ArchivedPath.exists()
     assert not TranscodedPath.exists()
@@ -1422,7 +1443,7 @@ def test_main_bd_makemkvcon_archive_missing(
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not ArchivedPath.exists()
     assert not TranscodedPath.exists()
@@ -1486,7 +1507,9 @@ def test_main_archive_missing_copy_no_disc(
         Track = disc.AudioTrack(TrackInfo)
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
         TranscodedPath = Transcoder.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
+            Track,
+            ArchivedPath,
+            Path(DefaultCopyConfig.getTranscodeDir(DefaultCD)),
         )
         assert not ArchivedPath.exists()
         assert not TranscodedPath.exists()
@@ -1510,7 +1533,9 @@ def test_main_archive_missing_copy_no_disc(
             Track = disc.AudioTrack(TrackInfo)
             ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ArchivedPath,
+                Path(DefaultCopyConfig.getTranscodeDir(DefaultCD)),
             )
             assert ArchivedPath.exists()
             assert ArchivedPath.is_file()
@@ -1557,7 +1582,9 @@ def test_main_archive_missing_link_no_disc(
         Track = disc.AudioTrack(TrackInfo)
         ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
         TranscodedPath = Transcoder.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
+            Track,
+            ArchivedPath,
+            Path(DefaultLinkConfig.getTranscodeDir(DefaultCD)),
         )
         assert not ArchivedPath.exists()
         assert not TranscodedPath.exists()
@@ -1581,7 +1608,9 @@ def test_main_archive_missing_link_no_disc(
             Track = disc.AudioTrack(TrackInfo)
             ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ArchivedPath,
+                Path(DefaultLinkConfig.getTranscodeDir(DefaultCD)),
             )
             assert ArchivedPath.exists()
             assert ArchivedPath.is_file()
@@ -1641,7 +1670,7 @@ def test_main_bd_dd_archive_missing_no_disc(
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not ArchivedPath.exists()
     assert not TranscodedPath.exists()
@@ -1728,7 +1757,7 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
     # Make transcoded paths only exist.
     ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        BD, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
     assert not ArchivedPath.exists()
     assert not TranscodedPath.exists()
@@ -1811,7 +1840,7 @@ def test_main_large_media(
         ArchiveTranscoder = transcoder.FlacTranscoder(
             DefaultConfig, '/usr/bin/flac'
         )
-        Transcoder = transcoder.FlacTranscoder(DefaultConfig, '/usr/bin/flac')
+        Transcoder = transcoder.FlacTranscoder(DefaultConfig, ' /usr/bin/flac')
         Tagger = tagger.MetaFlacTagger(DefaultConfig)
 
         ExpectedDiscInfo = DefaultCD.getDiscInfo()
@@ -1825,10 +1854,12 @@ def test_main_large_media(
         assert ReadDiscInfo == ExpectedDiscInfo
 
         for Track in AudioTracks:
-            TagPath = Tagger.getTagPath(Track, Archiver, ArchiveTranscoder)
+            TagPath = Tagger.getTagPath(Track)
             ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             ExpectedOutput = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track,
+                ExpectedInput,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
             assert ExpectedInput.exists()
             assert ExpectedOutput.exists()

@@ -42,11 +42,19 @@ class Transcoder(ABC):
         self._Config = Config
 
     @abstractmethod
-    def getTranscodedPath(self, Track: AudioTrack, Archiver, ArchiveTranscoder):
+    def getTranscodedPath(
+            self, Track, RippedPath: Path, BasePath: Path
+    ) -> Path:
         pass
 
     @abstractmethod
-    def transcode(self, Track, RippedPath, Archiver, ArchiveTranscoder):
+    def getTranscodedDiscPath(
+            self, Disc, RippedPath: Path, BasePath: Path
+    ) -> Path:
+        pass
+
+    @abstractmethod
+    def transcode(self, Track, RippedPath: Path, BasePath: Path) -> Path:
         pass
 
     @abstractmethod
@@ -66,33 +74,25 @@ class AudioTranscoder(Transcoder):
 
     @abstractmethod
     def getTranscodedPath(
-            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
     @abstractmethod
     def getTranscodedDiscPath(
-            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
     @abstractmethod
     def transcode(
-            self,
-            Track: AudioTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
     @abstractmethod
     def transcodeDisc(
-        self,
-        Disc: AudioDisc,
-        RippedPath: Path,
-        Archiver,
-        ArchiveTranscoder,
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
@@ -106,33 +106,25 @@ class VideoTranscoder(Transcoder):
 
     @abstractmethod
     def getTranscodedPath(
-            self, Track: VideoTrack, Archiver, ArchiveTranscoder
-    ):
+            self, Track: VideoTrack, RippedPath: Path, BasePath: Path
+    ) -> Path:
         pass
 
     @abstractmethod
     def getTranscodedDiscPath(
-            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
-    ):
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
+    ) -> Path:
         pass
 
     @abstractmethod
     def transcode(
-        self,
-        Tracks: VideoTrack,
-        RippedPath: Path,
-        Archiver,
-        ArchiveTranscoder,
+        self, Tracks: VideoTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
     @abstractmethod
     def transcodeDisc(
-        self,
-        Disc: VideoDisc,
-        RippedPath: Path,
-        Archiver,
-        ArchiveTranscoder,
+        self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         pass
 
@@ -148,17 +140,12 @@ class FlacTranscoder(AudioTranscoder):
         self.Args = [ '--best' ]
 
     def getTranscodedPath(
-            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         # TODO: Make this configurable.
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if self == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
-        )
 
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Track.Disc.Title)}'
         )
@@ -172,17 +159,12 @@ class FlacTranscoder(AudioTranscoder):
         )
 
     def getTranscodedDiscPath(
-            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         # TODO: Make this configurable.
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if self == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
-        )
 
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
             f'{utils.sanitizeFilename(Disc.getTitle())}'
         )
@@ -193,15 +175,9 @@ class FlacTranscoder(AudioTranscoder):
         return Result.with_suffix('.flac')
 
     def transcode(
-            self,
-            Track: AudioTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
-        TranscodePath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TranscodePath = self.getTranscodedPath(Track, RippedPath, BasePath)
 
         TranscodePath.parent.mkdir(parents=True, exist_ok=True)
 
@@ -214,15 +190,9 @@ class FlacTranscoder(AudioTranscoder):
         return TranscodePath
 
     def transcodeDisc(
-        self,
-        Disc: AudioDisc,
-        RippedPath: Path,
-        Archiver,
-        ArchiveTranscoder,
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
-        TranscodedPath = self.getTranscodedDiscPath(
-            Disc, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedDiscPath(Disc, RippedPath, BasePath)
 
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
 
@@ -248,22 +218,11 @@ class LinkAudioTranscoder(AudioTranscoder):
         super().__init__(Config)
 
     def getTranscodedPath(
-            self,
-            Track: AudioTrack,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if self == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
-        )
-
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-
         # TODO: Make this configurable.
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Track.Disc.Title)}'
         )
@@ -271,26 +230,19 @@ class LinkAudioTranscoder(AudioTranscoder):
         if Track.Disc.DiscNum:
             Result = Result / f'Disc {Track.Disc.DiscNum}'
 
-        return Result / ArchivedPath.name
-
-    def getTranscodedDiscPath(
-            self,
-            Disc: AudioDisc,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if self == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
+        return (
+            Result / (
+                f'{Track.Number:>02}. ' +
+                f'{utils.sanitizeFilename(Track.Title)}{RippedPath.suffix}'
+            )
         )
 
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc)
-        assert ArchivedPath.exists()
-
+    def getTranscodedDiscPath(
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
+    ) -> Path:
         # TODO: Make this configurable.
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Disc.Title)}'
         )
@@ -298,48 +250,31 @@ class LinkAudioTranscoder(AudioTranscoder):
         if Track.Disc.DiscNum:
             Result = Result / f'Disc {Disc.DiscNum}'
 
-        ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
+        RippedExt = RippedPath.suffix
 
-        return Result.with_suffix(ArchiverExt)
+        return Result.with_suffix(RippedExt)
 
     def transcode(
-            self,
-            Track: AudioTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         print(f'Transcoding audio file {Track.Disc.Artists[0]}: ' +
               f'{Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
 
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-        assert ArchivedPath.exists()
-
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
-        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
-        TranscodedPath.symlink_to(ArchivedPath)
+        print(f'  Linking {TranscodedPath} -> {RippedPath}')
+        TranscodedPath.symlink_to(RippedPath)
 
         return TranscodedPath
 
     def transcodeDisc(
-        self,
-        Disc: VideoDisc,
-        RippedPath: Path,
-        Archiver,
+        self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         print(f'Transcoding disc {RippedPath}')
 
-        ArchivedPath = Archiver.getArchivedDiscPath(Track, self)
-        assert ArchivedPath.exists()
-
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
-        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
-        TranscodedPath.symlink_to(ArchivedPath)
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
+        print(f'  Linking {TranscodedPath} -> {RippedPath}')
+        TranscodedPath.symlink_to(RippedPath)
 
         return TranscodedPath
 
@@ -358,19 +293,11 @@ class CopyAudioTranscoder(AudioTranscoder):
         super().__init__(Config)
 
     def getTranscodedPath(
-            self, Track: AudioTrack, Archiver, ArchiveTranscoder
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if Transcoder == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
-        )
-
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-
         # TODO: Make this configurable.
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Track.Disc.Title)}'
         )
@@ -378,23 +305,19 @@ class CopyAudioTranscoder(AudioTranscoder):
         if Track.Disc.DiscNum:
             Result = Result / f'Disc {Track.Disc.DiscNum}'
 
-        return Result / ArchivedPath.name
-
-    def getTranscodedDiscPath(
-            self, Disc: AudioDisc, Archiver, ArchiveTranscoder
-    ) -> Path:
-        Base = (
-            Path(self._Config.getAudioArchiveDir())
-            if Transcoder == ArchiveTranscoder
-            else Path(self._Config.getAudioTranscodeDir())
+        return (
+            Result / (
+                f'{Track.Number:>02}. ' +
+                f'{utils.sanitizeFilename(Track.Title)}{RippedPath.suffix}'
+            )
         )
 
-        ArchivedPath = Archiver.getArchivedDiscPath(Track, ArchiveTranscoder)
-        assert ArchivedPath.exists()
-
+    def getTranscodedDiscPath(
+            self, Disc: AudioDisc, RippedPath: Path, BasePath: Path
+    ) -> Path:
         # TODO: Make this configurable.
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Disc.Artists[0])}' /
             f'{utils.sanitizeFilename(Disc.Title)}'
         )
@@ -402,49 +325,31 @@ class CopyAudioTranscoder(AudioTranscoder):
         if Track.Disc.DiscNum:
             Result = Result / f'Disc {Disc.DiscNum}'
 
-        ArchiverExt = Archiver.getFileExtension(ArchiveTranscoder)
+        RippedExt = RippedPath.suffix
 
-        return Result.with_suffix(ArchiverExt)
+        return Result.with_suffix(RippedExt)
 
     def transcode(
-            self,
-            Track: AudioTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: AudioTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         print(f'Transcoding audio file {Track.Disc.Artists[0]}: ' +
               f'{Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
 
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-        assert ArchivedPath.exists()
-
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
-        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
-        shutil.copy2(ArchivedPath, TranscodedPath)
+        print(f'  Copying {RippedPath} -> {TranscodedPath}')
+        shutil.copy2(RippedPath, TranscodedPath)
 
         return TranscodedPath
 
     def transcodeDisc(
-        self,
-        Disc: VideoDisc,
-        RippedPath: Path,
-        Archiver,
-        ArchiveTranscoder,
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         print(f'Transcoding disc {RippedPath}')
 
-        ArchivedPath = Archiver.getArchivedDiscPath(Track, self)
-        assert ArchivedPath.exists()
-
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
-        print(f'  Copying {ArchivedPath} -> {TranscodedPath}')
-        shutil.copy2(ArchivedPath, TranscodedPath)
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
+        print(f'  Copying {RippedPath} -> {TranscodedPath}')
+        shutil.copy2(RippedPath, TranscodedPath)
 
         return TranscodedPath
 
@@ -463,25 +368,13 @@ class LinkVideoTranscoder(VideoTranscoder):
         super().__init__(Config)
 
     def getTranscodedPath(
-            self, Track: VideoTrack, Archiver, ArchiveTranscoder
+            self, Track: VideoTrack, RippedPath:Path, BasePath: Path
     ) -> Path:
-        Base = (
-            (
-                Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
-                else Path(self._Config.getMovieArchiveDir())
-            ) if Transcoder == ArchiveTranscoder
-            else
-            (
-                Path(self._Config.getTVTranscodeDir()) if Track.Disc.isTV()
-                else Path(self._Config.getMovieTranscodeDir())
-            )
-        )
-
         # TODO: Make configurable.
         Name, Season = Track.Disc.getNameAndSeason()
 
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Name)}'
         )
 
@@ -489,30 +382,18 @@ class LinkVideoTranscoder(VideoTranscoder):
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
         # TODO: Get file extension from ripper.
-        Result = Result / f'{Track.Title}.mkv'
+        Result = Result / f'{Track.Title}{RippedPath.suffix}'
 
         return Result
 
     def getTranscodedDiscPath(
-            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
-        Base = (
-            (
-                Path(self._Config.getTVArchiveDir()) if Disc.isTV()
-                else Path(self._Config.getMovieArchiveDir())
-            ) if self == ArchiveTranscoder
-            else
-            (
-                Path(self._Config.getTVTranscodeDir()) if Disc.isTV()
-                else Path(self._Config.getMovieTranscodeDir())
-            )
-        )
-
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Name)}'
         )
 
@@ -521,24 +402,17 @@ class LinkVideoTranscoder(VideoTranscoder):
 
         Result = (
             Result /
-            f'Disc {Disc.getNum()}'
-            f'{Archiver.getFileExtension(ArchiveTranscoder)}'
+            f'Disc {Disc.getNum()}{RippedPath.suffix}'
         )
 
         return Result
 
     def transcode(
-            self,
-            Track: VideoTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: VideoTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         Name, Season = Track.Disc.getNameAndSeason()
 
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
 
         print(
             f'Transcoding video file {Name}: {Season}, Track {Track.Title} '
@@ -556,29 +430,22 @@ class LinkVideoTranscoder(VideoTranscoder):
         return TranscodedPath
 
     def transcodeDisc(
-            self,
-            Disc: VideoDisc,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         Name, Season = Disc.getNameAndSeason()
 
-        TranscodedPath = self.getTranscodedDiscPath(
-            Disc, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedDiscPath(Disc, RippedPath, BasePath)
 
         print(
             f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()} '
             f'{RippedPath} <- {TranscodedPath}'
         )
 
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
-        assert ArchivedPath.exists()
+        assert RippedPath.exists()
 
         TranscodedPath.parent.mkdir(parents=True, exist_ok=True)
-        print(f'  Linking {TranscodedPath} -> {ArchivedPath}')
-        TranscodedPath.symlink_to(ArchivedPath)
+        print(f'  Linking {TranscodedPath} -> {RippedPath}')
+        TranscodedPath.symlink_to(RippedPath)
 
         return TranscodedPath
 
@@ -596,24 +463,14 @@ class CopyVideoTranscoder(VideoTranscoder):
     ):
         super().__init__(Config)
 
-    def getTranscodedPath(self, Track: VideoTrack, Archiver, ArchiveTranscoder):
-        Base = (
-            (
-                Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
-                else Path(self._Config.getMovieArchiveDir())
-            ) if self == ArchiveTranscoder
-            else
-            (
-                Path(self._Config.getTVTranscodeDir()) if Track.Disc.isTV()
-                else Path(self._Config.getMovieTranscodeDir())
-            )
-        )
-
+    def getTranscodedPath(
+            self, Track: VideoTrack, RippedPath: Path, BasePath: Path
+    ):
         # TODO: Make configurable.
         Name, Season = Track.Disc.getNameAndSeason()
 
         Result = (
-            Base /
+            BasePath /
             f'{utils.sanitizeFilename(Name)}'
         )
 
@@ -621,42 +478,20 @@ class CopyVideoTranscoder(VideoTranscoder):
             Result = Result / f'{utils.sanitizeFilename(Season)}'
 
         # TODO: Get file extension from ripper.
-        Result = Result / f'{Track.Title}.mkv'
+        Result = Result / f'{Track.Title}{RippedPath.suffix}'
 
         return Result
 
     def getTranscodedDiscPath(
-            self, Disc: VideoDisc, Archiver, ArchiveTranscoder
-    ):
-        Base = (
-            (
-                Path(self._Config.getTVArchiveDir()) if Disc.isTV()
-                else Path(self._Config.getMovieArchiveDir())
-            ) if Transcoder == ArchiveTranscoder
-            else
-            (
-                Path(self._Config.getTVTranscodeDir()) if Disc.isTV()
-                else Path(self._Config.getMovieTranscodeDir())
-            )
-        )
-
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
-
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
+    ) -> Path:
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
 
-        Result = Base / f'{utils.sanitizeFilename(Name)}'
+        Result = BasePath / f'{utils.sanitizeFilename(Name)}'
 
         if Season:
             Result = Result / f'{utils.sanitizeFilename(Season)}'
-
-        # FIXME: Huge hack to work around lack of a ripper during archive time.
-        import dartt.ripper as ripper
-        with TemporaryDirectory() as TempDir:
-            Ripper = ripper.createVideoRipper(self._Config, Path(TempDir))
-            RippedPath = Ripper.getRippedDiscPath(
-                Disc, Archiver, ArchiveTranscoder
-            )
 
         Suffix = RippedPath.suffix
 
@@ -665,17 +500,11 @@ class CopyVideoTranscoder(VideoTranscoder):
         return Result
 
     def transcode(
-            self,
-            Track: VideoTrack,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Track: VideoTrack, RippedPath: Path, BasePath: Path
     ) -> Path:
         Name, Season = Track.Disc.getNameAndSeason()
 
-        TranscodedPath = self.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedPath(Track, RippedPath, BasePath)
 
         print(
             f'Transcoding video file {Name}: {Season}, Track {Track.Title} '
@@ -692,17 +521,11 @@ class CopyVideoTranscoder(VideoTranscoder):
         return TranscodedPath
 
     def transcodeDisc(
-            self,
-            Disc: VideoDisc,
-            RippedPath: Path,
-            Archiver,
-            ArchiveTranscoder,
+            self, Disc: VideoDisc, RippedPath: Path, BasePath: Path
     ) -> Path:
         Name, Season = Disc.getNameAndSeason()
 
-        TranscodedPath = self.getTranscodedDiscPath(
-            Disc, Archiver, ArchiveTranscoder
-        )
+        TranscodedPath = self.getTranscodedDiscPath(Disc, RippedPath, BasePath)
 
         print(
             f'Transcoding video file {Name}: {Season}, Disc {Disc.getNum()} '

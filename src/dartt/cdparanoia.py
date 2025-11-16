@@ -25,6 +25,12 @@ class CDParanoia:
             RippedPath = RippedPath.with_suffix('.aiff')
         return RippedPath
 
+    def getRippedDiscPath(self, Disc: AudioDisc):
+        RippedPath = self._TempDir / 'rip.wav'
+        if '-f' in self._ExtraArgs:
+            RippedPath = RippedPath.with_suffix('.aiff')
+        return RippedPath
+
     def rip(
             self,
             Disc: AudioDisc,
@@ -88,7 +94,7 @@ class CDParanoia:
         if Disc.hasNum():
             print(f'Disc {Disc.getNum()} {Disc.getNumTitle()}')
 
-        RippedPath = Path(self._TempDir) / 'rip.wav'
+        RippedPath = self.getRippedDiscPath(Disc)
         Cmd = [self._CDParanoia, '1-']
         Cmd.extend([str(RippedPath)])
         subprocess.run(Cmd)

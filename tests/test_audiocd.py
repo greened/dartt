@@ -104,7 +104,9 @@ def test_audiocd_transcode(
 
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
 
             ExpectedPath = common.getExpectedAudioTranscodedPath(
@@ -138,18 +140,17 @@ def test_audiocd_tag(
 
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath,Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
 
             TaggedPath = Tagger.tag(
-                RippedTrack, Archiver, ArchiveTranscoder, Transcoder
+                RippedTrack, RippedPath
             )
 
             ExpectedPath = common.getExpectedAudioTagPath(
-                DefaultConfig,
-                RippedTrack,
-                Archiver,
-                ArchiveTranscoder,
+                DefaultConfig, RippedTrack
             )
             assert str(ExpectedPath) == str(TaggedPath)
             assert ExpectedPath.exists()

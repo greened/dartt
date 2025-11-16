@@ -186,7 +186,9 @@ def test_transcode(
         )
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultConfig.getTranscodeDir(DefaultCD)),
             )
             ExpectedInput = RippedPath
             ExpectedOutput = common.getExpectedAudioTranscodedPath(
@@ -230,7 +232,9 @@ def test_transcode_multiple_media(
         )
         for RippedTrack, RippedPath in RippedTracks:
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultConfig.getTranscodeDir(CD)),
             )
             ExpectedInput = RippedPath
             ExpectedOutput = common.getExpectedAudioTranscodedPath(
@@ -263,13 +267,14 @@ def test_transcode_disc(
             DefaultCDDrive, DefaultCD, Archiver, ArchiveTranscoder
         )
         TranscodedPath = Transcoder.transcodeDisc(
-            DefaultCD, RippedDisc, Archiver, ArchiveTranscoder
+            DefaultCD,
+            RippedDisc,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
         ExpectedInput = RippedDisc
         ExpectedOutput = common.getExpectedAudioTranscodedDiscPath(
             DefaultConfig,
             DefaultCD,
-            Archiver,
             ArchiveTranscoder,
             Transcoder,
         )
@@ -305,7 +310,9 @@ def test_audio_link_transcode(
             Transcoder,
         )
         TranscodedPath = Transcoder.transcode(
-            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+            ArchivedTrack,
+            ArchivedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
         assert TranscodedPath.exists()
         assert str(TranscodedPath) == str(ExpectedOutput)
@@ -339,7 +346,9 @@ def test_audio_copy_transcode(
             Transcoder,
         )
         TranscodedPath = Transcoder.transcode(
-            ArchivedTrack, ArchivedPath, Archiver, ArchiveTranscoder
+            ArchivedTrack,
+            ArchivedPath,
+            Path(DefaultConfig.getTranscodeDir(DefaultCD)),
         )
         assert TranscodedPath.exists()
         assert str(TranscodedPath) == str(ExpectedOutput)
@@ -435,14 +444,13 @@ def test_bd_link_transcode(
         ExpectedOutput = common.getExpectedVideoTranscodedDiscPath(
             DefaultLinkConfig,
             BD,
-            Archiver,
             ArchiveTranscoder,
             Ripper,
             Transcoder,
         )
 
     TranscodedPath = Transcoder.transcodeDisc(
-        BD, ArchivedPath, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultLinkConfig.getTranscodeDir(BD))
     )
 
     assert TranscodedPath.exists()
@@ -514,14 +522,13 @@ def test_bd_copy_transcode(
         ExpectedOutput = common.getExpectedVideoTranscodedDiscPath(
             DefaultCopyConfig,
             BD,
-            Archiver,
             ArchiveTranscoder,
             Ripper,
             Transcoder,
         )
 
     TranscodedPath = CopyTranscoder.transcodeDisc(
-        BD, ArchivedPath, Archiver, ArchiveTranscoder
+        BD, ArchivedPath, Path(DefaultCopyConfig.getTranscodeDir(BD))
     )
 
     assert TranscodedPath.exists()
@@ -610,7 +617,9 @@ def test_bd_copy_transcode_tracks(
             )
 
             TranscodedPath = Transcoder.transcode(
-                RippedTrack, RippedPath, Archiver, ArchiveTranscoder
+                RippedTrack,
+                RippedPath,
+                Path(DefaultCopyConfig.getTranscodeDir(BD)),
             )
 
             assert TranscodedPath.exists()

@@ -41,11 +41,11 @@ class Tagger(ABC):
         self._Config = Config
 
     @abstractmethod
-    def tag(self, Track, Archiver, ArchiveTranscoder, Transcoder):
+    def tag(self, Track, TranscodedPath: Path):
         pass
 
     @abstractmethod
-    def tagDisc(self, Disc, Archiver, ArchiveTranscoder, Transcoder):
+    def tagDisc(self, Disc, TranscodedPath: Path):
         pass
 
 class AudioTagger(Tagger):
@@ -56,24 +56,19 @@ class AudioTagger(Tagger):
         super().__init__(Config)
 
     @abstractmethod
-    def getTagPath(
-            self,
-            Track: AudioTrack,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
+    def getTagPath(self, Track: AudioTrack) -> Path:
         pass
 
     @abstractmethod
-    def tag(
-            self, Track: AudioTrack, Archiver, ArchiveTranscoder, Transcoder
-    ) -> Path:
+    def getTagDiscPath(self, Disc: AudioDisc, TranscodedPath: Path) -> Path:
         pass
 
     @abstractmethod
-    def tagDisc(
-            self, Disc: AudioDisc, Archiver, ArchiveTranscoder, Transcoder,
-    ) -> Path:
+    def tag(self, Track: AudioTrack, TranscodedPath: Path) -> Path:
+        pass
+
+    @abstractmethod
+    def tagDisc(self, Disc: AudioDisc, TranscodedPath: Path) -> Path:
         pass
 
 class VideoTagger(Tagger):
@@ -84,39 +79,19 @@ class VideoTagger(Tagger):
         super().__init__(Config)
 
     @abstractmethod
-    def getTagPath(
-            self,
-            Track: VideoTrack,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
+    def getTagPath(self, Track: VideoTrack) -> Path:
         pass
 
     @abstractmethod
-    def getTagDiscPath(
-            self,
-            Disc: VideoDisc,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
+    def getTagDiscPath(self, Disc: VideoDisc, TranscodedPath: Path) -> Path:
         pass
 
     @abstractmethod
-    def tag(self,
-            Track: VideoTrack,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
+    def tag(self, Track: VideoTrack, TranscodedPath: Path) -> Path:
         pass
 
     @abstractmethod
-    def tagDisc(self,
-            Disc: VideoDisc,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
+    def tagDisc(self, Disc: VideoDisc, TranscodedPath: Path) -> Path:
         pass
 
 
@@ -147,36 +122,40 @@ class MetaFlacTagger(AudioTagger):
         super().__init__(Config)
         self.MetaFlac = Config.getAudioTaggerCommand()
 
-    def getTagPath(
-            self,
-            Track: AudioTrack,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
-        return (ArchivedPath.parent /
-                f'{utils.sanitizeFilename(Track.Title)}.tags')
+    def getTagPath(self, Track: AudioTrack) -> Path:
+        ArchivePath = Path(self._Config.getAudioArchiveDir())
 
-    def getTagDiscPath(
-            self,
-            Disc: AudioDisc,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
+        Result = (
+            ArchivePath /
+            f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+            f'{utils.sanitizeFilename(Track.Disc.Title)}'
+        )
 
-        Name = utils.sanitizeFilename(Disc.getTitle())
+        if Track.Disc.DiscNum:
+            Result = Result / Track.Disc.DiscNumTitle
+
+        return (
+            Result /
+            f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}.tags'
+        )
+
+    def getTagDiscPath(self, Disc: AudioDisc, TranscodedPath: Path) -> Path:
+        ArchivePath = Path(self._Config.getAudioArchiveDir())
+
+        Result = (
+            ArchivePath /
+            f'{utils.sanitizeFilename(Disc.getArtists()[0])}' /
+            f'{utils.sanitizeFilename(Disc.getTitle())}'
+        )
+
         if Disc.hasNumTitle():
-            Name = utils.sanitizeFilename(Disc.getNumTitle())
+            Result = Result / Disc.getDiscNumTitle()
 
-        return (ArchivedPath.parent / f'{Name}.tags')
+        Ext = TranscodedPath.suffix
 
-    def _doTag(
-        self,
-        AudioFile: Path,
-        TagPath: Path,
-        Tags: Dict[str, str]
-    ):
+        return Result.with_suffix('.tags')
+
+    def _doTag(self, AudioFile: Path, TagPath: Path, Tags: Dict[str, str]):
         TagPath.parent.mkdir(parents=True, exist_ok=True)
 
         # Read existing tags.
@@ -209,12 +188,7 @@ class MetaFlacTagger(AudioTagger):
             [self.MetaFlac, f'--export-tags-to={TagPath}', str(AudioFile)]
         )
 
-    def tag(self,
-            Track: AudioTrack,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
+    def tag(self, Track: AudioTrack, TranscodedPath: Path) -> Path:
         print(f'Tagging audio file {Track.Disc.Artists[0]}:' +
               f' {Track.Disc.Title}/{Track.Number:>02}. {Track.Title}')
 
@@ -226,31 +200,16 @@ class MetaFlacTagger(AudioTagger):
             'PERFORMER': f'{Track.Artist}',
         }
 
-        TagPath = self.getTagPath(Track, Archiver, ArchiveTranscoder)
-
-        TranscodedPath = Transcoder.getTranscodedPath(
-            Track, Archiver, ArchiveTranscoder
-        )
+        TagPath = self.getTagPath(Track)
 
         self._doTag(TranscodedPath, TagPath, Tags)
 
         return TagPath
 
-    def tagDisc(
-        self,
-        Disc: AudioDisc,
-        Archiver,
-        ArchiveTranscoder,
-        Transcoder,
-    ) -> Path:
-        TagPath = self.getTagDiscPath(Disc, Archiver, ArchiveTranscoder)
+    def tagDisc(self, Disc: AudioDisc, TranscodedPath: Path) -> Path:
+        TagPath = self.getTagDiscPath(Disc, TranscodedPath)
 
-        AudioFile = Transcoder.getTranscodedDiscPath(
-            Disc, Archiver, ArchiveTranscoder
-        )
-        assert AudioFile.exists()
-
-        CueFile = AudioFile.with_suffix('.cue')
+        CueFile = TranscodedPath.with_suffix('.cue')
         assert CueFile.exists()
 
         with open(CueFile, 'r') as Cue:
@@ -258,7 +217,7 @@ class MetaFlacTagger(AudioTagger):
                 'CUESHEET': Cue.read().strip(),
             }
 
-            self._doTag(AudioFile, TagPath, Tags)
+            self._doTag(TranscodedPath, TagPath, Tags)
 
         return TagPath
 
@@ -269,13 +228,7 @@ class NullVideoTagger(VideoTagger):
     ):
         super().__init__(Config)
 
-    def getTagPath(
-            self,
-            Track: VideoTrack,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
+    def getTagPath(self, Track: VideoTrack) -> Path:
         Base = (
             Path(self._Config.getTVArchiveDir()) if Track.Disc.isTV()
             else Path(self._Config.getMovieArchiveDir())
@@ -295,35 +248,32 @@ class NullVideoTagger(VideoTagger):
 
         return Result
 
-    def getTagDiscPath(
-            self,
-            Disc: VideoDisc,
-            Archiver,
-            ArchiveTranscoder,
-    ) -> Path:
-        ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
-        DiscName = f'Disc {Disc.getNum()}'
-        return (ArchivedPath.parent /
-                f'{utils.sanitizeFilename(DiscName)}.tags')
-
-    def tag(self,
-            Track: VideoTrack,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
-        TagPath = self.getTagPath(
-            Track, Archiver, ArchiveTranscoder, Transcoder
+    def getTagDiscPath(self, Disc: VideoDisc, TranscodedPath: Path) -> Path:
+        Base = (
+            Path(self._Config.getTVArchiveDir()) if Disc.isTV()
+            else Path(self._Config.getMovieArchiveDir())
         )
+
+        Name, Season = Disc.getNameAndSeason()
+
+        Result = (
+            Base /
+            f'{utils.sanitizeFilename(Name)}'
+        )
+
+        if Season:
+            Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+        Result = Result / f'Disc {Disc.getNum()}.tags'
+
+        return Result
+
+    def tag(self, Track: VideoTrack, TranscodedPath: Path) -> Path:
+        TagPath = self.getTagPath(Track)
         return TagPath
 
-    def tagDisc(self,
-            Disc: VideoDisc,
-            Archiver,
-            ArchiveTranscoder,
-            Transcoder,
-    ) -> Path:
-        TagPath = self.getTagDiscPath(Disc, Archiver, ArchiveTranscoder)
+    def tagDisc(self, Disc: VideoDisc, TranscodedPath: Path) -> Path:
+        TagPath = self.getTagDiscPath(Disc, TranscodedPath)
         return TagPath
 
 def createAudioTaggerFromType(Config: config.Config, TaggerType: str):

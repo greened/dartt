@@ -160,7 +160,7 @@ def test_archive(
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
-            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+            DefaultConfig, ArchivedTrack, ArchiveTranscoder
         )
 
         assert ExpectedArchivedFile.suffix == '.flac'
@@ -185,18 +185,20 @@ def test_archive_disc(
     ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
     ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
     ArchivedFile = Archiver.archiveDisc(
         DefaultCDDrive, DefaultCD, Path('/tmp'), ArchiveTranscoder, Tagger
     )
 
+    print(f'ArchivedFile: {ArchivedFile}')
+    print(f'ExpectedArchivedFile: {ExpectedArchivedFile}')
     assert str(ArchivedFile) == str(ExpectedArchivedFile)
     assert ArchivedFile.exists()
     assert ArchivedFile.suffix == '.flac'
 
     ExpectedTagfile = common.getExpectedAudioTagDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
     assert ExpectedTagfile.exists()
 
@@ -239,7 +241,7 @@ def test_archive_lossy(
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
-            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+            DefaultConfig, ArchivedTrack, ArchiveTranscoder
         )
 
         assert ExpectedArchivedFile.suffix == '.wav'
@@ -272,7 +274,7 @@ def test_archive_disc_lossy(
     ArchivePath = Path(DefaultConfig.getAudioArchiveDir())
 
     ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
 
     assert ExpectedArchivedFile.suffix == '.wav'
@@ -280,7 +282,7 @@ def test_archive_disc_lossy(
     CueFile = ExpectedArchivedFile.with_suffix('.cue')
 
     ExpectedTagfile = common.getExpectedAudioTagDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
 
     ArchivedFile = Archiver.archiveDisc(
@@ -342,7 +344,7 @@ def test_rearchive(
 
     for ArchivedTrack, ArchivedPath in ArchivedTracks:
         ExpectedArchivedFile = common.getExpectedAudioArchivedPath(
-            DefaultConfig, ArchivedTrack, Archiver, ArchiveTranscoder
+            DefaultConfig, ArchivedTrack, ArchiveTranscoder
         )
 
         assert ExpectedArchivedFile.suffix == '.flac'
@@ -368,7 +370,7 @@ def test_rearchive_disc(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
 
     assert ExpectedArchivedFile.suffix == '.flac'
@@ -464,7 +466,7 @@ def test_rearchive_disc_no(
     Tagger = MetaFlacTagger(DefaultConfig)
 
     ExpectedArchivedFile = common.getExpectedAudioArchivedDiscPath(
-        DefaultConfig, DefaultCD, Archiver, ArchiveTranscoder
+        DefaultConfig, DefaultCD, ArchiveTranscoder
     )
 
     assert ExpectedArchivedFile.suffix == '.flac'

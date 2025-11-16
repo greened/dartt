@@ -2030,7 +2030,6 @@ FILE "{ExpectedArchivedFile}" WAVE
 def getExpectedAudioArchivedPath(
         Config: config.Config,
         Track: AudioTrack,
-        Archiver: AudioArchiver,
         ArchiveTranscoder: AudioTranscoder,
 ) -> Path:
     ArchivePath = Path(Config.getAudioArchiveDir())
@@ -2059,7 +2058,6 @@ def getExpectedAudioArchivedPath(
 def getExpectedAudioArchivedDiscPath(
         Config: config.Config,
         Disc: AudioCD,
-        Archiver: AudioArchiver,
         ArchiveTranscoder: AudioTranscoder,
 ) -> Path:
     ArchivePath = Path(Config.getAudioArchiveDir())
@@ -2231,7 +2229,6 @@ def getExpectedAudioTranscodedPath(
 def getExpectedAudioTranscodedDiscPath(
         Config: config.Config,
         Disc: AudioDisc,
-        Archiver: AudioArchiver,
         ArchiveTranscoder: AudioTranscoder,
         Transcoder: AudioTranscoder,
 ) -> Path:
@@ -2256,7 +2253,6 @@ def getExpectedAudioTranscodedDiscPath(
 def getExpectedVideoTranscodedDiscPath(
         Config: config.Config,
         Disc: VideoDisc,
-        Archiver: VideoArchiver,
         ArchiveTranscoder: VideoTranscoder,
         Ripper: VideoRipper,
         Transcoder: VideoTranscoder,
@@ -2330,28 +2326,29 @@ def getExpectedVideoTranscodedPath(
     return Result
 
 
-def getExpectedAudioTagPath(
-        Config: config.Config,
-        Track: AudioTrack,
-        Archiver: AudioArchiver,
-        ArchiveTranscoder: AudioTranscoder,
-) -> Path:
-    ArchivedPath = getExpectedAudioArchivedPath(
-        Config, Track, Archiver, ArchiveTranscoder
+def getExpectedAudioTagPath(Config: config.Config, Track: AudioTrack) -> Path:
+    ArchivePath = Path(Config.getAudioArchiveDir())
+
+    Result = (
+        ArchivePath /
+        f'{utils.sanitizeFilename(Track.Disc.Artists[0])}' /
+        f'{utils.sanitizeFilename(Track.Disc.Title)}'
     )
 
-    return (ArchivedPath.parent /
-            f'{utils.sanitizeFilename(Track.Title)}.tags')
+    if Track.Disc.DiscNum:
+        Result = Result / Track.Disc.DiscNumTitle
+
+    return (
+        Result /
+        f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}.tags'
+    )
 
 
 def getExpectedAudioTagDiscPath(
-        Config: config.Config,
-        Disc: AudioDisc,
-        Archiver: AudioArchiver,
-        ArchiveTranscoder: AudioTranscoder,
+        Config: config.Config, Disc: AudioDisc, ArchiveTranscoder
 ) -> Path:
     ArchivedPath = getExpectedAudioArchivedDiscPath(
-        Config, Disc, Archiver, ArchiveTranscoder
+        Config, Disc, ArchiveTranscoder
     )
 
     Name = utils.sanitizeFilename(Disc.getTitle())
@@ -2361,23 +2358,30 @@ def getExpectedAudioTagDiscPath(
     return (ArchivedPath.parent / f'{Name}.tags')
 
 
-def getExpectedVideoTagDiscPath(
-        Config: config.Config,
-        Disc: VideoDisc,
-        Archiver: VideoArchiver,
-        ArchiveTranscoder: VideoTranscoder,
-) -> Path:
-    ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
+def getExpectedVideoTagDiscPath(Config: config.Config, Disc: VideoDisc) -> Path:
+    Base = (
+        Path(Config.getTVArchiveDir()) if Disc.isTV()
+        else Path(Config.getMovieArchiveDir())
+    )
+
     DiscName = f'Disc {Disc.getNum()}'
-    return (ArchivedPath.parent / f'{utils.sanitizeFilename(DiscName)}.tags')
+
+    Name, Season = Disc.getNameAndSeason()
+
+    Result = (
+        Base /
+        f'{utils.sanitizeFilename(Name)}'
+    )
+
+    if Season:
+        Result = Result / f'{utils.sanitizeFilename(Season)}'
+
+    Result = Result / f'{DiscName}.tags'
+
+    return Result
 
 
-def getExpectedVideoTagPath(
-        Config: config.Config,
-        Track: VideoTrack,
-        Archiver: VideoArchiver,
-        ArchiveTranscoder: VideoTranscoder,
-) -> Path:
+def getExpectedVideoTagPath(Config: config.Config, Track: VideoTrack) -> Path:
     Base = (
         Path(Config.getTVArchiveDir()) if Track.Disc.isTV()
         else Path(Config.getMovieArchiveDir())

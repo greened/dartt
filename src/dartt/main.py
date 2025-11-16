@@ -97,11 +97,9 @@ def populateArchiveFromTranscode(
         for TrackInfo in Media.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
 
-            ArchivedPath = Archiver.getArchivedPath(
-                Track, ArchiveTranscoder
-            )
+            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
             TranscodedPath = Transcoder.getTranscodedPath(
-                Track, Archiver, ArchiveTranscoder
+                Track, ArchivedPath, Path(Config.getTranscodeDir(Media))
             )
 
             # Populate the archive if the transcode is compatible and the
@@ -135,11 +133,9 @@ def populateArchiveFromTranscode(
 
         # See if we have transcoded discs available and populate the
         # archive discs if we can.
-        ArchivedPath = Archiver.getArchivedDiscPath(
-            Media, ArchiveTranscoder
-        )
+        ArchivedPath = Archiver.getArchivedDiscPath(Media, ArchiveTranscoder)
         TranscodedPath = Transcoder.getTranscodedDiscPath(
-            Media, Archiver, ArchiveTranscoder
+            Media, ArchivedPath, Path(Config.getTranscodeDir(Media))
         )
 
         # Populate the archive if the transcode is compatible and the
@@ -176,7 +172,7 @@ def processAudioTrack(
 ):
     ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedPath(
-        Track, Archiver, ArchiveTranscoder
+        Track, ArchivedPath, Path(Config.getAudioTranscodeDir())
     )
 
     assert ArchivedPath.exists()
@@ -201,10 +197,10 @@ def processAudioTrack(
             )
 
     TranscodedPath = TrackTranscoder.transcode(
-        Track, ArchivedPath, Archiver, ArchiveTranscoder
+        Track, ArchivedPath, Path(Config.getAudioTranscodeDir())
     )
     assert TranscodedPath.exists()
-    Tagger.tag(Track, Archiver, ArchiveTranscoder, TrackTranscoder)
+    Tagger.tag(Track, TranscodedPath)
 
 
 def processVideoDisc(
@@ -217,7 +213,7 @@ def processVideoDisc(
 ):
     ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
     TranscodedPath = Transcoder.getTranscodedDiscPath(
-        Disc, Archiver, ArchiveTranscoder
+        Disc, ArchivedPath, Path(Config.getTranscodeDir(Disc))
     )
 
     assert ArchivedPath.exists()
@@ -250,10 +246,11 @@ def processVideoDisc(
             )
 
     TranscodedPath = DiscTranscoder.transcodeDisc(
-        Disc, ArchivedPath, Archiver, ArchiveTranscoder
+        Disc, ArchivedPath, Path(Config.getTranscodeDir(Disc))
     )
+
     assert TranscodedPath.exists()
-    Tagger.tagDisc(Disc, Archiver, ArchiveTranscoder, DiscTranscoder)
+    Tagger.tagDisc(Disc, TranscodedPath)
 
 
 def processCollection(
@@ -281,7 +278,7 @@ def processCollection(
                     Track, ArchiveTranscoder
                 )
                 TranscodedPath = Transcoder.getTranscodedPath(
-                    Track, Archiver, ArchiveTranscoder
+                    Track, ArchivedPath, Path(Config.getTranscodeDir(MusicDisc))
                 )
 
                 if not ArchivedPath.exists():
@@ -331,20 +328,21 @@ def processCollection(
                 print('Rip is not a disc image, cannot create transcode from archive')
                 continue
 
-            TranscodedPath = Transcoder.getTranscodedDiscPath(
-                VideoDisc, Archiver, ArchiveTranscoder
-            )
-            if TranscodedPath.exists():
-                print(f'Transcoded path {TranscodedPath} already exists')
-                continue
-
             ArchivedPath = Archiver.getArchivedDiscPath(
                 VideoDisc, ArchiveTranscoder
             )
+            TranscodedPath = Transcoder.getTranscodedDiscPath(
+                VideoDisc, ArchivedPath, Path(Config.getTranscodeDir(VideoDisc))
+            )
+
             print(
                 f'Trying to create transcode {TranscodedPath} from archive '
                 f'{ArchivedPath}'
             )
+
+            if TranscodedPath.exists():
+                print(f'Transcoded path {TranscodedPath} already exists')
+                continue
 
             if not ArchivedPath.exists():
                 print(f'WARNING: Archive {ArchivedPath} does not exist')
@@ -353,7 +351,7 @@ def processCollection(
             if RipMode != ArchiveMode:
                 # We archived a different format from the rip, so can't create
                 # the transcode from the archive.
-                print('Transcode is a different format that archive')
+                print('Transcode is a different format than archive')
                 continue
 
             Name, Season = VideoDisc.getNameAndSeason()
@@ -425,11 +423,12 @@ def archiveDisc(
         Archiver: archiver.Archiver,
         ArchiveTranscoder: transcoder.Transcoder,
         Tagger: tagger.Tagger,
-):
-    print('Media archive')
+) -> Path:
+    print('Media archive disc')
     ArchivedPath = Archiver.archiveDisc(
         Device, Media, TempDir, ArchiveTranscoder, Tagger
     )
+    return ArchivedPath
 
 
 def ripDisc(
@@ -440,21 +439,27 @@ def ripDisc(
         Archiver: archiver.Archiver,
         ArchiveTranscoder: transcoder.Transcoder,
         Ripper: ripper.Ripper,
+) -> Path:
+    print('Media rip disc')
+    RippedPath = Ripper.ripDisc(Device, Media, Archiver, ArchiveTranscoder)
+    return RippedPath
+
+def transcodeDisc(
+        Config: config.Config,
+        Media: disc.Disc,
+        RippedPath: Path,
         Transcoder: transcoder.Transcoder,
         Tagger: tagger.Tagger,
-):
-    print('Media rip')
-    RippedPath = Ripper.ripDisc(Device, Media, Archiver, ArchiveTranscoder)
-
+) -> Path:
+    print('Media transcode disc')
     print(f'Ripped path: {RippedPath}')
 
     TranscodedPath = Transcoder.transcodeDisc(
-        Media, RippedPath, Archiver, ArchiveTranscoder
+        Media, RippedPath, Path(Config.getTranscodeDir(Media))
     )
-    Tagger.tagDisc(
-        Media, Archiver, ArchiveTranscoder, Transcoder
-    )
+    Tagger.tagDisc(Media, TranscodedPath)
 
+    return TranscodedPath
 
 def archiveTracks(
         Config: config.Config,
@@ -464,12 +469,13 @@ def archiveTracks(
         Archiver: archiver.Archiver,
         ArchiveTranscoder: transcoder.Transcoder,
         Tagger: tagger.Tagger,
-):
-    print('Media archive')
+) -> tuple[disc.Track, Path]:
+    print('Media archive tracks')
     ArchivedTracks = Archiver.archive(
         Device, Media, TempDir, ArchiveTranscoder, Tagger
     )
 
+    return ArchivedTracks
 
 def ripTracks(
         Config: config.Config,
@@ -479,26 +485,36 @@ def ripTracks(
         Archiver: archiver.Archiver,
         ArchiveTranscoder: transcoder.Transcoder,
         Ripper: ripper.Ripper,
+) -> tuple[disc.Track, Path]:
+    print('Media rip tracks')
+    RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
+    return RippedItems
+
+def transcodeTracks(
+        Config: config.Config,
+        Device: optical.OpticalDrive,
+        Media: disc.Disc,
+        TempDir: Path,
+        RippedItems: tuple[disc.Track, Path],
         Transcoder: transcoder.Transcoder,
         Tagger: tagger.Tagger,
-):
-    print('Media rip')
-    RippedItems = Ripper.rip(Device, Media, Archiver, ArchiveTranscoder)
-
+) -> tuple[disc.Track, Path]:
+    print('Media transcode tracks')
     print(f'Ripped items: {RippedItems}')
 
+    TranscodedItems = list()
     if RippedItems:
         logging.debug(f'Ripped items: {RippedItems}')
         TracksToProcess = RippedItems
 
         for Track, TrackPath in RippedItems:
             TranscodedPath = Transcoder.transcode(
-                Track, TrackPath, Archiver, ArchiveTranscoder
+                Track, TrackPath, Path(Config.getTranscodeDir(Media))
             )
-            Tagger.tag(
-                Track, Archiver, ArchiveTranscoder, Transcoder
-            )
+            Tagger.tag(Track, TranscodedPath)
+            TranscodedItems.append((Track, TranscodedPath))
 
+    return RippedItems
 
 def processDisc(
         Config: config.Config,
@@ -511,17 +527,42 @@ def processDisc(
         Transcoder: transcoder.Transcoder,
         Tagger: tagger.Tagger,
 ):
+    TranscoderType = Config.getTranscoderType(Media)
+    ArchiveTranscoderType = Config.getArchiveTranscoderType(Media)
+
+    ArchiveMode = Config.getArchiveMode(Media)
+    RipMode = Config.getRipMode(Media)
+
+    def compatibleTranscoder():
+        # Is the transcoder going to create its output from the archive?
+        if TranscoderType == ArchiveTranscoderType:
+            return True
+        if TranscoderType == 'cp':
+            return True
+        if TranscoderType == 'ln':
+            return True
+
+        return False
+
     if Config.shouldArchiveDisc(Media):
-        archiveDisc(
+        ArchivedPath = archiveDisc(
             Config, Device, Media, TempDir, Archiver, ArchiveTranscoder, Tagger
         )
+        if Config.shouldRipDisc(Media):
+            if compatibleTranscoder() and ArchiveMode == RipMode:
+                # Collection processing will take care of transcoding.
+                return
     else:
-        archiveTracks(
+        ArchivedTracks = archiveTracks(
             Config, Device, Media, TempDir, Archiver, ArchiveTranscoder, Tagger
         )
+        if not Config.shouldRipDisc(Media):
+            if compatibleTranscoder() and ArchiveMode == RipMode:
+                # Collection processing will take care of transcoding.
+                return
 
     if Config.shouldRipDisc(Media):
-        ripDisc(
+        RippedPath = ripDisc(
             Config,
             Device,
             Media,
@@ -529,21 +570,23 @@ def processDisc(
             Archiver,
             ArchiveTranscoder,
             Ripper,
-            Transcoder,
-            Tagger,
         )
-    else:
-        ripTracks(
-            Config,
-            Device,
-            Media,
-            TempDir,
-            Archiver,
-            ArchiveTranscoder,
-            Ripper,
-            Transcoder,
-            Tagger,
-        )
+        transcodeDisc(Config, Media, RippedPath, Transcoder, Tagger)
+        return
+
+    RippedTracks = ripTracks(
+        Config,
+        Device,
+        Media,
+        TempDir,
+        Archiver,
+        ArchiveTranscoder,
+        Ripper,
+    )
+
+    transcodeTracks(
+        Config, Device, Media, TempDir, RippedTracks, Transcoder, Tagger
+    )
 
 
 def processDevice(
