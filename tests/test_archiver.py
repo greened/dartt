@@ -318,10 +318,15 @@ def test_rearchive(
 
     CDTracks =  DefaultCD.getTrackInfo()
 
+    ArchiverExt = Archiver.getFileExtension()
+    TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+
+    Extension = TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+
     # Make some ripped tracks exist.
     for Track in CDTracks:
         if Track.Number % 2 == 0:
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(Track, Extension)
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             ArchivedPath.touch()
 
@@ -426,9 +431,14 @@ def test_rearchive_none(
 
     CDTracks =  DefaultCD.getTrackInfo()
 
+    ArchiverExt = Archiver.getFileExtension()
+    TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+
+    Extension = TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+
     # Make all ripped tracks exist.
     for Track in CDTracks:
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(Track, Extension)
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
         ArchivedPath.touch()
 
@@ -523,7 +533,12 @@ def test_archive_get_file_extension(
                 f'[{ArchiverType}, {ArchiveTranscoderType}]'
             )
 
-    assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+    ArchiverExt = Archiver.getFileExtension()
+    TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+
+    Extension = TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+
+    assert Extension == ExpectedExt
 
 
 @pytest.mark.parametrize(
@@ -1068,7 +1083,14 @@ def test_bd_archive_get_file_extension(
             ArchiveTranscoder = createVideoTranscoderFromType(
                 ArchiverConfig, ArchiveTranscoderType, '/some/exe'
             )
-            assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+            ArchiverExt = Archiver.getFileExtension()
+            TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+
+            Extension = (
+                TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+            )
+
+            assert Extension == ExpectedExt
     else:
         for ArchiveMode in ['iso', 'udf']:
             ArchiverConfig = ToolConfig(
@@ -1092,4 +1114,11 @@ def test_bd_archive_get_file_extension(
                     raise RuntimeError(
                         f'Unsupported archive mode {ArchiveMode}'
                     )
-            assert Archiver.getFileExtension(ArchiveTranscoder) == ExpectedExt
+            ArchiverExt = Archiver.getFileExtension()
+            TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+
+            Extension = (
+                TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+            )
+
+            assert Extension == ExpectedExt

@@ -132,7 +132,10 @@ def test_main_no_args(
 
         for Track in AudioTracks:
             TagPath = Tagger.getTagPath(Track)
-            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedInput = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             ExpectedOutput = Transcoder.getTranscodedPath(
                 Track,
                 ExpectedInput,
@@ -306,7 +309,10 @@ def test_main_monitor(
 
 
         for Track in AudioTracks:
-            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedInput = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             ExpectedOutput = Transcoder.getTranscodedPath(
                 Track,
                 ExpectedInput,
@@ -470,7 +476,9 @@ def test_main_bd_dd(
 
         main()
 
-        ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(
+            BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+        )
         assert ArchivedPath.exists()
 
         TranscodedPath = Transcoder.getTranscodedDiscPath(
@@ -569,7 +577,10 @@ def test_main_bd_makemkvcon(
 
             main()
 
-            ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedDiscPath(
+                BD,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             assert ArchivedPath.exists()
 
             Ripper = ripper.createVideoRipper(DefaultConfig, Path(TempDir))
@@ -1201,7 +1212,10 @@ def test_main_archive_missing_copy(
     # Make transcoded paths only exist.
     for TrackInfo in DefaultCD.getTrackInfo():
         Track = disc.AudioTrack(TrackInfo)
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(
+            Track,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         TranscodedPath = Transcoder.getTranscodedPath(
             Track,
             ArchivedPath,
@@ -1227,7 +1241,10 @@ def test_main_archive_missing_copy(
 
         for TrackInfo in DefaultCD.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track,
                 ArchivedPath,
@@ -1271,7 +1288,10 @@ def test_main_archive_missing_link(
     # Make transcoded paths only exist.
     for TrackInfo in DefaultCD.getTrackInfo():
         Track = disc.AudioTrack(TrackInfo)
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(
+            Track,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         TranscodedPath = Transcoder.getTranscodedPath(
             Track,
             ArchivedPath,
@@ -1297,7 +1317,10 @@ def test_main_archive_missing_link(
 
         for TrackInfo in DefaultCD.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track,
                 ArchivedPath,
@@ -1358,7 +1381,9 @@ def test_main_bd_dd_archive_missing(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
@@ -1441,7 +1466,9 @@ def test_main_bd_makemkvcon_archive_missing(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
@@ -1505,7 +1532,10 @@ def test_main_archive_missing_copy_no_disc(
     # Make transcoded paths only exist.
     for TrackInfo in DefaultCD.getTrackInfo():
         Track = disc.AudioTrack(TrackInfo)
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(
+            Track,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         TranscodedPath = Transcoder.getTranscodedPath(
             Track,
             ArchivedPath,
@@ -1531,7 +1561,10 @@ def test_main_archive_missing_copy_no_disc(
 
         for TrackInfo in DefaultCD.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track,
                 ArchivedPath,
@@ -1580,7 +1613,10 @@ def test_main_archive_missing_link_no_disc(
     # Make transcoded paths only exist.
     for TrackInfo in DefaultCD.getTrackInfo():
         Track = disc.AudioTrack(TrackInfo)
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(
+            Track,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         TranscodedPath = Transcoder.getTranscodedPath(
             Track,
             ArchivedPath,
@@ -1606,7 +1642,10 @@ def test_main_archive_missing_link_no_disc(
 
         for TrackInfo in DefaultCD.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track,
                 ArchivedPath,
@@ -1668,7 +1707,9 @@ def test_main_bd_dd_archive_missing_no_disc(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
@@ -1755,7 +1796,9 @@ def test_main_bd_makemkvcon_archive_missing_no_disc(
     Tagger = tagger.NullVideoTagger(DefaultConfig)
 
     # Make transcoded paths only exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         BD, ArchivedPath, Path(DefaultConfig.getTranscodeDir(BD))
     )
@@ -1855,7 +1898,10 @@ def test_main_large_media(
 
         for Track in AudioTracks:
             TagPath = Tagger.getTagPath(Track)
-            ExpectedInput = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ExpectedInput = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             ExpectedOutput = Transcoder.getTranscodedPath(
                 Track,
                 ExpectedInput,

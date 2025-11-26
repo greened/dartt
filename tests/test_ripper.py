@@ -196,7 +196,10 @@ def test_rerip(
     # Make some ripped tracks exist.
     for Track in CDTracks:
         if Track.Number % 2 == 0:
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             ArchivedPath.touch()
 
@@ -240,7 +243,10 @@ def test_rerip_none(
 
     # Make all ripped tracks exist.
     for Track in CDTracks:
-        ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedPath(
+            Track,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
         ArchivedPath.touch()
 
@@ -367,7 +373,10 @@ def test_rerip_extra_args(
     # Make some ripped tracks exist.
     for Track in CDTracks:
         if Track.Number % 2 == 0:
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
             ArchivedPath.touch()
 
@@ -603,7 +612,9 @@ def test_bd_dd_rerip(
             raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
     # Make the archive exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     ArchivedPath.parent.mkdir(parents=True)
     ArchivedPath.touch()
 
@@ -998,7 +1009,9 @@ def test_bd_makemkvcon_rerip(
             raise RuntimeError(f'Unsupported rip mode {RipMode}')
 
     # Make the archive exist.
-    ArchivedPath = Archiver.getArchivedDiscPath(BD, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        BD, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     ArchivedPath.parent.mkdir(parents=True)
     ArchivedPath.touch()
 

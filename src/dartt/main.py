@@ -97,7 +97,10 @@ def populateArchiveFromTranscode(
         for TrackInfo in Media.getTrackInfo():
             Track = disc.AudioTrack(TrackInfo)
 
-            ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+            ArchivedPath = Archiver.getArchivedPath(
+                Track,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+            )
             TranscodedPath = Transcoder.getTranscodedPath(
                 Track, ArchivedPath, Path(Config.getTranscodeDir(Media))
             )
@@ -133,7 +136,10 @@ def populateArchiveFromTranscode(
 
         # See if we have transcoded discs available and populate the
         # archive discs if we can.
-        ArchivedPath = Archiver.getArchivedDiscPath(Media, ArchiveTranscoder)
+        ArchivedPath = Archiver.getArchivedDiscPath(
+            Media,
+            ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
+        )
         TranscodedPath = Transcoder.getTranscodedDiscPath(
             Media, ArchivedPath, Path(Config.getTranscodeDir(Media))
         )
@@ -170,7 +176,9 @@ def processAudioTrack(
         Transcoder: transcoder.AudioTranscoder,
         Tagger: tagger.AudioTagger,
 ):
-    ArchivedPath = Archiver.getArchivedPath(Track, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedPath(
+        Track, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedPath(
         Track, ArchivedPath, Path(Config.getAudioTranscodeDir())
     )
@@ -211,7 +219,9 @@ def processVideoDisc(
         Transcoder: transcoder.VideoTranscoder,
         Tagger: tagger.VideoTagger,
 ):
-    ArchivedPath = Archiver.getArchivedDiscPath(Disc, ArchiveTranscoder)
+    ArchivedPath = Archiver.getArchivedDiscPath(
+        Disc, ArchiveTranscoder.getFileExtension(Archiver.getFileExtension())
+    )
     TranscodedPath = Transcoder.getTranscodedDiscPath(
         Disc, ArchivedPath, Path(Config.getTranscodeDir(Disc))
     )
@@ -275,7 +285,10 @@ def processCollection(
             for TrackInfo in MusicDisc.getTrackInfo():
                 Track = disc.AudioTrack(TrackInfo)
                 ArchivedPath = Archiver.getArchivedPath(
-                    Track, ArchiveTranscoder
+                    Track,
+                    ArchiveTranscoder.getFileExtension(
+                        Archiver.getFileExtension()
+                    ),
                 )
                 TranscodedPath = Transcoder.getTranscodedPath(
                     Track, ArchivedPath, Path(Config.getTranscodeDir(MusicDisc))
@@ -329,7 +342,8 @@ def processCollection(
                 continue
 
             ArchivedPath = Archiver.getArchivedDiscPath(
-                VideoDisc, ArchiveTranscoder
+                VideoDisc,
+                ArchiveTranscoder.getFileExtension(Archiver.getFileExtension()),
             )
             TranscodedPath = Transcoder.getTranscodedDiscPath(
                 VideoDisc, ArchivedPath, Path(Config.getTranscodeDir(VideoDisc))

@@ -78,9 +78,7 @@ class AudioArchiver(Archiver):
         self._ArchivePath = Path(Config.getAudioArchiveDir())
 
     @abstractmethod
-    def getFileExtension(
-            self, ArchiveTranscoder, RipperOnly=False
-    ):
+    def getFileExtension(self):
         """Return the file extension of the archive.  If RipperOnly is True,
         return the ripper file extension.
 
@@ -98,12 +96,12 @@ class AudioArchiver(Archiver):
     def getArchivedPath(
             self,
             Track: AudioTrack,
-            ArchiveTranscoder,
+            Extension: str,
     ) -> Path:
         """Return the path to the archive.
 
         :param Track: The audio track to archive.
-        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :param Extension: The file extension to use.
         :returns: The path to the archive.
 
         """
@@ -113,12 +111,12 @@ class AudioArchiver(Archiver):
     def getArchivedDiscPath(
             self,
             Disc: AudioDisc,
-            ArchiveTranscoder,
+            Extension: str,
     ) -> Path:
         """Return the path to the archive.
 
         :param Disc: The audio disc to archive.
-        :param ArchiveTranscoder: The transcoder in use for archving.
+        :param Extension: The file extension to use.
         :returns: The path to the archive.
 
         """
@@ -174,21 +172,19 @@ class VideoArchiver(Archiver):
 
     @abstractmethod
     def getArchivedDiscPath(
-            self, Disc: AudioDisc, ArchiveTranscoder
+            self, Disc: AudioDisc, Extension: str
     ) -> Path:
         """Return the path to the archive.
 
         :param Disc: The video disc to archive.
-        :param ArchiveTranscoder: The transcoder in use for archiving.
+        :param Extension: The file extension to use.
         :returns: The path to the archive.
 
         """
         pass
 
     @abstractmethod
-    def getFileExtension(
-            self, ArchiveTranscoder
-    ):
+    def getFileExtension(self):
         """Return the file extension of the archive.
 
         :param ArchiveTranscoder: The transcoder in use for archiving.
@@ -225,23 +221,16 @@ class CDParanoiaArchiver(AudioArchiver):
         self._ArchivePath = Path(Config.getAudioArchiveDir())
         self._ExtraArgs = Config.getAudioRipperArgs()
 
-    def getFileExtension(
-            self, ArchiveTranscoder, RipperOnly=False
-    ):
+    def getFileExtension(self):
         RipperExt = '.wav'
 
         if '-f' in self._ExtraArgs:
             RipperExt = '.aiff'
 
-        if RipperOnly:
-            return RipperExt
-
-        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
-
-        return TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
+        return RipperExt
 
     def getArchivedPath(
-            self, Track: AudioTrack, ArchiveTranscoder
+            self, Track: AudioTrack, Extension: str
     ) -> Path:
         # TODO: Make configurable.
         Result = (
@@ -253,24 +242,16 @@ class CDParanoiaArchiver(AudioArchiver):
         if Track.Disc.DiscNum:
             Result = Result / Track.Disc.DiscNumTitle
 
-        RipperExt = '.wav'
-
-        if '-f' in self._ExtraArgs:
-            RipperExt = '.aiff'
-
-        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
-
-        Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
-
         Result = (
             Result /
-            f'{Track.Number:>02}. {utils.sanitizeFilename(Track.Title)}{Ext}'
+            f'{Track.Number:>02}. '
+            f'{utils.sanitizeFilename(Track.Title)}{Extension}'
         )
 
         return Result
 
     def getArchivedDiscPath(
-            self, Disc: AudioDisc, ArchiveTranscoder
+            self, Disc: AudioDisc, Extension: str
     ) -> Path:
         # TODO: Make configurable.
         Result = (
@@ -282,16 +263,7 @@ class CDParanoiaArchiver(AudioArchiver):
         if Disc.hasNumTitle():
             Result = Result / Disc.getNumTitle()
 
-        RipperExt = '.wav'
-
-        if '-f' in self._ExtraArgs:
-            RipperExt = '.aiff'
-
-        TranscoderExt = ArchiveTranscoder.getFileExtension(RipperExt)
-
-        Ext = TranscoderExt if ArchiveTranscoder.isLossless() else RipperExt
-
-        Result = Result.with_suffix(Ext)
+        Result = Result.with_suffix(Extension)
 
         return Result
 
@@ -308,9 +280,14 @@ class CDParanoiaArchiver(AudioArchiver):
         )
         with TemporaryDirectory(dir=TempPath) as TempDir:
             TracksToRip = []
+            ArchiverExt = self.getFileExtension()
+            TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+            Extension = (
+                TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+            )
             for TrackInfo in Disc.getTrackInfo():
                 ArchivedPath = self.getArchivedPath(
-                    AudioTrack(TrackInfo), ArchiveTranscoder
+                    AudioTrack(TrackInfo), Extension
                 )
                 if (not ArchivedPath.exists() or
                     utils.yesno('Track already archived, rip again')):
@@ -339,9 +316,7 @@ class CDParanoiaArchiver(AudioArchiver):
             else:
                 for RippedTrack, RippedPath in RippedTracks:
                     assert RippedPath.exists()
-                    ArchivedPath = self.getArchivedPath(
-                        RippedTrack, ArchiveTranscoder
-                    )
+                    ArchivedPath = self.getArchivedPath(RippedTrack, Extension)
                     assert not ArchivedPath.exists()
                     ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(RippedPath, ArchivedPath)
@@ -361,13 +336,18 @@ class CDParanoiaArchiver(AudioArchiver):
         logging.debug(
             f'Archiving disc: {Disc}'
         )
+        ArchiverExt = self.getFileExtension()
+        TranscoderExt = ArchiveTranscoder.getFileExtension(ArchiverExt)
+        Extension = (
+            TranscoderExt if ArchiveTranscoder.isLossless() else ArchiverExt
+        )
         with TemporaryDirectory(dir=TempPath) as TempDir:
             MyCDParanoia = CDParanoia(
                 self._Config, self._Config.getAudioArchiverCommand(),
                 Path(TempDir)
             )
 
-            ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
+            ArchivedPath = self.getArchivedDiscPath(Disc, Extension)
             if (ArchivedPath.exists() and not
                 utils.yesno('Disc already archived, rip again')):
                 return None
@@ -404,9 +384,7 @@ class DDArchiver(VideoArchiver):
         super().__init__(Config)
         self._DD = Config.getVideoArchiverCommand()
 
-    def getFileExtension(
-            self, ArchiveTranscoder
-    ):
+    def getFileExtension(self):
         match self._Config.getVideoArchiveMode():
             case 'iso':
                 return '.isx'
@@ -419,7 +397,7 @@ class DDArchiver(VideoArchiver):
                 )
 
     def getArchivedDiscPath(
-            self, Disc: AudioDisc, ArchiveTranscoder
+            self, Disc: AudioDisc, Extension: str
     ) -> Path:
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -432,7 +410,7 @@ class DDArchiver(VideoArchiver):
 
         Result = (
             Result /
-            f'Disc {Disc.getNum()}{self.getFileExtension(ArchiveTranscoder)}'
+            f'Disc {Disc.getNum()}{Extension}'
         )
 
         return Result
@@ -462,7 +440,7 @@ class DDArchiver(VideoArchiver):
         Device.umount()
 
         # Copy the created image to the archive location.
-        ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
+        ArchivedPath = self.getArchivedDiscPath(Disc, self.getFileExtension())
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(ISOPath, ArchivedPath)
@@ -510,7 +488,7 @@ class DDArchiver(VideoArchiver):
         ]
         subprocess.run(Cmd)
 
-        ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
+        ArchivedPath = self.getArchivedDiscPath(Disc, self.getFileExtension())
         ArchivedPath.parent.mkdir(parents=True, exist_ok=True)
 
         shutil.copy(UDFPath, ArchivedPath)
@@ -528,7 +506,9 @@ class DDArchiver(VideoArchiver):
     ) -> Path:
         with TemporaryDirectory(dir=TempPath) as TempDir:
             with chdir(TempDir):
-                ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
+                ArchivedPath = self.getArchivedDiscPath(
+                    Disc, self.getFileExtension()
+                )
                 if (ArchivedPath.exists() and not
                     utils.yesno('Disc already archived, rip again')):
                     return ArchivedPath
@@ -580,9 +560,7 @@ class MakeMKVConArchiver(VideoArchiver):
                     f'Unsupported archive mode {self._ArchiveMode}'
                 )
 
-    def getFileExtension(
-            self, ArchiveTranscoder
-    ):
+    def getFileExtension(self):
         match self._ArchiveMode:
             case 'iso':
                 return '.iso'
@@ -596,7 +574,7 @@ class MakeMKVConArchiver(VideoArchiver):
                 )
 
     def getArchivedDiscPath(
-            self, Disc: VideoDisc, ArchiveTranscoder
+            self, Disc: VideoDisc, Extension: str
     ) -> Path:
         # TODO: Make configurable.
         Name, Season = Disc.getNameAndSeason()
@@ -609,7 +587,7 @@ class MakeMKVConArchiver(VideoArchiver):
 
         Result = (
             Result /
-            f'Disc {Disc.getNum()}{self.getFileExtension(ArchiveTranscoder)}'
+            f'Disc {Disc.getNum()}{Extension}'
         )
 
         return Result
@@ -623,7 +601,9 @@ class MakeMKVConArchiver(VideoArchiver):
             Tagger,
     ) -> Path:
         with TemporaryDirectory(dir=TempPath) as TempDir:
-            ArchivedPath = self.getArchivedDiscPath(Disc, ArchiveTranscoder)
+            ArchivedPath = self.getArchivedDiscPath(
+                Disc, self.getFileExtension()
+            )
             if ArchivedPath.exists():
                 if not utils.yesno('Disc already archived, archive again'):
                     return ArchivedPath
